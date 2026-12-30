@@ -1,0 +1,99 @@
+name: Installed KeyTomo preview checks
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published preview tag
+        required: true
+        type: string
+      platform:
+        type: choice
+        options: [all, apple, android]
+        default: all
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version }}
+jobs:
+  apple:
+    if: inputs.platform != 'android'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download and verify signed Mac and simulator packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$VERSION" --pattern SHA256SUMS --pattern 'KeyTomo-*-macOS-arm64.zip' --pattern 'KeyTomo-*-apple-ios-sim-unsigned.tar.gz'
+          grep -E 'macOS-arm64.zip$|apple-ios-sim-unsigned.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+      - name: Verify macOS trust and launch without vault credentials
+        run: |
+          mkdir mac
+          ditto -xk KeyTomo-*-macOS-arm64.zip mac/
+          codesign --verify --strict --deep mac/KeyTomo.app
+          codesign -dvv mac/KeyTomo.app 2>&1 | grep -Fx 'TeamIdentifier=6ZPXG4KVVS'
+          xcrun stapler validate mac/KeyTomo.app
+          spctl -a -t exec -v mac/KeyTomo.app
+          mac/KeyTomo.app/Contents/MacOS/bwu-preview &
+          app=$!
+          trap 'kill "$app" 2>/dev/null || true' EXIT
+          sleep 10
+          kill -0 "$app"
+      - name: Install app and extension in a disposable iPhone simulator
+        if: always() && !cancelled()
+        run: |
+          tar xzf KeyTomo-*-apple-ios-sim-unsigned.tar.gz
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(d["udid"] for values in json.load(sys.stdin)["devices"].values() for d in values if d["name"].startswith("iPhone") and d["state"]=="Shutdown"))')
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" KeyTomo.app
+          bundle=com.leeguooooo.bwupreview
+          container=$(xcrun simctl get_app_container "$device" "$bundle" app)
+          test -e "$container/PlugIns/KeyTomoAutoFill.appex/KeyTomoAutoFill"
+          launch=$(xcrun simctl launch "$device" "$bundle")
+          sleep 10
+          xcrun simctl spawn "$device" launchctl list | awk -v pid="${launch##* }" '$1==pid && /bwupreview/ {seen=1} END{exit !seen}'
+          echo "KeyTomo iOS simulator: installed, extension embedded, process alive"
+  android:
+    if: inputs.platform != 'apple'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download signed APK and validate release checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-android-arm64-preview.apk'
+          grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
+      - name: Boot an isolated Android emulator and inspect initial UI
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install 'emulator' "$image" > sdk.log
+          echo no | avdmanager create avd --name keytomo --package "$image"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd keytomo -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -cores 2 > emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 adb wait-for-device || { tail -30 emulator.log; exit 1; }
+          for _ in {1..120}; do
+            if grep -q 1 <<< "$(adb shell getprop sys.boot_completed)"; then break; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist
+          adb install KeyTomo-*.apk
+          adb shell am start -W -n com.leeguooooo.bwupreview/.MainActivity
+          for _ in {1..15}; do
+            sleep 2
+            adb shell uiautomator dump /sdcard/kt.xml >/dev/null || continue
+            if grep -q 'Master password' <<< "$(adb exec-out cat /sdcard/kt.xml)"; then
+              echo 'KeyTomo Android login form visible'
+              exit 0
+            fi
+          done
+          adb shell pidof com.leeguooooo.bwupreview || true
+          adb logcat -d -s AndroidRuntime:E | tail -24
+          exit 1
