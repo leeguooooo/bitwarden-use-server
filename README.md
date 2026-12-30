@@ -83,9 +83,11 @@ npm run dev
 
 ## 迁移与恢复
 
-从 Bitwarden 迁移时，请先阅读[支持的字段和跳过规则](MIGRATION.md)。JSON 明文导出文件包含密码，不能上传、发到聊天或提交 Git。KeyTomo 会在本地解析并预览新增、重复和跳过的条目。可选将文件夹路径保存在加密自定义字段中。
+网页和 CLI 可以识别 Apple 密码 CSV、1Password 1PUX v3 或 CSV、Chrome / Edge / Firefox CSV，以及 Bitwarden 个人库明文 JSON。打开「导入条目」后，先核对新增、重复和跳过原因。原文件留在本机，仅确认后才会写入加密条目。保留原库，核验后清理明文文件。详见[迁移中心](MIGRATION.md)。
 
 ```sh
+./bin/keytomo import ./passwords.csv --preview
+./bin/keytomo import ./vault.1pux --preview
 ./bin/keytomo import ./sample.json --map-folders
 ./bin/keytomo review
 ./bin/keytomo backup ./keytomo-backup.json

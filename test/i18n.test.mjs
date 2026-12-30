@@ -51,7 +51,7 @@ test('all three catalogs include every UI key with matching placeholders', () =>
   const app = readFileSync(new URL('../ui/app.js', import.meta.url), 'utf8')
   for (const match of app.matchAll(/\bt\(['"](\w+)['"]/g))
     assert.ok(Object.hasOwn(messages, match[1]), match[1])
-  for (const f of ['messages', 'i18n', 'extras', 'storage']) {
+  for (const f of ['messages', 'i18n', 'extras', 'storage', 'migration', 'import-csv', 'onepux']) {
     for (const path of ['../scripts/extension.mjs', '../ui/sw.js']) {
       assert.ok(readFileSync(new URL(path, import.meta.url), 'utf8').includes(f + '.js'))
     }

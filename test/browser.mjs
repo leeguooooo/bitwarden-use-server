@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import assert from 'node:assert/strict'
@@ -70,6 +71,21 @@ try {
   assert.equal(await page.locator('#importDuplicates').innerText(), '1')
   assert.ok(await page.isHidden('#yes'))
   await page.click('#no')
+  const onepux = execFileSync('python3', ['-c', `
+import json, io, sys, zipfile
+out = io.BytesIO()
+item = dict(categoryUuid='001',state='active',overview=dict(title='OneBrowser'),
+            details=dict(loginFields=[dict(designation='password',fieldType='P',value='test-archive-value')]))
+with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+    z.writestr('export.attributes',json.dumps(dict(version=3)))
+    z.writestr('export.data',json.dumps(dict(accounts=[dict(vaults=[dict(items=[item])])])))
+sys.stdout.buffer.write(out.getvalue())
+`])
+  await page.setInputFiles('#file', { name: 'sample.1pux', mimeType: 'application/zip', buffer: onepux })
+  await page.waitForSelector('#importReport:visible')
+  assert.equal(await page.locator('#importSource').innerText(), '1Password 1PUX')
+  await page.click('#yes')
+  await page.waitForSelector('.row:has-text("OneBrowser")')
   await page.setViewportSize({ width: 390, height: 750 })
   await page.fill('#query', 'bob')
   await page.click('.row')
@@ -97,7 +113,9 @@ try {
   await page.click('#lock')
   assert.equal(await page.locator('#rows').innerText(), '')
   await v.unlock(email, pass)
-  assert.equal((await v.list()).length, 3)
+  const imported = await v.list()
+  assert.equal(imported.length, 4)
+  assert.equal(imported.find(i => i.name === 'OneBrowser').login.password, 'test-archive-value')
   console.log('Chromium setup, generate, edit, import, mobile search, lock OK')
 } finally {
   await browser.close()

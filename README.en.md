@@ -24,7 +24,7 @@ Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.2.3-preview.1
+version=v0.3.0-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -62,6 +62,10 @@ keytomo attachment list ITEM_ID
 keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
+
+## Import passwords
+
+Choose Import items in the web vault or run `keytomo import ./sample.csv --preview` after setup. KeyTomo recognizes Apple Passwords, Chrome, Edge and Firefox CSV files, 1Password CSV and unencrypted 1PUX v3 archives, and unencrypted personal Bitwarden JSON. Review counts and skip reasons before removing `--preview` and typing `import`. Items containing attachments or passkeys are skipped. Keep the original vault. Protect plaintext exports and remove them after verification. See [migration limits](MIGRATION.md).
 
 ## Work with your vault
 

@@ -39,7 +39,7 @@ macOS または Linux の空のディレクトリで、リポジトリにアク�
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.2.3-preview.1
+version=v0.3.0-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -62,6 +62,10 @@ sh install.sh "$version"
 | 3 | 既存の Bitwarden や Vaultwarden を使い続ける | 別途インストールした [bitwarden-use](https://github.com/leeguooooo/bitwarden-use) に専用プロファイルを作成します。データは元のサービスに残ります。 |
 
 選択肢 2 は公開 URL の Worker、D1、通知用の Durable Object を使います。無料枠はアカウント内で共有されます。プランは変更しません。既存の有料プランでは料金が発生する場合があります。導入後は `keytomo server doctor` で状態を確認し、[デプロイ設定](CLOUD.md)と[保管庫](BACKUP.md)を別々にバックアップしてください。
+
+## パスワードの移行
+
+Web の「インポート」または設定後の `keytomo import ./sample.csv --preview` で件数とスキップ理由を確認できます。Apple パスワード、Chrome、Edge、Firefox の CSV、1Password の CSV と未暗号化の 1PUX v3、Bitwarden の個人用 JSON に対応しています。添付ファイルやパスキーを含む項目はスキップされます。書き込むには `--preview` を外し、内容を確認して `import` と入力します。元の保管庫は残し、確認後は平文ファイルを安全に削除してください。
 
 ## Bitwarden との接続と移行
 
