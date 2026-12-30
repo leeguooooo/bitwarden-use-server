@@ -11,7 +11,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, android, edge, provider, fill, legacy]
+        options: [all, apple, android, edge, brave, provider, fill, legacy]
         default: all
 permissions:
   contents: read
@@ -170,6 +170,52 @@ jobs:
           "$CHROME_BIN" --version
           node test/extension-installed.mjs
           node test/extension-browser.mjs
+  brave:
+    # Only the download step sees the token. Reading draft assets requires push access.
+    permissions:
+      contents: write
+    if: inputs.platform == 'brave' || inputs.platform == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Download the candidate extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern keytomo-extension.zip
+          grep '  keytomo-extension.zip$' SHA256SUMS | sha256sum -c -
+          mkdir -p dist
+          unzip -q keytomo-extension.zip -d dist/extension
+      - name: Verify the stable Brave binary in a temporary directory
+        run: |
+          curl -fsSL --retry 3 --max-time 180 -o "$RUNNER_TEMP/brave.deb" \
+            https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser_1.101.68_amd64.deb
+          echo "b42cd44a50005c4bae9779ce6376051336722da3de0672fb5260d9c472a0cb25  $RUNNER_TEMP/brave.deb" | sha256sum -c -
+          dpkg-deb --extract "$RUNNER_TEMP/brave.deb" "$RUNNER_TEMP/brave"
+          bin="$RUNNER_TEMP/brave/opt/brave.com/brave/brave"
+          "$bin" --version
+          echo "CHROME_BIN=$bin" >> "$GITHUB_ENV"
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/tools/node_modules/playwright-core/index.mjs" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y xdotool
+      - name: Load the packaged extension in a fresh Brave profile
+        run: |
+          node test/extension-installed.mjs
+          cmp ui/extension.js dist/extension/extension.js
+          node test/extension-browser.mjs
+      - name: Verify shortcut permission and three-step filling on intercepted synthetic forms
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: xvfb-run -a node test/extension-steps.mjs
   legacy:
     # Draft download only, with checkout credentials disabled.
     permissions:
