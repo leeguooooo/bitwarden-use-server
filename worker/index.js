@@ -5,6 +5,7 @@ import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
+import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
 import { list, entries, createDocument } from './entries.js'
@@ -63,13 +64,24 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       salt: null,
     }
   if (!env.PEPPER || env.PEPPER.length < 40) throw 503
+  const recovery = p.match(/^\/v1\/recovery\/(status|enroll|revoke|challenge|authorize|complete)$/)?.[1]
+  if (p.startsWith('/v1/recovery/')) {
+    if (!recovery || env.KEYTOMO_RECOVERY_PREVIEW !== '1' ||
+        !/^http:\/\/127\.0\.0\.1(?::[0-9]+)?$/.test(origin) || req.headers.has('origin') ||
+        searchParams.size || m!==(recovery==='status' ? 'GET' : 'POST')) throw 404
+    if (m==='POST' && req.headers.get('content-type')!=='application/json') throw 400
+  }
   const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke|reset-access|delete)$/)
-  if (m === 'POST' && (security || ['/v1/setup', '/identity/connect/token'].includes(p))) {
+  if (m === 'POST' && (security || recovery || ['/v1/setup', '/identity/connect/token'].includes(p))) {
     if (
       env.AUTH_LIMIT &&
       !(await env.AUTH_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success
     )
       throw 429
+  }
+  if (['challenge','authorize','complete'].includes(recovery)) {
+    if (req.headers.has('authorization')) throw 400
+    return useRecovery(db,env.PEPPER,origin,recovery,JSON.parse(await body(req,4096)))
   }
   if (m === 'POST' && ['/v1/setup', '/identity/connect/token'].includes(p)) {
     // A setup request received before deletion cannot wait for the owner slot
@@ -140,6 +152,15 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       Math.floor(Date.now() / 1000),
     )
   db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
+  if (recovery) {
+    try {
+      return await manageRecovery(db,env.PEPPER,u,origin,access,recovery,
+        m==='POST' ? JSON.parse(await body(req,4096)) : null)
+    } catch (error) {
+      if (error===401) throw 403
+      throw error
+    }
+  }
   if (p === '/v1/team/changes' && m === 'GET') return teamChanges(db,u,searchParams)
   if (p === '/v1/team/events' && m === 'GET') return teamEvents(db,u,searchParams)
   if (p === '/v1/team/preview') return teamAuditRoute(db, req, env)

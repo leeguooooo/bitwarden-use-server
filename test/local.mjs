@@ -75,6 +75,7 @@ export function fixture() {
 }
 if (import.meta.main) {
   const { server, env } = fixture()
+  if (process.env.KEYTOMO_RECOVERY_PREVIEW==='1') env.KEYTOMO_RECOVERY_PREVIEW='1'
   server.listen(0, '127.0.0.1', () =>
     console.log('Temporary test vault: http://127.0.0.1:' + server.address().port, 'setup:', env.SETUP),
   )

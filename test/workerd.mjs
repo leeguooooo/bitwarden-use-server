@@ -9,6 +9,8 @@ import { totp } from '../ui/totp.js'
 import { probe } from '../scripts/deploy.mjs'
 import { serverCommand } from '../cli/server.mjs'
 import { Vault } from '../ui/client.js'
+import { recoveryStatus, enrollRecovery, restoreRecovery } from '../cli/recovery-protocol.mjs'
+const drill = process.argv.includes('--recovery')
 import config from '../scripts/cloud-config.json' with { type: 'json' }
 const wrangler = process.env.WRANGLER_BIN || 'wrangler'
 const root = resolve('.local/cloud')
@@ -30,7 +32,7 @@ try {
     JSON.stringify({
       ...config,
       name: 'keytomo-local',
-      vars: { KEYTOMO_DEPLOY_ID: 'a'.repeat(32) },
+      vars: { KEYTOMO_DEPLOY_ID: 'a'.repeat(32), ...(drill ? {KEYTOMO_RECOVERY_PREVIEW:'1'} : {}) },
       d1_databases: [{ binding: 'DB', database_id: crypto.randomUUID(), database_name: 'test-db' }],
       ratelimits: [{ name: 'AUTH_LIMIT', namespace_id: '4201', simple: { limit: 15, period: 60 } }],
     }),
@@ -206,6 +208,43 @@ try {
   console.log('D1 confirmed account deletion and session invalidation')
   await v.lock()
   console.log('Wrangler local Worker + D1 + static assets CRUD OK')
+  if (drill) {
+    const before=crypto.randomUUID(), after=crypto.randomUUID()
+    const owner=new Vault(host,null), replacement=new Vault(host,null)
+    await owner.setup(email,before,setup)
+    await owner.unlock(email,before)
+    await owner.save({name:'Recovery',type:2,secureNote:{type:0},notes:crypto.randomUUID()})
+    const [row]=await owner.list()
+    const seed=await owner.beginTotp()
+    const otp=async()=> {
+      const initial=await totp(seed.uri)
+      await delay(Math.max(0,initial.expires-Date.now())+1000)
+      return (await totp(seed.uri)).code
+    }
+    await owner.enableTotp(before,seed,(await totp(seed.uri)).code)
+    await owner.unlock(email,before,await otp())
+    let saved
+    try {
+      await enrollRecovery(owner,email,before,async bytes=>{
+        saved=bytes.slice()
+        return saved.slice()
+      },otp)
+      assert.ok((await recoveryStatus(owner)).enabled)
+      await restoreRecovery(replacement,email,after,saved,otp)
+      await assert.rejects(owner.list())
+      await assert.rejects(replacement.list())
+      await replacement.unlock(email,after,await otp())
+      const current=await recoveryStatus(replacement)
+      assert.ok(current.twoFactorEnabled && !current.enabled)
+      const [copied]=await replacement.list()
+      assert.ok(copied.id===row.id && copied.notes===row.notes && copied.key===row.key)
+      console.log('Local D1 verified recovery, old session retirement, MFA and unchanged item key')
+    } finally {
+      saved?.fill(0)
+      await owner.lock()
+      await replacement.lock()
+    }
+  }
 } finally {
   if (proc?.pid && proc.exitCode == null) {
     process.kill(-proc.pid, 'SIGTERM')

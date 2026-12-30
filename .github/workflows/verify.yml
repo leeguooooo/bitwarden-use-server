@@ -42,9 +42,10 @@ jobs:
         run: |
           python3 test/terminal.py --account
           python3 test/agent-terminal.py
+          python3 -B test/recovery-terminal.py
       - name: Local Cloudflare Worker + D1
         if: always() && !cancelled()
-        run: node test/workerd.mjs
+        run: node test/workerd.mjs --recovery
       - name: UI, data protection and localization
         if: always() && !cancelled()
         run: |

@@ -248,6 +248,27 @@ async function deleteOwner(db, secret, u, access, b) {
   return { deleted: true, locked: true }
 }
 
+// Use only after a guarded owner update with a fresh server-generated stamp.
+export function revokeExternal(db, ownerId, stamp) {
+  const authorized = 'EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)'
+  return [
+    db('UPDATE team_members SET active=0 WHERE active=1 AND owner_id=? AND '+authorized, ownerId, ownerId, stamp),
+    db('DELETE FROM shares WHERE owner_id=? AND '+authorized, ownerId, ownerId, stamp),
+    db('DELETE FROM file_tickets WHERE '+authorized, ownerId, stamp),
+  ]
+}
+
+export async function recoveryReauth(secret,u,currentHash) {
+  if (!validHash(currentHash)) throw 400
+  await authenticate(await hmac(secret),u,u.email,currentHash)
+}
+export async function recoveryVerifier(secret,u,newHash,wrapped) {
+  if (!validHash(newHash) || !validWrap(wrapped) || wrapped===u.wrapped) throw 400
+  const next = await verifier(await hmac(secret),u.email,newHash)
+  if (next===u.verifier) throw 400
+  return next
+}
+
 export async function updateSecurity(db, secret, u, access, action, b) {
   if (!b || typeof b !== 'object' || !validHash(b.currentHash)) throw 400
   const key = await hmac(secret)
@@ -269,9 +290,7 @@ export async function updateSecurity(db, secret, u, access, action, b) {
         ...(factor ? [factor.generation, factor.counter] : [])),
       ...(factor ? [db('UPDATE mfa SET last_step=? WHERE generation=? AND '+authorized,
         factor.counter, factor.generation, u.id, stamp)] : []),
-      db('UPDATE team_members SET active=0 WHERE active=1 AND owner_id=? AND '+authorized, u.id, u.id, stamp),
-      db('DELETE FROM shares WHERE owner_id=? AND '+authorized, u.id, u.id, stamp),
-      db('DELETE FROM file_tickets WHERE '+authorized, u.id, stamp),
+      ...revokeExternal(db,u.id,stamp),
     ])
     if (!owner.meta.changes) throw 409
     return { locked: true, reset: true }

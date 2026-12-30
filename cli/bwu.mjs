@@ -8,6 +8,7 @@ import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { referenceCommand, validReferenceArgs } from './reference.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
+import { recoveryCommand } from './recovery.mjs'
 import { login, account } from './account.mjs'
 import { language, translator, CliError, describeError } from './language.mjs'
 import { createInterface } from 'node:readline/promises'
@@ -167,6 +168,10 @@ function help() {
   console.log(
     '  server status | server doctor | server upgrade | server backup <JSON> | server restore <JSON>',
   )
+  if (process.env.KEYTOMO_RECOVERY_PREVIEW === '1') {
+    console.log('  recovery status | recovery enable <FILE> | recovery revoke | recovery restore <FILE>')
+    console.log(t('recoveryLocal'))
+  }
   console.log(t('notice'))
 }
 
@@ -196,6 +201,7 @@ function readExport(path) {
 
 async function main() {
   if (['help', '--help', '-h'].includes(cmd)) return help()
+  if (cmd === 'recovery') return console.log(await recoveryCommand(args, { profile, ask, t }))
   if (cmd === 'generate') return console.log(generateCommand(args, t))
   const noArgs = [
     'setup',

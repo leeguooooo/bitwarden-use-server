@@ -365,3 +365,19 @@ CREATE TABLE IF NOT EXISTS team_resource_direct (
 CREATE TABLE IF NOT EXISTS team_group_guard (
  conflict INTEGER NOT NULL CONSTRAINT team_group_conflict CHECK(conflict=0)
 );
+
+-- Optional recovery enrollment. No access token or offline recovery secret
+-- is stored here. Existing accounts start with no enrollment.
+CREATE TABLE IF NOT EXISTS owner_recovery (
+ owner_id TEXT PRIMARY KEY NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ origin TEXT NOT NULL, generation TEXT UNIQUE NOT NULL, stamp TEXT NOT NULL,
+ public_key TEXT NOT NULL, envelope TEXT NOT NULL,
+ operation TEXT NOT NULL, challenge TEXT, challenge_until INTEGER,
+ approval TEXT, approval_until INTEGER
+);
+CREATE TRIGGER IF NOT EXISTS owner_recovery_retire
+ AFTER UPDATE OF verifier,wrapped,stamp ON owner
+ WHEN NEW.verifier<>OLD.verifier OR NEW.wrapped<>OLD.wrapped OR NEW.stamp<>OLD.stamp
+ BEGIN
+ DELETE FROM owner_recovery WHERE owner_id=OLD.id;
+END;

@@ -401,6 +401,83 @@ const messages = {
   ],
   enabled: ['已开启', 'on', '有効'],
   disabled: ['未开启', 'off', '無効'],
+  recoveryLocal: [
+    '仅限本机合成演练。需显式设置 KEYTOMO_RECOVERY_PREVIEW=1，使用已有的私有 http://127.0.0.1 配置，禁止代理。',
+    'Synthetic local drill only. Set KEYTOMO_RECOVERY_PREVIEW=1 and use an existing private http://127.0.0.1 profile without a proxy.',
+    'ローカルのテスト専用です。KEYTOMO_RECOVERY_PREVIEW=1 を設定し、プロキシを使わず既存の非公開 http://127.0.0.1 設定を使用してください。',
+  ],
+  recoveryStatus: [
+    '本机演练 · 原库恢复 {0}，两步验证 {1}。改密、修改两步验证、重置访问或注销全部会话会使原恢复文件失效。',
+    'Local drill · Vault recovery {0}, two-step login {1}. Changing the password or MFA, resetting access or signing out all sessions invalidates the recovery file.',
+    'ローカルテスト · 保管庫の復旧 {0}、二段階認証 {1}。パスワードや二段階認証の変更、アクセスのリセット、全セッションの終了で復旧ファイルは無効になります。',
+  ],
+  recoveryFile: [
+    '请检查文件。新文件必须不存在，已有文件必须是本人所有的 0600 普通文件，1–4096 字节。拒绝链接及不安全的目录。',
+    'Check the file. New paths must be unused. Existing files must be private regular files you own, mode 0600, 1–4096 bytes. Links and unsafe directories are rejected.',
+    'ファイルを確認してください。新規の保存先は未使用で、既存ファイルは本人所有の通常ファイル（0600、1～4096 バイト）に限ります。リンクや安全でないディレクトリは使えません。',
+  ],
+  recoveryOrigin: [
+    '请独立核对并输入原服务器地址，含协议和端口，末尾不要加斜杠（隐藏输入）',
+    'Verify and enter the original server origin including scheme and port, without a trailing slash (hidden)',
+    '元のサーバーのアドレスを確認し、プロトコルとポートを含めて末尾のスラッシュなしで入力（非表示）',
+  ],
+  recoveryEmail: ['核对并输入原账号邮箱（隐藏输入）', 'Verify and enter the original account email (hidden)', '元のアカウントのメールアドレスを確認して入力（非表示）'],
+  recoveryMismatch: [
+    '服务器地址或邮箱与本机配置不符，已停止。',
+    'Server origin or email does not match this local profile. Stopped.',
+    'サーバーのアドレスまたはメールアドレスが端末の設定と一致しないため中止しました。',
+  ],
+  recoveryEnable: [
+    '本机演练。新文件生效后旧文件将失效。请与验证器分开保管。输入 ENABLE 确认（隐藏输入）',
+    'Local drill. Activation replaces any previous file. Store separately from the authenticator. Type ENABLE to confirm (hidden)',
+    'ローカルテストです。有効化すると古いファイルは無効になります。認証器とは別に保管してください。確認のため ENABLE と入力（非表示）',
+  ],
+  recoveryRevoke: [
+    '撤销后无法用原文件恢复。输入 REVOKE 确认（隐藏输入）',
+    'The current recovery file will stop working. Type REVOKE to confirm (hidden)',
+    '現在の復旧ファイルが使えなくなります。確認のため REVOKE と入力（非表示）',
+  ],
+  recoveryRestore: [
+    '本机恢复将重设主密码，撤销旧会话、分享、成员访问和恢复文件。输入 RESTORE 确认（隐藏输入）',
+    'Local recovery resets the master password and revokes old sessions, shares, member access and the recovery file. Type RESTORE to confirm (hidden)',
+    'マスターパスワードを再設定し、以前のセッション、共有、メンバーのアクセス、復旧ファイルを無効にします。確認のため RESTORE と入力（非表示）',
+  ],
+  recoveryOTP: [
+    '输入验证器最新的六位动态码，不能复用登录码（隐藏输入）',
+    'Enter a fresh six-digit authenticator code, different from the login code (hidden)',
+    'ログイン時とは異なる新しい 6 桁の認証コードを入力（非表示）',
+  ],
+  recoveryOTPError: [
+    '需要新的六位动态码，不能使用登录时的动态码或一次性恢复码。',
+    'A fresh six-digit authenticator code is required. Do not reuse the login code or use a recovery code.',
+    '新しい 6 桁の認証コードが必要です。ログイン時のコードやリカバリーコードは使えません。',
+  ],
+  recoveryEnabled: [
+    '本机演练成功。恢复文件已写入、读回并激活。请离线保管，切勿上传或发送。',
+    'Local drill complete. The file was saved, read back and activated. Keep it offline. Never upload or send it.',
+    '復旧ファイルを保存し、再読み込みして有効化しました。オフラインで保管し、アップロードや送信をしないでください。',
+  ],
+  recoveryRevoked: ['已撤销恢复文件，磁盘文件未删除。', 'Recovery revoked. Local files were not deleted.', '復旧を無効にしました。端末のファイルは削除していません。'],
+  recoveryRestored: [
+    '恢复完成。请用新主密码重新登录，核对条目并重新开通恢复。',
+    'Recovery completed. Sign in with the new password, verify your items and enable recovery again.',
+    '復旧が完了しました。新しいパスワードで再ログインし、項目を確認して復旧を再度有効にしてください。',
+  ],
+  recoveryPending: [
+    '未确认激活。请保留新旧文件，不要覆盖。先用 recovery status 核对状态。',
+    'Activation unconfirmed. Keep old and new files without overwriting them. Check recovery status first.',
+    '有効化を確認できません。新旧のファイルを上書きせず保管し、まず recovery status を確認してください。',
+  ],
+  recoveryRestoreFailed: [
+    '恢复结果未确认。请保留文件，不要重复提交，先用新主密码尝试登录核对。',
+    'Recovery unconfirmed. Keep the file. Do not submit again. Try signing in with the new password to verify.',
+    '復旧結果を確認できません。ファイルを保管し、再送信せず新しいパスワードでログインを試してください。',
+  ],
+  recoveryFailed: [
+    '操作未确认。请核对本机演练服务、登录和验证器状态。重试前先查看恢复状态。',
+    'Operation unconfirmed. Check the local drill service, login and authenticator. Verify recovery status before retrying.',
+    '操作結果を確認できません。ローカルのテストサービス、ログイン、認証器を確認し、再試行前に復旧状態を確認してください。',
+  ],
   newPassword: [
     '新主密码（至少 14 个字符）',
     'New master password (at least 14 characters)',
