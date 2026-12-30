@@ -1,0 +1,32 @@
+name: KeyTomo Web cross-browser acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      ENGINE: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned Playwright and the selected engine
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+          node "$RUNNER_TEMP/tools/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+      - name: Exercise the loopback vault and cold offline page
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/tools/node_modules/playwright-core/index.mjs"
+          node test/cross-browser.mjs "$ENGINE"
