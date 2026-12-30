@@ -171,6 +171,21 @@ function canonical(value) {
 function fingerprint(item) {
   return JSON.stringify(canonical(project(item)))
 }
+// Group only known editable records with equivalent data. Exclude files,
+// restricted records and passkeys, and never return the comparison strings.
+export function duplicateIds(items) {
+  const seen = new Map(), ids = new Set()
+  for (const item of items) {
+    const { key, object, edit, viewPassword, organizationUseTotp, ...payload } = item
+    if (edit === false || viewPassword === false || organizationUseTotp || problem(payload)) continue
+    const signature = JSON.stringify([item.folderId ?? null, fingerprint(payload)])
+    if (seen.has(signature)) {
+      ids.add(seen.get(signature))
+      ids.add(item.id)
+    } else seen.set(signature, item.id)
+  }
+  return ids
+}
 export function preview(json, current, { folderMode = 'skip' } = {}) {
   if (
     !record(json) ||

@@ -646,7 +646,7 @@ function show(item, selected = true) {
   }
   for (const [k, value] of Object.entries(item.card || item.identity || item.sshKey || {}))
     field(Object.hasOwn(labels, k) ? labels[k] : k, value, true)
-  for (const kind of ['http', 'due', 'expired']) {
+  for (const kind of ['http', 'due', 'expired', 'duplicate', 'predictable']) {
     if (report[kind].has(item.id)) box.append(el('p', t(kind + 'Warning')))
   }
   if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))

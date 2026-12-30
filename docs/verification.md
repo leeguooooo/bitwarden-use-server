@@ -9,6 +9,12 @@
 - [桌面构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52801014730)验证 Windows x64 NSIS 安装和窗口句柄、Ubuntu 24.04 x64 DEB 安装和 X11 可见窗口。两平台均运行了本地 URL 导航检查。两包均未签名，未做真实设备端到端交互。
 - 旧版客户端的永久删除语义保持不变。新服务端要先更新数据库脚本，归档与回收站不包含在常规加密导出中。团队功能仍为单用户部署上的权限演示。
 
+[Mac 与 iOS 模拟器](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52803514636)重新下载了草稿包。Mac 验证 Developer ID、Apple 公证附票、Gatekeeper 和进程启动。iOS 模拟器安装成功，凭据扩展存在，启动进程存活。未以此替代真机录屏、Face ID 或正式商店验收。
+
+[Edge 158](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52802912175)使用全新配置安装候选扩展，登录、读取和锁定成功，模拟弹窗验证了选定账号和手动填入。[旧版兼容检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52802933841)使用草稿服务端和合成库，验证官方 Bitwarden CLI 与 bwu 双向读写。
+
+## 更早的预览验证
+
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
 ## 0.3.1 界面更新

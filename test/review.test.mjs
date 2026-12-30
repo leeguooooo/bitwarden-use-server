@@ -36,3 +36,27 @@ test('review flags plain HTTP without visiting URLs, and understands card expira
   items[0].login.uris.pop()
   assert.deepEqual([...review(items, new Date(2027, 1, 1)).alerts], ['dec', 'jan', 'next'])
 })
+
+test('local review distinguishes duplicate records from reused secrets, attachments, different rules and folders', () => {
+  const login = { username: 'sample', password: 'synthetic-secret', uris: [{uri:'https://example.org',match:3}] }
+  const base = { type:1,name:'example',login,folderId:'a',favorite:false,notes:null,fields:[] }
+  const items = [
+    { ...base, id:'a', key:'one', object:'cipherDetails', edit:true, viewPassword:true },
+    { ...base, id:'b', key:'two', fields:null },
+    { ...base, id:'c', folderId:'b' },
+    { ...base, id:'d', notes:'different' },
+    { ...base, id:'e', login:{...login,uris:[{uri:'https://example.org',match:5}]} },
+    { ...base, id:'f', attachments:[{}] },
+    { ...base, id:'g', viewPassword:false },
+    { ...base, id:'h', passwordHistory:[{password:'another'}] },
+    { ...base, id:'i', login:{username:'test-fixture',password:'test-fixture'} },
+    { ...base, id:'j', login:{password:'aaaaaaaaaaaaaaaa'} },
+  ]
+  const report = review(items)
+  assert.deepEqual([...report.duplicate],['a','b'])
+  assert.deepEqual([...report.predictable],['i','j'])
+  assert.equal(report.reused.size,8)
+  assert.deepEqual([...report.alerts],['a','b','i','j'])
+  assert.equal(review(items.slice(1)).duplicate.size,0)
+  for (const ids of Object.values(report)) for (const id of ids) assert.ok(items.some(item => item.id === id))
+})

@@ -1,3 +1,5 @@
+import { duplicateIds } from './tools.js'
+
 // Local checks only. Never retain passwords in the returned report.
 function cardStatus(card, now) {
   const year = String(card?.expYear ?? '')
@@ -21,7 +23,8 @@ export function review(items, now = new Date()) {
   }
   const reused = new Set(),
     short = new Set()
-  const alerts = new Set(), http = new Set(), due = new Set(), expired = new Set()
+  const duplicate = duplicateIds(items), predictable = new Set()
+  const alerts = new Set(duplicate), http = new Set(), due = new Set(), expired = new Set()
   for (const { id, login, card } of items) {
     if (Array.isArray(login?.uris) && login.uris.some(insecure)) {
       alerts.add(id)
@@ -35,8 +38,12 @@ export function review(items, now = new Date()) {
     }
     const value = login?.password
     if (!value) continue
+    if (typeof value === 'string' && (value === login.username || new Set(value).size === 1)) {
+      predictable.add(id)
+      alerts.add(id)
+    }
     if (counts.get(value) > 1) reused.add(id)
     if ([...value].length < 12) short.add(id)
   }
-  return { reused, short, alerts, http, due, expired }
+  return { reused, short, alerts, http, due, expired, duplicate, predictable }
 }

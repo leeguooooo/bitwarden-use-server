@@ -20,6 +20,8 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## On the development branch
 
+- Open Item versions under Folder and attachments. Tracking is off by default. When enabled it keeps up to 50 previous versions. Restoring fields preserves the current folder and files.
+- Alerts also flag matching items without files in the same folder and passwords that equal the username or repeat a single character. No automatic merging or deletion.
 - Move an item to Trash from its details or archive it under Folder and attachments. Restore from Settings within 30 days for Trash. Both locations are excluded from regular backups. Older clients and CLI `remove` still delete permanently.
 - Expand Password and PIN options in the login editor or see `keytomo generate --help`. The CLI prints generated values in clear text. Avoid logged sessions.
 - Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
