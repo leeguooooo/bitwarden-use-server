@@ -10,7 +10,7 @@ import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
 import { profileList, rememberProfile } from './profiles.js'
 import { clearLargeType, largeType } from './large-type.js'
-import { siteEditor, currentSite, siteModeLabel } from './sites.js'
+import { siteEditor, currentSite, personalFields, siteModeLabel } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
   $('editorPreserved').hidden = true
@@ -171,10 +171,10 @@ function ask(title, detail, action) {
   $('prompt').textContent = title
   $('explain').textContent = detail
   const v = vault
-  $('yes').onclick = guard(async () => {
+  $('yes').onclick = guard(async (event) => {
     if (v !== vault) return
     $('confirm').close()
-    await action()
+    await action(event)
   })
   $('confirm').onclose = () => {
     $('yes').onclick = null
@@ -828,6 +828,35 @@ async function fill(event, item, mode = 'login') {
   )
   window.close()
 }
+function personalActions(box,item,labels) {
+  const tab=activeTab, v=vault
+  if (!extension || !currentSite(tab) || !v || v.offline) return
+  const available=personalFields(item)
+  if (!available.length) return
+  const panel=el('details',null,'personalFill')
+  const target=el('p',currentSite(tab))
+  target.dir='ltr'
+  const choices=el('div',null,'stepFill')
+  panel.append(el('summary',t('chooseFillField')),target,choices)
+  box.append(panel)
+  let request=0
+  for (const {key} of available) choices.append(button(labels[key],async event=>{
+    if (!event.isTrusted) return
+    const seq=++request
+    const selected=()=>seq===request && panel.isConnected && panel.open && !document.hidden &&
+      tab===activeTab && item===current && v===vault && !v.offline
+    const {preparePersonalFill}=await import('./extension.js')
+    if (!selected()) return
+    const permit=await preparePersonalFill(extensionApi,tab,item,key,selected)
+    if (!selected() || document.querySelector('dialog[open]')) return
+    const section=permit.scope ? t(permit.scope==='shipping'?'fillShipping':'fillBilling')+' · ' : ''
+    ask(t('fillOneField',{label:section+labels[key]}),t('fieldSiteNotice',{origin:permit.origin}),async click=>{
+      if (!click.isTrusted || !selected()) return
+      await permit.confirm()
+      window.close()
+    })
+  }))
+}
 function show(item, selected = true) {
   clearTimeout(codeTimer)
   const box = $('detail')
@@ -1011,6 +1040,7 @@ function show(item, selected = true) {
     passportNumber: t('passport'),
     licenseNumber: t('license'),
   }
+  personalActions(box,item,labels)
   for (const [k, value] of Object.entries(item.card || item.identity || item.sshKey || {}))
     field(Object.hasOwn(labels, k) ? labels[k] : k, value, true)
   for (const kind of ['http', 'due', 'expired', 'duplicate', 'predictable']) {

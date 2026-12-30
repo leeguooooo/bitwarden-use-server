@@ -102,3 +102,26 @@ export function siteEditor(original = []) {
     },
   }
 }
+
+// The caller picks one property. Never enumerate user-defined keys, notes,
+// government identifiers or arbitrary imported data as fillable fields.
+const cardPurposes = {
+  cardholderName:'cc-name', number:'cc-number', expMonth:'cc-exp-month', expYear:'cc-exp-year', code:'cc-csc',
+}
+const addressPurposes = {
+  firstName:'given-name', middleName:'additional-name', lastName:'family-name',
+  company:'organization', address1:'address-line1', address2:'address-line2', address3:'address-line3',
+  city:'address-level2', state:'address-level1', postalCode:'postal-code', country:'country-name',
+  phone:'tel', email:'email',
+}
+export function personalFields(item) {
+  if (!item || item.reprompt || item.organizationId || item.viewPassword===false || item.deletedDate) return []
+  const source=item.type===3?item.card:item.type===4?item.identity:null
+  if (!source || typeof source!=='object' || Array.isArray(source)) return []
+  const allowed=item.type===3?cardPurposes:addressPurposes
+  return Object.keys(allowed).filter(key=>{
+    const value=source[key]
+    return Object.hasOwn(source,key) && typeof value==='string' && value.trim() && value.length<=512 &&
+      !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value)
+  }).map(key=>({key,token:allowed[key],value:source[key]}))
+}

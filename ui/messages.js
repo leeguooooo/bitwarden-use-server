@@ -1,5 +1,11 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  chooseFillField: ['选择要填入的字段','Choose a field to fill','入力する項目を選択'],
+  fillOneField: ['只填入「{label}」？','Fill only “{label}”?','「{label}」だけを入力しますか？'],
+  fillShipping: ['收货','Shipping','配送先'],
+  fillBilling: ['账单','Billing','請求先'],
+  fieldSiteNotice: ['{origin} 能读取这个值。请核对完整网站地址，仅在信任该网站时确认。','{origin} can read this value. Check the full site address and confirm only if you trust this site.','{origin} はこの値を読み取れます。アドレス全体を確認し、信頼できるサイトの場合のみ続行してください。'],
+  noSafeField: ['无法确认唯一的安全空白输入框，请检查页面后重试','Could not verify a single safe, empty input. Check the page before trying again.','安全な空欄を一つに特定できません。ページを確認してください。'],
   recoveryReview: ['查看记录', 'Review', '履歴を見る'],
   recoveryLatest: ['本机恢复演练 · {event} · {time}', 'Local recovery drill · {event} · {time}', 'ローカル復旧テスト · {event} · {time}'],
   recoveryEvents: ['本机演练 · 最近的恢复活动', 'Local drill · Recent recovery activity', 'ローカルテスト · 最近の復旧履歴'],

@@ -1987,3 +1987,6 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .machineCard details { margin-block: 10px; }
 .machineCard summary { color: var(--violet); cursor: pointer; padding-block: 6px; }
 #vaultTools .machineCard button { max-width: 100%; white-space: normal; }
+.personalFill { margin-block:12px; padding:12px; border:1px solid currentColor; border-radius:12px; }
+.personalFill summary { cursor:pointer; font-weight:600; }
+.personalFill p, #explain { overflow-wrap:anywhere; }

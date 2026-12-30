@@ -68,6 +68,28 @@ try {
   await page.setContent('<form method=post><input type=password autocomplete=current-password></form>')
   assert.ok(await page.evaluate(`(${fillForm.toString()})('${url}','','sample','password')`))
   assert.equal(await page.inputValue('input'),'sample')
+  const personal=(mode,probe=false)=>page.evaluate(
+    `(${fillForm.toString()})('${url}','','${probe?'':'synthetic'}','field:${mode}',${probe})`)
+  const form=fields=>'<form method=post>'+fields+'</form>'
+  const address='<input autocomplete="section-order shipping address-line1">'
+  const number='<input autocomplete="billing cc-number">'
+  await page.setContent(form(number+address+'<input autocomplete="cc-csc">'))
+  assert.equal(await personal('cc-number',true),'field:cc-number:billing')
+  assert.equal(await personal('cc-number'),false)
+  assert.equal(await personal('cc-number:billing'),true)
+  assert.equal(await personal('cc-number:billing'),false)
+  assert.equal(await personal('address-line1',true),'field:address-line1:shipping')
+  assert.equal(await personal('address-line1:shipping'),true)
+  assert.deepEqual(await page.locator('input').evaluateAll(inputs=>inputs.map(input=>input.value)),['synthetic','synthetic',''])
+  for (const html of [number,form(number+number),form('<input autocomplete=cc-number hidden>'),
+    form('<input autocomplete=cc-number readonly>'),form('<input autocomplete=cc-number value="prior">'),
+    form('<input autocomplete=cc-number type=password>'),form(number+'<button formmethod=get>go</button>'),
+    form(number)+'<div style="position:fixed;inset:0;background:white"></div>',
+    '<form method=get>'+number+'</form>','<form method=post action="https://other.test">'+number+'</form>']) {
+    await page.setContent(html)
+    assert.equal(await personal('cc-number',true),false)
+    assert.equal(await personal('cc-number:billing'),false)
+  }
   console.log('Chromium synthetic form checks passed')
   // Exercise the popup with Chrome APIs stubbed, independently of a user profile.
   const popup = await browser.newPage({ locale:'zh-CN',viewport: { width: 400, height: 590 } })
@@ -93,7 +115,7 @@ try {
       async unlock(){}
       async list(){
         return ['alice','bob'].map(name=>({id:name,type:1,name:'Account',login:{
-          username:name,password:'fake-'+name,totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri:'https://example.test/'}]}}))
+          username:name,password:'fake-'+name,totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri:'https://example.test/'}]}})).concat([{id:'card',type:3,name:'Synthetic card',card:{number:'fake-number',code:'excluded-csc'}}])
       }
       lock(){}
     }`
@@ -148,6 +170,23 @@ try {
   const steps=await popup.evaluate(()=>window.calls.slice(2))
   assert.deepEqual(steps.slice(0,3),[[url,'','','username',true],[url,'bob','','username',false],[url,'','','otp',true]])
   assert.deepEqual(steps[3],[url,'','287082','otp',false,60000])
+  await popup.locator('.row').filter({hasText:'Synthetic card'}).click()
+  await popup.click('.personalFill summary')
+  const choose=popup.locator('.personalFill button').filter({hasText:'卡号'})
+  await choose.evaluate(node=>node.click())
+  assert.equal(await popup.evaluate(()=>window.calls.length),6)
+  await choose.click()
+  await popup.waitForSelector('#confirm[open]')
+  assert.ok((await popup.textContent('#explain')).includes('https://example.test'))
+  assert.equal(await popup.evaluate(()=>window.calls.length),7)
+  await popup.click('#no')
+  await choose.click()
+  await popup.waitForSelector('#confirm[open]')
+  await popup.click('#yes')
+  await popup.waitForFunction(()=>window.calls.length===9)
+  assert.deepEqual(await popup.evaluate(()=>window.calls.slice(6)),[
+    [url,'','','field:cc-number',true],[url,'','','field:cc-number',true],
+    [url,'','fake-number','field:cc-number',false]])
   await popup.click('#settings')
   await popup.click('#pinProfile')
   await popup.waitForFunction(() => document.querySelector('#profileSelect').options.length === 2)

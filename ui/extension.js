@@ -1,3 +1,4 @@
+import {currentSite,personalFields} from './sites.js'
 import { matches } from './tools.js'
 import { totp } from './totp.js'
 
@@ -87,6 +88,33 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
     if (tokens.length>1 && tokens.at(-1)==='webauthn') tokens.pop()
     return tokens.length === 1 ? tokens[0] : 'ambiguous'
   }
+  if (typeof mode==='string' && mode.startsWith('field:')) {
+    if (!onPage() || new URL(expected).username || new URL(expected).password) return false
+    const token=mode.split(':')[1]
+    if (!['cc-name','cc-number','cc-exp-month','cc-exp-year','cc-csc','given-name','additional-name',
+        'family-name','organization','address-line1','address-line2','address-line3','address-level2',
+        'address-level1','postal-code','country-name','tel','email'].includes(token)) return false
+    const targets=[]
+    for (const input of document.querySelectorAll('input[autocomplete]')) {
+      const parts=input.getAttribute('autocomplete').trim().toLowerCase().split(/\s+/)
+      if (parts.at(-1)!==token) continue
+      if (/^section-[a-z0-9_-]+$/.test(parts[0])) parts.shift()
+      const scope=['shipping','billing'].includes(parts[0])?':'+parts.shift():''
+      if (parts.length!==1 || !visible(input)) return false
+      targets.push({input,kind:'field:'+token+scope})
+    }
+    if (targets.length!==1) return false
+    const [{input,kind}]=targets
+    const types=token==='email'?['text','email']:token==='cc-csc'?['text','tel','password']:
+      ['tel','cc-number','cc-exp-month','cc-exp-year','postal-code'].includes(token)?['text','tel']:['text']
+    if (!types.includes(input.type) || !input.form || !safeForm(input.form) || input.value ||
+        input.hasAttribute('list') || input.closest('fieldset:disabled') ||
+        (probe?mode!=='field:'+token:mode!==kind)) return false
+    if (probe) return kind
+    if (typeof secret!=='string' || !secret || (input.maxLength>=0 && input.maxLength<secret.length)) return false
+    set(input,secret)
+    return input.value===secret
+  }
   if (!onPage() || !['login','password','username','otp'].includes(mode)) return false
   if (mode==='username' || mode==='otp') {
     const otp=mode==='otp'
@@ -142,4 +170,45 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
     return false
   set(pwd, secret)
   return true
+}
+
+// Probe only the requested purpose. Keep the value in the popup until the
+// owner confirms the displayed origin. The returned permission is single use.
+export async function preparePersonalFill(api,tab,item,key,selected) {
+  const reject=()=>{ throw Error('无法确认唯一的安全空白输入框，请检查页面后重试') }
+  const origin=currentSite(tab)
+  const field=personalFields(item).find(row=>row.key===key)
+  if (!origin || !field || !selected() || !api.scripting?.executeScript) reject()
+  const {id:tabId,url}=tab
+  const mode='field:'+field.token
+  const valid=()=>selected() && tab.id===tabId && tab.url===url && currentSite(tab)===origin &&
+    personalFields(item).some(row=>row.key===key && row.value===field.value && row.token===field.token)
+  async function verify() {
+    const [active]=await api.tabs.query({active:true,currentWindow:true})
+    if (!valid() || active?.id!==tabId || active.url!==url || currentSite(active)!==origin) reject()
+  }
+  await verify()
+  const probe=await api.scripting.executeScript({
+    target:{tabId,frameIds:[0]},world:'ISOLATED',func:fillForm,args:[url,'','',mode,true],
+  })
+  const doc=probe?.[0]
+  if (probe?.length!==1 || doc?.frameId!==0 || doc.error || typeof doc.documentId!=='string' ||
+      !doc.documentId.trim() || ![mode,mode+':shipping',mode+':billing'].includes(doc.result)) reject()
+  const {documentId,result}=doc
+  await verify()
+  const until=performance.now()+30000
+  let spent=false
+  return { origin,scope:result.split(':')[2] || '',async confirm() {
+    if (spent || !valid()) reject()
+    spent=true
+    await verify()
+    if (performance.now()>=until || !valid()) reject()
+    const replies=await api.scripting.executeScript({
+      target:{tabId,documentIds:[documentId]},world:'ISOLATED',func:fillForm,
+      args:[url,'',field.value,result,false],
+    })
+    const answer=replies?.[0]
+    if (replies?.length!==1 || answer?.frameId!==0 || answer.error || answer.documentId!==documentId ||
+        answer.result!==true) reject()
+  }}
 }
