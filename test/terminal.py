@@ -1,5 +1,6 @@
 """Drive the CLI via a real pseudo-terminal with a disposable vault and HOME."""
 import os
+from pty_finish import finish
 import json
 import zipfile
 import re
@@ -33,7 +34,9 @@ def drive(args, pairs, expected):
             transcript += part
             if response is not None:
                 os.write(reader, response.encode() + b'\r')
-        assert proc.wait(timeout=5) == 0
+        status, tail = finish(proc, reader)
+        transcript += tail
+        assert status == 0
         assert master.encode() not in transcript
         if args[:1] == ['restore'] or args[:2] == ['server', 'restore']:
             assert re.search('备份创建时间 '.encode() + rb'\d{4}-\d{2}-\d{2}T[0-9:.]+Z', transcript)

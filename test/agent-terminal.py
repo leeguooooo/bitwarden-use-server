@@ -1,5 +1,5 @@
 """Use disposable credentials and a real PTY. The echo helper's output must stay private."""
-import errno
+from pty_finish import finish
 import hashlib
 import json
 import os
@@ -37,20 +37,12 @@ def drive(argv, steps, success=True, output=None):
             transcript += chunk
             if answer is not None:
                 os.write(reader, (answer(match) if callable(answer) else answer).encode() + b'\r')
-        assert (proc.wait(timeout=10) == 0) == success
+        status, tail = finish(proc, reader, 10)
+        transcript += tail
+        assert (status == 0) == success
         if output is not None:
             assert proc.stdout.read() == output
             proc.stdout.close()
-            while select.select([reader], [], [], 0)[0]:
-                try:
-                    block = os.read(reader, 4096)
-                except OSError as error:
-                    if error.errno == errno.EIO:
-                        break
-                    raise
-                if not block:
-                    break
-                transcript += block
         assert password.encode() not in transcript
         assert master.encode() not in transcript
         return transcript
