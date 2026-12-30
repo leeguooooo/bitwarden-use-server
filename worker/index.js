@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { teamAuditRoute } from './team-audit.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
 import { list, entries } from './entries.js'
@@ -117,6 +118,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       Math.floor(Date.now() / 1000),
     )
   db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
+  if (p === '/v1/team/preview') return teamAuditRoute(db, req, env)
   if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
   if (m === 'POST' && security) {
     // The session is valid, but re-authentication for this specific operation can fail.

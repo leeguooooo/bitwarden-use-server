@@ -26,6 +26,8 @@ for (const f of [
   'onepux.js',
   'tools.js',
   'generate.js',
+  'fields.js',
+  'field-editor.js',
   'extension.js',
   'mark.svg',
   'vault-art.svg',

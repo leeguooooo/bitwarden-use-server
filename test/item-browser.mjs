@@ -30,6 +30,17 @@ try {
     await page.selectOption('#kind', String(id))
     await page.fill('#name', 'Record ' + id)
     await page.fill('#notes', 'test')
+    if (id === 2) {
+      await page.click('#customFields summary')
+      await page.click('#customFields [data-add]')
+      await page.fill('[data-name]', 'Test field')
+      await page.fill('[data-value]', 'synthetic-hidden')
+      assert.equal(await page.getAttribute('[data-value]', 'type'), 'password')
+      await page.selectOption('#customFields [data-kind]', '2')
+      await page.click('#customFields [data-add]')
+      await page.locator('[data-value]').last().check()
+      await page.locator('.customRow').last().getByRole('button', { name: 'Move up' }).click()
+    }
     if (key) await page.fill('[data-property=' + key + ']', 'synthetic')
     await page.click('#edit .primary')
     await page
@@ -43,11 +54,16 @@ try {
     const row = (await v.list()).find((x) => x.type === id)
     assert.equal(row.notes, 'updated')
     assert.equal(row.folderId, folder.id)
+    if (id === 2) {
+      assert.deepEqual(row.fields.map(f => [f.type, f.value]), [[2, 'true'], [1, 'synthetic-hidden']])
+      assert.equal(row.fields[1].name, 'Test field')
+    }
     if (key) assert.equal(row[kind][key], 'synthetic')
   }
   await page.click('#lock')
   assert.equal(await page.locator('#folderFilter').textContent(), '')
   assert.equal(await page.locator('#extraFields').textContent(), '')
+  assert.equal(await page.locator('#customFields [data-rows]').textContent(), '')
   console.log('Personal types and folder filter verified')
 } finally {
   await browser.close()

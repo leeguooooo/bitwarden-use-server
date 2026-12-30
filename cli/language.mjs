@@ -211,6 +211,7 @@ const messages = {
     '先に keytomo setup を実行してください',
   ],
   synced: ['同步完成，共 {0} 条', 'Synced {0} items', '{0} 件を同期しました'],
+  teamPreview: ['团队权限演示，仅限虚构数据', 'Team access preview with synthetic data only', '架空データによるチーム権限のプレビュー'],
   reused: ['重复密码', 'Reused password', '使い回し'],
   short: ['少于 12 位', 'Under 12 characters', '12 文字未満'],
   report: [

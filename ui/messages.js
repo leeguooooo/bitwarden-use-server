@@ -1,5 +1,17 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  fieldName: ['字段名', 'Field name', 'フィールド名'],
+  fieldValue: ['字段值', 'Field value', 'フィールドの値'],
+  fieldType: ['字段类型', 'Field type', 'フィールドの種類'],
+  fieldText: ['文本', 'Text', 'テキスト'],
+  fieldHidden: ['隐藏文本', 'Hidden text', '非表示テキスト'],
+  fieldBoolean: ['复选框', 'Checkbox', 'チェックボックス'],
+  fieldAdd: ['添加字段', 'Add field', 'フィールドを追加'],
+  fieldRemove: ['移除', 'Remove', '削除'],
+  fieldUp: ['上移', 'Move up', '上へ'],
+  fieldDown: ['下移', 'Move down', '下へ'],
+  fieldPreserved: ['只读，保留原值', 'Read-only, kept intact', '読み取り専用・元の値を保持'],
+  fieldError: ['请检查字段名和内容长度', 'Check the field name and value length', 'フィールド名と値の長さを確認してください'],
   genOptions: ['密码与 PIN 选项', 'Password and PIN options', 'パスワードと PIN の設定'],
   genFormat: ['生成类型', 'Generate a', '生成する種類'],
   genLength: ['长度', 'Length', '文字数'],

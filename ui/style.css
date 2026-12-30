@@ -1803,3 +1803,18 @@ output {
 #genError {
   font-weight: 600;
 }
+#customFields { margin: 14px 0; }
+#customFields summary { cursor: pointer; padding-block: 6px; }
+.customRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.customRow > * { min-width: 0; }
+.customRow [data-value], .fieldActions { grid-column: 1 / -1; }
+.fieldActions { display: flex; gap: 6px; flex-wrap: wrap; }
+.fieldActions button { font-size: 13px; padding: 5px 8px; }

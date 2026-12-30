@@ -139,6 +139,7 @@ function help() {
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
   console.log('  add [--folder ID] | remove <ID> | logout')
   console.log(generateHelp(t))
+  console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
@@ -188,6 +189,7 @@ async function main() {
     'change-password',
     'revoke-sessions',
     'review',
+    'team-preview',
   ]
   const ok =
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
@@ -227,6 +229,13 @@ async function main() {
     return
   }
   pass = null
+  if (cmd === 'team-preview') {
+    const result = await vault.request('/v1/team/preview')
+    if (result?.preview !== true || result.synthetic !== true) throw new CliError(t('invalid'))
+    console.error(t('teamPreview'))
+    console.log(JSON.stringify(result, null, 2))
+    return
+  }
   if (cmd === 'folder') {
     const store = vault.storage()
     if (args[0] === 'list') {

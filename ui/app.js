@@ -4,6 +4,12 @@ import { brandName, brandTitle } from './brand.js'
 import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
 let codeTimer
+import { fieldEditor } from './field-editor.js'
+let customEditor
+function clearCustomEditor() {
+  customEditor?.clear()
+  customEditor = null
+}
 import { review } from './review.js'
 import { createBackup, previewBackup, restoreBackup } from './backup.js'
 let paused,
@@ -157,6 +163,7 @@ function lock(automatic = false) {
   $('resume').hidden = !paused
   $('description').textContent = $('network').textContent = ''
   $('archiveForm').reset()
+  clearCustomEditor()
   $('settings').hidden = true
   filter = 'all'
   report = review([])
@@ -679,6 +686,8 @@ function renderFields() {
 $('kind').onchange = renderFields
 function edit(item) {
   editing = item
+  clearCustomEditor()
+  customEditor = fieldEditor($('customFields'), item?.fields)
   $('kind').value = String(item?.type || 1)
   $('kind').disabled = !!item
   renderFields()
@@ -721,6 +730,7 @@ $('gen').onclick = () => {
 }
 $('cancel').onclick = () => $('editor').close()
 $('editor').onclose = () => {
+  clearCustomEditor()
   $('secret').type = 'password'
   $('generator').open = false
   $('genSets').hidden = false
@@ -735,6 +745,9 @@ $('edit').onsubmit = guard(async () => {
   const type = editing?.type || Number($('kind').value)
   const folderId = $('folderFilter').value
   const item = structuredClone(editing || { type, folderId: folderId && folderId !== '-' ? folderId : null })
+  const fields = customEditor.read()
+  if (!fields) return
+  if (fields.length || item.fields) item.fields = fields
   item.name = $('name').value
   item.notes = $('notes').value || null
   if (type === 1) {

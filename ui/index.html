@@ -456,6 +456,19 @@
           /></label>
         </fieldset>
         <div id="extraFields"></div>
+        <details id="customFields">
+          <summary data-i18n="custom"></summary>
+          <div data-rows></div>
+          <div class="bar">
+            <select data-kind data-i18n-aria-label="fieldType">
+              <option value="1" data-i18n="fieldHidden"></option>
+              <option value="0" data-i18n="fieldText"></option>
+              <option value="2" data-i18n="fieldBoolean"></option>
+            </select>
+            <button type="button" data-add data-i18n="fieldAdd"></button>
+          </div>
+          <p role="alert" hidden data-i18n="fieldError"></p>
+        </details>
         <label><span data-i18n="notes">备注</span><textarea id="notes" rows="3"></textarea></label>
         <div class="bar">
           <button type="button" id="cancel"><span data-i18n="cancel">取消</span></button
