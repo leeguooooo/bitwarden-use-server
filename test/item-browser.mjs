@@ -60,17 +60,44 @@ try {
     }
     if (key) assert.equal(row[kind][key], 'synthetic')
   }
+  const selectCard = () => page.locator('.row').filter({hasText:'Record 3'}).click()
+  await selectCard()
+  await page.click('.editBtn')
+  await page.click('#customFields summary')
+  const target = (await v.list()).find(item=>item.name==='Record 2')
+  for (const type of ['section','related']) {
+    await page.selectOption('#customFields [data-kind]', type)
+    await page.click('#customFields [data-add]')
+    if (type === 'section') await page.fill('[data-meta=section] input','Account recovery')
+    else {
+      await page.click('#edit .primary')
+      await page.waitForSelector('#customFields [role=alert]:visible')
+      await page.selectOption('[data-meta=related] select',target.id)
+    }
+  }
+  await page.click('#edit .primary')
+  await page.waitForSelector('#editor', {state:'hidden'})
+  await selectCard()
+  assert.equal(await page.textContent('.itemSection'),'Account recovery')
+  await page.click('.relatedItem')
+  assert.equal(await page.textContent('#detail h2'),'Record 2')
   for (const bucket of ['archive', 'trash']) {
     await page.locator('.row').filter({ hasText: 'Record 2' }).click()
     if (bucket === 'archive') await page.click('.storageAction')
     await page.getByRole('button', { name: 'Move to ' + bucket, exact: true }).click()
     await page.click('#yes')
     await page.locator('.row').filter({ hasText: 'Record 2' }).waitFor({ state: 'detached' })
+    await selectCard()
+    assert.equal(await page.locator('.relatedItem').count(),0)
+    await page.waitForSelector('.relatedMissing')
     await page.click('#settings')
     await page.getByRole('button', { name: bucket === 'trash' ? 'Trash' : 'Archive', exact: true }).click()
     await page.getByRole('button', { name: 'Restore item', exact: true }).click()
     await page.click('#yes')
     await page.locator('.row').filter({ hasText: 'Record 2' }).waitFor()
+    await selectCard()
+    await page.click('.relatedItem')
+    assert.equal(await page.textContent('#detail h2'),'Record 2')
   }
   await page.click('#add')
   await page.selectOption('#kind', '2')

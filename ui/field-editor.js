@@ -1,7 +1,8 @@
 import { t } from './i18n.js'
-import { editableField, addField, editField, removeField, moveField } from './fields.js'
+import { structure, structuredField, itemLinks, linkKey, editableField, addField, editField, removeField, moveField } from './fields.js'
 
-export function fieldEditor(root, fields) {
+export function fieldEditor(root, fields, items = [], currentId) {
+  const targets = itemLinks(items, currentId)
   let draft = fields || []
   const list = root.querySelector('[data-rows]')
   const error = root.querySelector('[role=alert]')
@@ -26,15 +27,25 @@ export function fieldEditor(root, fields) {
     for (const row of list.querySelectorAll('[data-index]')) {
       const i = Number(row.dataset.index)
       if (i === skip || !row.dataset.changed) continue
-      const type = Number(row.querySelector('select').value)
       const input = row.querySelector('[data-value]')
-      const value = type === 2 ? input.checked : input.value
       try {
-        next = editField(next, i, { type, name: row.querySelector('[data-name]').value, value })
+        if (row.dataset.meta) {
+          const kind = row.dataset.meta
+          const value = input.value.trim()
+          if (kind === 'related' && !targets.get(value)) throw RangeError()
+          next = editField(next, i, structuredField(kind, value))
+        } else {
+          const type = Number(row.querySelector('select').value)
+          const value = type === 2 ? input.checked : input.value
+          next = editField(next, i, { type, name: row.querySelector('[data-name]').value, value })
+          if (structure(next[i])) throw RangeError()
+        }
       } catch {
+        error.textContent = t(row.dataset.meta === 'related' ? 'relatedChoose' : 'fieldError')
         error.hidden = false
         root.open = true
-        row.querySelector('[data-name]').focus()
+        const invalid = row.querySelector('[data-name]') || input
+        invalid.focus()
         return false
       }
     }
@@ -53,44 +64,103 @@ export function fieldEditor(root, fields) {
         return
       }
       row.dataset.index = index
-      const name = control('input', 'fieldName')
-      name.dataset.name = ''
-      name.placeholder = t('fieldName')
-      name.value = field.name || ''
-      const type = control('select', 'fieldType')
-      for (const [i, label] of ['fieldText','fieldHidden','fieldBoolean'].entries())
-        type.add(new Option(t(label), String(i)))
-      type.value = String(field.type)
-      // Changing the type of an existing field could silently disclose or discard its value.
-      type.disabled = true
-      const value = control('input', 'fieldValue')
-      value.dataset.value = ''
-      value.type = ['text', 'password', 'checkbox'][field.type]
-      if (field.type === 2) value.checked = String(field.value) === 'true'
-      else value.value = field.value || ''
+      const meta = structure(field)
+      if (meta?.kind === 'anchor') {
+        row.hidden = true
+        return
+      }
       row.oninput = () => { row.dataset.changed = 'true' }
+      if (meta) {
+        row.dataset.meta = meta.kind
+        const isSection = meta.kind === 'section'
+        const label = document.createElement('label')
+        label.append(t(isSection ? 'fieldSection' : 'fieldRelated'))
+        const input = control(isSection ? 'input' : 'select', isSection ? 'fieldSection' : 'fieldRelated')
+        input.dataset.value = ''
+        if (isSection) {
+          input.maxLength = 120
+          input.value = meta.value
+        } else {
+          const caption = item =>
+            [item.name, item.login?.username, item.id.slice(0,8)].filter(Boolean).join(' · ')
+          const selected = targets.get(meta.value)
+          input.add(new Option(selected ? caption(selected) : t('relatedMissing'),meta.value))
+          input.onfocus = () => {
+            input.onfocus = null
+            for (const [key,target] of targets) {
+              if (target && target !== selected && key === linkKey(target))
+                input.add(new Option(caption(target),key))
+            }
+          }
+          input.value = meta.value
+        }
+        label.append(input)
+        row.append(label)
+      } else {
+        const name = control('input', 'fieldName')
+        name.dataset.name = ''
+        name.placeholder = t('fieldName')
+        name.value = field.name || ''
+        const type = control('select', 'fieldType')
+        for (const [i, label] of ['fieldText','fieldHidden','fieldBoolean'].entries())
+          type.add(new Option(t(label), String(i)))
+        type.value = String(field.type)
+        // Changing the type of an existing field could silently disclose or discard its value.
+        type.disabled = true
+        const value = control('input', 'fieldValue')
+        value.dataset.value = ''
+        value.type = ['text', 'password', 'checkbox'][field.type]
+        if (field.type === 2) value.checked = String(field.value) === 'true'
+        else value.value = field.value || ''
+        row.append(name, type, value)
+      }
+      const neighbor = delta => {
+        let i = index + delta
+        while (structure(draft[i])?.kind === 'anchor') i += delta
+        return i
+      }
       const move = (delta) => () => {
         if (!collect()) return
-        draft = moveField(draft, index, delta)
+        const destination = neighbor(delta)
+        for (let i = index; i !== destination; i += delta) draft = moveField(draft, i, delta)
         render()
-        list.children[index + delta].querySelector('input')?.focus()
+        list.children[destination].querySelector('input,select')?.focus()
       }
       const actions = document.createElement('div')
       actions.className = 'fieldActions'
-      actions.append(button('fieldUp', move(-1), !index || !editableField(draft[index-1])),
-        button('fieldDown', move(1), index === draft.length-1 || !editableField(draft[index+1])),
+      actions.append(button('fieldUp', move(-1), !editableField(draft[neighbor(-1)])),
+        button('fieldDown', move(1), !editableField(draft[neighbor(1)])),
         button('fieldRemove', () => {
           if (!collect(index)) return
           draft = removeField(draft, index)
           render()
         }))
-      row.append(name, type, value, actions)
+      row.append(actions)
     })
     add.disabled = draft.length >= 512
   }
   add.onclick = () => {
     if (!collect()) return
     const kind = root.querySelector('[data-kind]').value
+    if (kind === 'section' || kind === 'related') {
+      const target = kind === 'related' && [...targets.values()].find(item => item && targets.get(linkKey(item)) === item)
+      if (kind === 'related' && !target) {
+        error.textContent = t('relatedEmpty')
+        error.hidden = false
+        return
+      }
+      draft = addField(draft, structuredField(kind, kind === 'related' ? linkKey(target) : t('fieldSection')))
+      render()
+      const input = list.lastElementChild.querySelector('[data-value]')
+      if (kind === 'related') {
+        input.add(new Option(t('relatedChoose'),''),0)
+        input.value = ''
+        list.lastElementChild.dataset.changed = 'true'
+      }
+      input.focus()
+      if (kind === 'section') input.select()
+      return
+    }
     const type = kind === 'tag' ? 0 : Number(kind)
     draft = addField(draft, { name: kind === 'tag' ? 'KeyTomo Tag' : t('custom'), type, value: type === 2 ? false : '' })
     render()
@@ -102,6 +172,7 @@ export function fieldEditor(root, fields) {
   return {
     read() { return collect() ? draft : null },
     clear() {
+      targets.clear()
       draft = []
       list.replaceChildren()
       add.onclick = null

@@ -1,3 +1,4 @@
+import { itemLinks, structure } from './fields.js'
 import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
 import { setupExtras } from './extras.js'
 import { brandName, brandTitle } from './brand.js'
@@ -749,7 +750,31 @@ function show(item, selected = true) {
     box.append(chips)
   }
   field(t('notes'), item.notes, true)
-  for (const f of item.fields || []) field(f.name || t('custom'), f.value, true)
+  let targets
+  for (const f of item.fields || []) {
+    const meta = structure(f)
+    if (!meta) {
+      field(f.name || t('custom'), f.value, true)
+      continue
+    }
+    if (meta.kind === 'anchor') continue
+    group = null
+    if (meta.kind === 'section') {
+      box.append(el('h3', meta.value, 'itemSection'))
+      continue
+    }
+    targets ??= itemLinks(items, item.id)
+    const target = targets.get(meta.value)
+    if (!target) {
+      box.append(el('p', t('relatedMissing'), 'relatedMissing'))
+      continue
+    }
+    const link = button(t('relatedOpen', {name:target.name}), event => {
+      if (event.isTrusted && current === item && items.includes(target)) show(target)
+    }, 'relatedItem')
+    box.append(link)
+  }
+  group = null
   const labels = {
     number: t('number'),
     brand: t('brand'),
@@ -891,7 +916,7 @@ $('applyTemplate').onclick = () => {
   const fields = [...existing, ...templateFields(id, locale)]
   if (fields.length > 512) return say(t('fieldError'))
   customEditor.clear()
-  customEditor = fieldEditor($('customFields'), fields)
+  customEditor = fieldEditor($('customFields'), fields, items)
   templateId = id
   if (id === 'document') {
     $('documentAttachment').disabled = $('documentPicker').hidden = false
@@ -917,7 +942,7 @@ function edit(item) {
   templateId = null
   $('templateKind').replaceChildren(...listTemplates(locale).map(({ id, name }) => new Option(name, id)))
   clearCustomEditor()
-  customEditor = fieldEditor($('customFields'), item?.fields)
+  customEditor = fieldEditor($('customFields'), item?.fields, items, item?.id)
   $('kind').value = String(item?.type || 1)
   $('kind').disabled = !!item
   renderFields()

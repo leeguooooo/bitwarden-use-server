@@ -73,3 +73,54 @@ export function removeField(fields, index) {
   next.splice(index, 1)
   return next
 }
+
+// Reserved text fields remain encrypted with the rest of a Bitwarden item.
+// Never interpret hidden, linked or malformed data as UI instructions.
+const types = {section:'KeyTomo Section', related:'KeyTomo Related', anchor:'KeyTomo Link ID'}
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+const prefix = 'kt:v1:'
+export function structure(field) {
+  if (field?.type !== 0 || field.linkedId != null || typeof field.value !== 'string' ||
+      !field.value.startsWith(prefix)) return null
+  const value = field.value.slice(prefix.length)
+  if (field.name === types.section && value && value.length <= 120 &&
+      value === value.trim() && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)) return {kind:'section', value}
+  if (!uuid.test(value)) return null
+  if (field.name === types.related) return {kind:'related', value}
+  if (field.name === types.anchor) return {kind:'anchor', value}
+  return null
+}
+export function structuredField(kind, value) {
+  const field = {type:0, name:types[kind], value:prefix + value}
+  if (structure(field)?.kind !== kind) invalid()
+  return field
+}
+export function references(items) {
+  const refs = new Set()
+  for (const item of items) {
+    if (!Array.isArray(item?.fields)) continue
+    for (const field of item.fields) {
+      const meta = structure(field)
+      if (meta?.kind === 'related') refs.add(meta.value)
+    }
+  }
+  return refs
+}
+export function itemLinks(items, currentId) {
+  const targets = new Map()
+  for (const item of items) {
+    if (!uuid.test(item.id)) continue
+    const ids = (item.fields || []).map(structure).filter(meta => meta?.kind === 'anchor')
+    const allowed = item.id !== currentId && !item.deletedDate &&
+      !item.reprompt && item.organizationId == null && item.viewPassword !== false
+    const keys = new Set([item.id,...ids.map(meta => meta.value)])
+    for (const key of keys)
+      targets.set(key, !allowed || targets.has(key) ? null : item)
+  }
+  return targets
+}
+
+export function linkKey(item) {
+  const alias = (item.fields || []).map(structure).find(meta => meta?.kind === 'anchor')
+  return alias?.value ?? item.id
+}

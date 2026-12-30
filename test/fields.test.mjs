@@ -90,3 +90,20 @@ test('reject invalid fields, index coercion and metadata injection without echoi
   for (const direction of [1, -1, 0, 2, '1'])
     assert.throws(() => moveField([normal], 0, direction), RangeError)
 })
+
+test('related items never resolve by title, protected fields or ambiguous identifiers', async () => {
+  const { structuredField, itemLinks, structure } = await import('../ui/fields.js')
+  const id = crypto.randomUUID()
+  const related = structuredField('related',id)
+  assert.equal(structure({...related,type:1}),null)
+  assert.equal(structure({...related,linkedId:0}),null)
+  assert.equal(structure({...related,value:'kt:v1:https://example.test/'}),null)
+  assert.throws(()=>structuredField('section','heading\nline'))
+  const row = {id,name:'Same'}
+  const alias = {id:crypto.randomUUID(),name:'Also same',fields:[structuredField('anchor',id)]}
+  assert.equal(itemLinks([row],id).get(id),null)
+  assert.equal(itemLinks([row,alias]).get(id),null)
+  assert.equal(itemLinks([alias,row]).get(id),null)
+  assert.equal(itemLinks([{...row,reprompt:1}]).get(id),null)
+  assert.equal(itemLinks([{...row,id:crypto.randomUUID()}]).has(id),false)
+})

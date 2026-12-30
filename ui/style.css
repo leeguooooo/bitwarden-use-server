@@ -1899,3 +1899,7 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 #tagItems label { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding-block: 8px; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #tagItems small { grid-column: 2; }
 #tagStatus { overflow-wrap: anywhere; }
+.customRow[data-meta] > label { grid-column: 1 / -1; min-width: 0; }
+.customRow[data-meta] select { width: 100%; min-width: 0; }
+.itemSection { margin: 22px 0 6px; font-size: 1rem; overflow-wrap: anywhere; }
+.relatedItem, .relatedMissing { max-width: 100%; overflow-wrap: anywhere; margin: 8px 0; text-align: start; }

@@ -1,3 +1,4 @@
+import { references, structure, structuredField } from './fields.js'
 // Version 1 fixes the work factor and cipher suite. Do not execute KDF
 // parameters supplied by a file. Changes require a new format version.
 const encoder = new TextEncoder()
@@ -148,7 +149,7 @@ function fromBackup(item) {
   return out
 }
 
-async function snapshot(items, vault, exporting = false) {
+async function snapshot(items, vault, exporting = false, refs = new Set()) {
   const result = []
   let length = 0
   const folders =
@@ -159,6 +160,15 @@ async function snapshot(items, vault, exporting = false) {
     if (!object(item)) throw unsupported()
     const { folderId, attachments, ...entry } = item
     const out = portable(entry)
+    // Only referenced targets need an alias. It lives in the encrypted
+    // field array, never in the target's write ID. Works for cycles as well.
+    if (refs.has(item.id) && !(out.fields || []).some(f => {
+      const meta = structure(f)
+      return meta?.kind === 'anchor' && meta.value === item.id
+    })) {
+      if (out.fields?.length >= 512) throw unsupported()
+      out.fields = [...(out.fields || []), structuredField('anchor',item.id)]
+    }
     if (folderId != null) {
       if (!folders?.has(folderId)) throw unsupported()
       const name = folders.get(folderId)
@@ -196,7 +206,7 @@ export async function createBackup(items, password, vault) {
     salt: encode(salt),
     iv: encode(crypto.getRandomValues(new Uint8Array(12))),
   }
-  const payload = { createdAt: new Date().toISOString(), items: await snapshot(items, vault, true) }
+  const payload = { createdAt: new Date().toISOString(), items: await snapshot(items, vault, true, references(items)) }
   const plain = encoder.encode(JSON.stringify(payload))
   try {
     if (plain.length > (maxSize - 256) * 0.75) throw Error('备份文件将超过 32 MiB')
@@ -271,7 +281,7 @@ function missing(source, current) {
 export async function previewBackup(text, password, current, vault) {
   const payload = await readBackup(text, password)
   const source = payload.items.map(fromBackup)
-  const items = missing(source, await snapshot(current, vault))
+  const items = missing(source, await snapshot(current, vault, false, references(source)))
   const plan = {
     createdAt: payload.createdAt,
     total: source.length,
@@ -290,7 +300,7 @@ export async function restoreBackup(vault, plan) {
   plans.delete(plan)
   if (!plan.items.length) return 0
   const approved = structuredClone(plan.items)
-  const pending = missing(state.source, await snapshot(await vault.list(), vault))
+  const pending = missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source)))
   if (missing(pending, approved).length) throw Error('目标密码库已变化，请重新预览备份')
   let saved = 0
   try {
@@ -316,7 +326,7 @@ export async function restoreBackup(vault, plan) {
       }
       saved++
     }
-    if (missing(state.source, await snapshot(await vault.list(), vault)).length) throw Error()
+    if (missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source))).length) throw Error()
   } catch {
     throw Error('已收到 ' + saved + ' 条写入确认，恢复未能完整核验。请同步后重新预览备份。')
   }
@@ -333,6 +343,8 @@ export async function duplicateItem(vault, original, name) {
   if (!fresh || fresh.revisionDate !== original.revisionDate) throw Error('数据已变更，请刷新')
   if (fresh.login?.fido2Credentials?.length) throw unsupported()
   const [source] = await snapshot([fresh], vault)
+  // A copy is a different target. Keep its outgoing references only.
+  if (source.fields) source.fields = source.fields.filter(f => structure(f)?.kind !== 'anchor')
   const { files, folderName, ...content } = source
   const current = await vault.request('/v1/items/' + fresh.id)
   if (current.revisionDate !== fresh.revisionDate) throw Error('数据已变更，请刷新')

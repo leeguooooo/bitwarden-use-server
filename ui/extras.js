@@ -1,3 +1,4 @@
+import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
 import { sealShare } from './share.js'
 import { duplicateItem } from './backup.js'
@@ -398,7 +399,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     for (const [i,rule] of (item.login?.uris || []).entries()) offer(t('url')+' '+(i+1),rule.uri)
     offer(t('notes'),item.notes)
     for (const [i,field] of (item.fields || []).entries())
-      if ([0,1,2].includes(field.type)) offer((field.name || t('custom'))+' · '+(i+1),field.value)
+      if (!structure(field) && [0,1,2].includes(field.type)) offer((field.name || t('custom'))+' · '+(i+1),field.value)
     function select(label,values) {
       const wrapper=element('label',label)
       const picker=element('select')
