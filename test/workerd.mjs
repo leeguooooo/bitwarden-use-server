@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { exerciseFiles } from './attachment-restore.mjs'
 import { totp } from '../ui/totp.js'
 import { probe } from '../scripts/deploy.mjs'
 import { serverCommand } from '../cli/server.mjs'
@@ -101,6 +102,7 @@ try {
   assert.equal(new TextDecoder().decode(await v.storage().download(documentRow,documentRow.attachments[0])),'document bytes')
   await v.remove(documentRow)
   assert.equal((await v.request('/v1/attachment-sets')).protocol,'attachment-set-v1')
+  await exerciseFiles(v)
   const bundle=await v.saveWithFiles({type:1,name:'Bundle',login:{username:'test',password:'synthetic'}},
     [new File(['sample-a'],'first.txt'),new File([],'empty.bin')])
   const [copy]=await v.list()
