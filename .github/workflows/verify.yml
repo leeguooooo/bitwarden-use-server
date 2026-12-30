@@ -62,4 +62,22 @@ jobs:
           export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
           export BW_EXTENSION="$RUNNER_TEMP/official"
           node test/extension-installed.mjs
-          WS_MODULE="$RUNNER_TEMP/tools/node_modules/ws/wrapper.mjs" xvfb-run -a node test/official-browser.mjs
+          TRACE=1 WS_MODULE="$RUNNER_TEMP/tools/node_modules/ws/wrapper.mjs" xvfb-run -a node test/official-browser.mjs
+  advisory:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the pinned Cargo.lock against current RustSec advisories
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fqLsS --retry 2 -o audit.tgz https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz" | sha256sum -c -
+          tar xzf audit.tgz
+          auditor=$(find "$RUNNER_TEMP" -type f -name cargo-audit -print -quit)
+          cd "$GITHUB_WORKSPACE"
+          "$auditor" audit --file src-tauri/Cargo.lock

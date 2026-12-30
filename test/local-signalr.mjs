@@ -24,6 +24,9 @@ export async function bridge(tls,env,origin){
     const res=await worker.fetch(new Request(origin+req.url,{headers:req.headers}),env)
     if(!res.ok||!res.headers.get('access'))return socket.destroy()
     wss.handleUpgrade(req,socket,head,ws=>{
+      const send=ws.send.bind(ws)
+      ws.send=(data,...args)=>{console.log('Sent signal bytes',data.length);return send(data,...args)}
+      ws.on('close',code=>console.log('Signal closed',code))
       ws.serializeAttachment=value=>{ws.data=value}
       ws.deserializeAttachment=()=>ws.data
       ws.on('close',()=>state.sockets.delete(ws))
