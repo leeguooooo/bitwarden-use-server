@@ -261,10 +261,11 @@ export async function updateSecurity(db, secret, u, access, action, b) {
     const stamp = crypto.randomUUID()
     const authorized = 'EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)'
     const [owner] = await db.batch([
-      db(`UPDATE owner SET stamp=?,updated=? WHERE id=? AND stamp=?
+      db(`UPDATE owner SET stamp=?,updated=strftime('%Y-%m-%dT%H:%M:%fZ',max(julianday('now'),julianday(updated)+1.0/86400000))
+          WHERE id=? AND stamp=?
           AND EXISTS(SELECT 1 FROM sessions WHERE access=? AND expires>?)
           AND ${factor ? 'EXISTS(SELECT 1 FROM mfa WHERE generation=? AND last_step<?)' : 'NOT EXISTS(SELECT 1 FROM mfa)'}`,
-        stamp, new Date().toISOString(), u.id, u.stamp, access, Math.floor(Date.now()/1000),
+        stamp, u.id, u.stamp, access, Math.floor(Date.now()/1000),
         ...(factor ? [factor.generation, factor.counter] : [])),
       ...(factor ? [db('UPDATE mfa SET last_step=? WHERE generation=? AND '+authorized,
         factor.counter, factor.generation, u.id, stamp)] : []),

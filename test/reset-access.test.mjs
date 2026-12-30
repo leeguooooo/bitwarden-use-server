@@ -35,7 +35,7 @@ test('emergency reset is explicit, reauthenticated, atomic and preserves persona
   await assert.rejects(owner.resetAccess('wrong','RESET'))
   await assert.rejects(owner.resetAccess(pass,'reset'))
   db.exec("CREATE TRIGGER interrupt_reset BEFORE DELETE ON shares BEGIN SELECT RAISE(ABORT,'rollback'); END")
-  await assert.rejects(owner.resetAccess(pass,'RESET'),/500/)
+  await assert.rejects(owner.resetAccess(pass,'RESET'),/无法确认/); await owner.unlock(user,pass)
   assert.equal((await peer.list()).length,1)
   assert.equal((await owner.sessions()).length,2)
   assert.equal((await owner.request('/v1/shares')).data.length,1)
@@ -70,10 +70,75 @@ test('a recovery login alone cannot revoke all grants; fresh second factor is sp
   time+=30000
   const current=(await totp(seed.uri)).code
   db.exec("CREATE TRIGGER interrupt_reset BEFORE DELETE ON shares BEGIN SELECT RAISE(ABORT,'rollback'); END")
-  await assert.rejects(owner.resetAccess(pass,'RESET',current),/500/)
+  await assert.rejects(owner.resetAccess(pass,'RESET',current),/无法确认/)
+  await owner.unlock(user,pass,seed.recoveryCodes[2])
   db.exec('DROP TRIGGER interrupt_reset')
   await owner.resetAccess(pass,'RESET',current)
   await assert.rejects(owner.unlock(user,pass,current))
   await owner.unlock(user,pass,seed.recoveryCodes[1])
   assert.equal((await owner.security()).twoFactorEnabled,true)
+})
+
+test('a full team can invite replacements after reset while retired identities remain unavailable', async t=>{
+  const {db,owner,pass,user,link}=await setup(t)
+  // Populate the remaining seats without executing 127 password logins.
+  const row=db.prepare('SELECT * FROM team_members WHERE id=?').get(link.memberId)
+  const insert=db.prepare("INSERT INTO team_members(id,owner_id,kind,wrapped,token_hash) VALUES(?,?,'employee',?,?)")
+  for (let i=1;i<128;i++) insert.run(crypto.randomUUID(),row.owner_id,row.wrapped,'synthetic-'+i)
+  const team=await owner.team()
+  await assert.rejects(team.invite({label:'Limit'}))
+  await owner.resetAccess(pass,'RESET')
+  await owner.unlock(user,pass)
+  const newTeam=await owner.team()
+  const next=await newTeam.invite({label:'Replacement'})
+  assert.notEqual(next.id,link.memberId)
+  assert.equal(db.prepare('select count(*) n from team_active_members').get().n,1)
+  assert.equal(db.prepare("select count(*) n from team_changes where kind='revoke'").get().n,128)
+  assert.equal(db.prepare('select count(*) n from team_members').get().n,129)
+})
+
+test('unconfirmed reset locks the original session, clears its snapshot, and never retries the mutation', async t=>{
+  const {url,user,pass,peer}=await setup(t)
+  const saved=new Map()
+  const client=new Vault(url,{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)})
+  await client.unlock(user,pass)
+  await client.enableOffline()
+  assert.equal(await client.hasOffline(user),true)
+  const send=client.request.bind(client)
+  let calls=0,ended=0
+  client.onSessionEnded=()=>{ended++}
+  client.request=async (...args)=>{
+    const response=await send(...args)
+    if (args[0]==='/v1/security/reset-access') {
+      calls++
+      return {}
+    }
+    return response
+  }
+  await assert.rejects(client.resetAccess(pass,'RESET'),/无法确认/)
+  assert.equal(calls,1)
+  assert.equal(ended,1)
+  assert.equal(await client.hasOffline(user),false)
+  await assert.rejects(client.list())
+  await assert.rejects(peer.list())
+})
+
+test('a delayed failure cannot lock a later session',async t=>{
+  const {owner,user,pass}=await setup(t)
+  const send=owner.request.bind(owner)
+  const ready=Promise.withResolvers(), resume=Promise.withResolvers()
+  owner.request=async (...args)=>{
+    if (args[0]==='/v1/security/reset-access') {
+      ready.resolve()
+      await resume.promise
+      throw new TypeError('network')
+    }
+    return send(...args)
+  }
+  const pending=owner.resetAccess(pass,'RESET')
+  await ready.promise
+  await owner.unlock(user,pass)
+  resume.resolve()
+  await assert.rejects(pending,/无法确认/)
+  assert.equal((await owner.list()).length,1)
 })

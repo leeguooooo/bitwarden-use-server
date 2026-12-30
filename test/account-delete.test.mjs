@@ -208,6 +208,7 @@ test('writes authenticated before deletion cannot carry old data into a replacem
     ['/api/folders', { name: row.name }],
     ['/api/accounts/key-management/user-key-id', { userKeyId: 'a'.repeat(32) }],
     ['/v1/security/delete', { currentHash: hash, confirmation: 'DELETE' }],
+    ['/v1/security/reset-access', { currentHash: hash, confirmation: 'RESET' }],
   ]
   const deferred = []
   for (const [path, payload] of creates)

@@ -140,10 +140,10 @@ export class Vault {
       throw Object.assign(Error('请重新登录'), { code: 'SESSION_ENDED' })
     }
     if (path.startsWith('/v1/security/') && res.status === 403) {
-      throw Error('请检查当前主密码和验证码，或重新登录')
+      throw Object.assign(Error('请检查当前主密码和验证码，或重新登录'), { httpStatus: 403 })
     }
     if (!res.ok)
-      throw Error(
+      throw Object.assign(Error(
         {
           400: '登录或参数错误',
           401: '请重新登录',
@@ -152,7 +152,7 @@ export class Vault {
           422: '不支持的条目',
           429: '请求过多，请稍后再试',
         }[res.status] || '服务错误 ' + res.status,
-      )
+      ), { httpStatus: res.status })
     return res.json()
   }
   async setup(email, pass, code) {
@@ -234,11 +234,25 @@ export class Vault {
     }
     if (generation !== this.#generation) throw Error('已锁定')
     const token = this.#token
-    const reply = await this.request('/v1/security/' + action, 'POST', {
-      currentHash: current.hash,
-      ...params,
-    })
-    if (action === 'reset-access' && (reply?.locked !== true || reply?.reset !== true)) throw Error('请重新登录')
+    let reply
+    try {
+      reply = await this.request('/v1/security/' + action, 'POST', {
+        currentHash: current.hash,
+        ...params,
+      })
+      if (action === 'reset-access' && (reply?.locked !== true || reply?.reset !== true)) throw Error()
+    } catch (error) {
+      if (action !== 'reset-access' || error?.code === 'SESSION_ENDED' ||
+          (error?.httpStatus >= 400 && error?.httpStatus < 500)) throw error
+      // A missing response may follow a committed reset. Do not issue it again,
+      // and never clear a different session that has since logged in.
+      if (this.#token === token || this.#pausedToken === token) {
+        try { if (this.#cacheId) this.#storage?.removeItem(this.#cacheId) } catch {}
+        this.lock()
+        this.onSessionEnded?.()
+      }
+      throw Error('无法确认撤销结果，请重新登录核对会话和链接，并检查本机离线副本。')
+    }
     if (action === 'delete' && reply?.deleted !== true) throw Error('请重新登录')
     // The server has already ended every session, including this one.
     if (generation === this.#generation || this.#pausedToken === token || this.#token === token) {

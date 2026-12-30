@@ -151,15 +151,6 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     return ownerTeam(db,u,m,p,input,req.headers.get('if-match'))
   }
   if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
-  if (m === 'POST' && security) {
-    // The session is valid, but re-authentication for this specific operation can fail.
-    try {
-      return await updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req)))
-    } catch (error) {
-      if (error === 401) throw 403
-      throw error
-    }
-  }
   const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
   if (socket) {
     if (!env.EVENTS) throw 404
@@ -179,6 +170,15 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       else await job
     }
     return result
+  }
+  if (m === 'POST' && security) {
+    // The session is valid, but re-authentication for this specific operation can fail.
+    try {
+      return await changed(updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req))))
+    } catch (error) {
+      if (error === 401) throw 403
+      throw error
+    }
   }
   const share = p.match(/^\/v1\/shares(?:\/([a-f0-9]{64}))?$/)
   if (share) {

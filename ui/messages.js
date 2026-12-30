@@ -9,6 +9,7 @@ export const messages = {
   largeType: ['放大显示{label}', 'Large type for {label}', '{label}を拡大表示'],
   removeVariable: ['永久删除此变量', 'Delete variable permanently', '変数を完全に削除'],
   revokeMember: ['撤销成员链接', 'Revoke member link', 'メンバーリンクを無効化'],
+  resetUncertain: ['无法确认撤销结果，请重新登录核对会话和链接，并检查本机离线副本。', 'Revocation could not be confirmed. Sign in again to review sessions, links and local offline data.', '取り消し結果を確認できません。再ログインし、セッション、リンク、端末のオフラインコピーを確認してください。'],
   addSite: ['添加网址', 'Add website', 'URL を追加'],
   siteMatch: ['网址匹配方式', 'Website matching', 'URL の照合方法'],
   siteOrigin: ['同一来源', 'Same origin', '同じオリジン'],

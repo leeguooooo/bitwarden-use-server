@@ -102,7 +102,7 @@ function addMember(db, owner, m) {
   return write(db.authorized(
     `INSERT INTO team_members(id,owner_id,kind,sponsor_id,expires_at,wrapped,token_hash)
      SELECT ?,id,?,?,?,?,? FROM owner WHERE id=?
-     AND (SELECT count(*) FROM team_members WHERE owner_id=?)<128
+     AND (SELECT count(*) FROM team_active_members WHERE owner_id=?)<128
      AND NOT EXISTS(SELECT 1 FROM team_members WHERE id=? OR token_hash=?)
      AND (? IS NULL OR ?>${nowMs})
      AND (? IS NULL OR EXISTS(SELECT 1 FROM team_active_members WHERE id=? AND owner_id=? AND kind='employee'))`,

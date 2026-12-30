@@ -494,6 +494,7 @@ const libraryErrors = new Map([
     ],
   ],
   ['不支持的动态验证码配置', ['Unsupported authenticator configuration', '未対応の認証コード設定です']],
+  ['无法确认撤销结果，请重新登录核对会话和链接，并检查本机离线副本。', ['Revocation could not be confirmed. Sign in again and check sessions, links and offline copies.', '取り消し結果を確認できません。再ログインし、セッションとリンク、オフラインコピーを確認してください。']],
   ['Authentication failed', ['Authentication failed', '認証に失敗しました']],
 ])
 export class CliError extends Error {}
