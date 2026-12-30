@@ -230,3 +230,9 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 ### Safari 开发构建
 
 [409ae33 的 Xcode 构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52827639675)在 macOS 和 iOS 模拟器目标上均已编译。检查了嵌入的扩展类型、容器标识、网页资源和权限。[8678175 启动检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52827984627)在隔离 Mac 和 iPhone 模拟器中启动了容器，确认进程在 8 秒后存活。未在 Safari 中启用扩展或进行站点填充。仅限开发分支，未包含在 0.4.1 草稿中。
+
+### 0.4.1 草稿之后的条目关联与离线草稿
+
+[614e0f4 回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52830704204)通过 264 项 Node 测试。伪终端将 Apple 密码 CSV 和 1Password 1PUX 导出的合成条目关联，在不同密钥的新库中恢复，核对新的目标 ID，解除关联后重新读取目标。官方 Bitwarden CLI 编辑后保留分区、隐藏字段、关联目标和标识的顺序。浏览器测试覆盖来源反查、归档和回收站中的缺失提示、恢复后重新打开目标。
+
+[d82d4f6 的三引擎隔离测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52831934263)在关闭本机测试服务后验证保存和重开加密草稿、明文显示与清理、丢弃草稿和移除快照。未在真实网站使用账号。

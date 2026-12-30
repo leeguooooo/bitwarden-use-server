@@ -102,6 +102,10 @@ keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
 
+### オフラインでの編集
+
+信頼できる端末で[オフライン表示](OFFLINE.md)を有効にしてください。開発版では既存の項目の変更を暗号化し、読み取り専用のスナップショットとは別に下書きとして保持できます。オンラインでログインし直して設定から確認し、競合ごとに残す内容を選択します。自動送信はありません。
+
 ## 各端末で試す
 
 [プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、Android ARM64 版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome、Edge、Brave の開発者モードで読み込みます。Firefox の一時インストール用には `npm run firefox` を実行します。[Safari 版](EXTENSION.md) は開発中で、実機での確認が必要です。入力するアカウントは自分で選択し、フォームの送信も自分で行います。

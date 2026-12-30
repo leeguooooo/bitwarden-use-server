@@ -10,7 +10,7 @@ import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
 import { profileList, rememberProfile } from './profiles.js'
 import { clearLargeType, largeType } from './large-type.js'
-import { siteEditor, currentSite } from './sites.js'
+import { siteEditor, currentSite, siteModeLabel } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
   resetGenerated()
@@ -478,6 +478,40 @@ async function loadDrafts(v) {
   $('draftReview').hidden = !failed && !summary.length
   $('draftReview').textContent = failed ? t('draftTitle') : t('draftCount',{count:summary.length})
 }
+// Called only after a trusted click. Keep values out of attributes and remove
+// the entire preview on conceal, confirmation, closing the dialog or locking.
+function draftVersion(label, row, group) {
+  const block = el('div', null, 'draftVersion')
+  block.append(el('strong', t(label)))
+  function line(name, value) {
+    if (name) block.append(el('small', name))
+    const detail = el('pre', value == null || value === '' ? '—' : String(value))
+    detail.dir = 'auto'
+    block.append(detail)
+  }
+  const data = row[group]
+  if (group === 'login') {
+    line(t('username'), data?.username)
+    line(t('password'), data?.password)
+    for (const site of data?.uris || []) line(t('url')+' · '+siteModeLabel(site.match), site.uri)
+    if (data?.totp) line(t('otp'),data.totp)
+    line(t('passwordHistory'), row.passwordHistory?.length || 0)
+  } else if (group === 'fields') {
+    for (const field of data || []) {
+      const meta = structure(field)
+      if (meta?.kind === 'anchor') continue
+      if (meta?.kind === 'section') line(t('fieldSection'),meta.value)
+      else if (meta?.kind === 'related') line(t('fieldRelated'),links.targets.get(meta.value)?.name || t('relatedMissing'))
+      else line(field.name || t('custom'),field.value)
+    }
+  } else if (data && typeof data === 'object') {
+    for (const key of extraKeys[group] || []) {
+      if (data[key] != null && data[key] !== '') line(t(captions[key] || key),data[key])
+    }
+  } else line('', data)
+  if (block.childElementCount === 1) line('',null)
+  return block
+}
 $('draftDialog').onclose = () => $('draftRows').replaceChildren()
 $('draftClose').onclick = () => $('draftDialog').close()
 $('draftReview').onclick = guard(async () => {
@@ -520,21 +554,22 @@ $('draftReview').onclick = guard(async () => {
     }
     if (status === 'missing') section.append(el('p',t('draftMissing')))
     const preview = el('div', null, 'draftValues')
-    const reveal = button(t('draftReveal'), async event => {
+    const revealLabel = t(v.offline || status==='missing' ? 'draftReveal' : 'draftCompare')
+    const reveal = button(revealLabel, async event => {
       if (!active() || !event.isTrusted) return
       if (preview.childElementCount) {
         preview.replaceChildren()
-        reveal.textContent = t('draftReveal')
+        reveal.textContent = revealLabel
         return
       }
       const values = await v.drafts().inspect(id,version)
       if (!active() || !section.isConnected) return
-      const display = x => x == null ? '—' : typeof x === 'string' ? x : JSON.stringify(x,null,2)
       for (const k of draft.fields) {
-        preview.append(el('strong',labels([k])))
-        if (!v.offline && status!=='missing')
-          preview.append(el('small',t('draftOnlineValue')),el('pre',display(current[k])))
-        preview.append(el('small',t('draftLocalValue')),el('pre',display(values[k])))
+        preview.append(el('h4',labels([k])))
+        const pair = el('div',null,'draftPair')
+        if (!v.offline && status!=='missing') pair.append(draftVersion('draftOnlineValue',current,k))
+        pair.append(draftVersion('draftLocalValue',values,k))
+        preview.append(pair)
       }
       reveal.textContent = t('draftHide')
     })
@@ -552,7 +587,7 @@ $('draftReview').onclick = guard(async () => {
         notes.push(labels([k])+' · '+input.selectedOptions[0].text)
       }
       preview.replaceChildren()
-      reveal.textContent = t('draftReveal')
+      reveal.textContent = revealLabel
       ask(t(label),notes.join(' · '), async () => {
         if (!active() || !section.isConnected) return
         $('draftDialog').close()

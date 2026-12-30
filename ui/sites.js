@@ -13,6 +13,10 @@ export function currentSite(tab) {
 
 const modes = [[1,'siteOrigin'],[3,'siteExact'],[2,'sitePrefix'],[5,'siteNever']]
 
+export function siteModeLabel(mode) {
+  return t(modes.find(([id])=>id === mode)?.[1] ?? 'siteOriginal')
+}
+
 // Unsupported rules, including imported regular expressions, are never reinterpreted.
 export function siteRule(previous, value, mode) {
   if (previous && !modes.some(([id]) => previous.match === id)) {

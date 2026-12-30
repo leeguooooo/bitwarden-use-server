@@ -122,7 +122,7 @@ try {
   const apply=page.getByRole('button',{name:'合并到在线条目'})
   await apply.click()
   assert.equal(await page.locator('#confirm[open]').count(),0)
-  await page.getByRole('button',{name:'显示草稿明文'}).click()
+  await page.getByRole('button',{name:'显示线上与草稿明文'}).click()
   await page.waitForFunction(value=>document.querySelector('#draftRows').textContent.includes(value),changedNote)
   assert.ok((await page.textContent('#draftRows')).includes('remote update'))
   await page.selectOption('#draftRows select','local')

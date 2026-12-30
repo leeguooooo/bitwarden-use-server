@@ -1909,3 +1909,14 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 #draftDialog pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 #draftRows h3, #draftRows p, #draftHint { overflow-wrap: anywhere; }
 #draftRows button, .draftEdit { margin-block: 6px; max-width: 100%; white-space: normal; }
+
+#draftDialog { width: min(660px,92vw); }
+#draftRows .historyRow { margin-block: 16px; }
+#draftRows select { width: 100%; }
+.draftPair { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 10px; }
+.draftValues h4 { margin: 12px 0 6px; }
+.draftVersion { background: var(--mist); padding: 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.draftVersion:last-child { background: var(--cream); }
+.draftVersion strong, .draftVersion small { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.draftVersion small { color: var(--dim); margin-top: 10px; }
+.draftVersion pre { font-size: 14px; margin: 6px 0 0; }
