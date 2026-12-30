@@ -48,3 +48,9 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 运行 `node test/workerd.mjs` 需要 Wrangler 4.151.3 和 Node.js 24.2+，仅创建临时本地数据。可以用 WRANGLER_BIN 指定命令绝对路径。公网验证前请阅读[部署指南](../CLOUD.md)。
 
 动态验证码遵循 [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)，测试覆盖标准时间向量和参数拒绝。站点验证码不为密码库本身提供第二因素。
+
+## 0.2.0 候选验收
+
+- [账户与管理命令回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52703348506) 通过 65 项自动化测试。另用两个登录会话验证撤销后旧端同步会清空已解密内容。错误的当前密码不会使正常会话掉线。备份预览显示创建时间，导出前检查兼容客户端文件夹名称能否原样恢复。
+- [上一版 macOS 及 iOS 安装](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52702291036/job/163104371407) 检查了签名、公证、进程启动和模拟器内扩展包。[上一版 Android 安装](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52703351821) 使用支持 ARM64 的隔离模拟器，验证签名、安装和登录页可见。两项均只验证 0.1.0 预览，不能证明设备通行密钥可用。
+- 新版硬件验收还需具备强生物识别的 Android 14+ 设备，或有正式权限的 iOS 18+ 签名设备，并使用允许测试的关联应用和网站。不得使用生产凭据。

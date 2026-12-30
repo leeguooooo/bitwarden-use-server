@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
           gh release download v0.1.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
-          echo "3b8a1c880f712dd7b6097e224d0b8807174f4b1656e2f7ad818ac3e792f5489a  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
+          echo "0bfbda95272843677a5696c41c3a3a59e2528f7d910f165b8daefc902805691a  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
       - name: Check hashes and upgrade the Linux CLI
         env:
           VERSION: ${{ inputs.version }}
