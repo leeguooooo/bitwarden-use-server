@@ -218,6 +218,7 @@ function lock(automatic = false) {
   for (const id of ['rows', 'detail', 'prompt', 'explain']) $(id).replaceChildren()
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   $('edit').reset()
+  updateGeneratorMode()
   $('count').textContent = ''
   $('group').textContent = t('all')
   $('query').value = $('file').value = $('pass').value = $('repeat').value = $('code').value = ''
@@ -842,10 +843,16 @@ $('useCurrentSite').onclick = guard(async (event) => {
   $('user').focus()
 })
 $('add').onclick = () => edit(null)
-$('genMode').onchange = () => {
-  const pin = $('genMode').value === 'pin'
-  $('genLength').value = pin ? '6' : '24'
-  $('genSets').hidden = pin
+$('genMode').onchange = updateGeneratorMode
+function updateGeneratorMode() {
+  const mode = $('genMode').value
+  $('genLength').value = mode === 'password' ? '24' : '6'
+  $('genSets').hidden = mode !== 'password'
+  for (const [id, key] of [['genUnit', 'genLength'], ['genError', 'genError']]) {
+    const label = mode === 'words' ? (id === 'genUnit' ? 'genCount' : 'genWordsError') : key
+    $(id).dataset.i18n = label
+    $(id).textContent = t(label)
+  }
   $('genError').hidden = true
 }
 $('genSymbols').onchange = () => {
@@ -856,7 +863,7 @@ $('gen').onclick = () => {
   const value = $('genLength').value
   const length = /^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0
   const mode = $('genMode').value
-  const options = mode === 'pin' ? { mode, length } : {
+  const options = mode !== 'password' ? { mode, length } : {
     mode, length, lower: $('genLower').checked, upper: $('genUpper').checked,
     digits: $('genDigits').checked, symbols: $('genSymbols').checked,
     extendedSymbols: $('genExtended').checked, avoidAmbiguous: $('genAvoid').checked,
@@ -880,6 +887,7 @@ $('editor').onclose = () => {
   $('genError').hidden = true
   $('extraFields').replaceChildren()
   $('edit').reset()
+  updateGeneratorMode()
   editing = null
 }
 $('edit').onsubmit = guard(async () => {

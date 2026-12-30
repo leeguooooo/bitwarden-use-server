@@ -2,6 +2,7 @@ import { generatePassword } from '../ui/generate.js'
 import { CliError } from './language.mjs'
 
 const flags = new Map([
+  ['--words', ['mode', 'words']],
   ['--pin', ['mode', 'pin']],
   ['--no-lower', ['lower', false]],
   ['--no-upper', ['upper', false]],
@@ -16,6 +17,8 @@ export function generateHelp(t) {
     '  generate [--length N] [--no-lower] [--no-upper] [--no-digits] [--no-symbols]',
     '           [--avoid-ambiguous] [--extended-symbols]',
     '  generate --pin [--length N]',
+    '  generate --words [--length N]',
+    t('generateWords'),
     t('generateRules'),
     t('generateOutput'),
   ].join('\n')

@@ -27,7 +27,8 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 - Open Item versions under Folder and attachments. Tracking is off by default. When enabled it keeps up to 50 previous versions. Restoring fields preserves the current folder and files.
 - Alerts also flag matching items without files in the same folder and passwords that equal the username or repeat a single character. No automatic merging or deletion.
 - Move an item to Trash from its details or archive it under Folder and attachments. Restore from Settings within 30 days for Trash. Both locations are excluded from regular backups. Older clients and CLI `remove` still delete permanently.
-- Expand Password and PIN options in the login editor or see `keytomo generate --help`. The CLI prints generated values in clear text. Avoid logged sessions.
+- Use `keytomo generate --words` for six random English words separated by dots. Set `--length` to 6–10. Offline [EFF list](https://www.eff.org/dice), dice labels removed, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Expand Password, passphrase and PIN options in the login editor or see `keytomo generate --help`. The CLI prints generated values in clear text. Avoid logged sessions.
 - Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
 - Search with `tag:"Work/Project A" type:login is:favorite`. Parent tags include children. Try `title:`, `user:`, `has:file` and the types `note`, `card`, `identity` or `ssh`.
 - Alerts and `keytomo review` check HTTP URLs and expiring or expired cards locally without contacting sites. The [team preview](docs/team-audit.md) only shows fictional data. Older store builds do not include these changes.

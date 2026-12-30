@@ -106,3 +106,27 @@ test('CLI entrypoint needs no vault. Invalid arguments emit neither output nor s
   assert.ok(!failed.stdout)
   assert.equal(failed.stderr.trim(), en('generateInvalid'))
 })
+
+test('offline phrases preserve EFF order, discard incomplete buckets and clear buffers', async (t) => {
+  const { words } = await import('../ui/words.js')
+  assert.equal(new Set(words).size, 7776)
+  assert.ok(words.every(w => /^[a-z]+(-[a-z]+)?$/.test(w)))
+  const buffers = []
+  t.mock.method(crypto, 'getRandomValues', bytes => {
+    buffers.push(bytes)
+    bytes.fill(255)
+    // 62208 is the first rejected value. 62207 selects the last word.
+    if (buffers.length === 2) bytes.set([243,0,242,255,0,0,0,1,0,2,0,3,0,4])
+    return bytes
+  })
+  assert.equal(generateCommand(['--words'], en), 'zoom.abacus.abdomen.abdominal.abide.abiding')
+  assert.equal(buffers.length, 2)
+  assert.ok(buffers.every(bytes => bytes.every(v => v === 0)))
+  assert.throws(() => generatePassword({mode:'words'}), /Random sampling failed/)
+})
+
+test('phrase limits, duplicate modes and conflicting CLI options', () => {
+  assert.equal(generateCommand(['--words','--length','10'],en).split('.').length,10)
+  for (const args of [['--pin'],['--words'],['--no-lower'],['--length','5'],['--length','11']])
+    assert.throws(() => generateCommand(['--words', ...args],en), CliError)
+})

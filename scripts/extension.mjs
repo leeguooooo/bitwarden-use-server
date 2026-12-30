@@ -29,6 +29,7 @@ for (const f of [
   'import-documents.js',
   'tools.js',
   'generate.js',
+  'words.js',
   'fields.js',
   'templates.js',
   'sites.js',

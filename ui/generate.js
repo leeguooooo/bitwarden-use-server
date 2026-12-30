@@ -1,3 +1,4 @@
+import { words } from './words.js'
 import { random } from './crypto.js'
 
 const categories = {
@@ -40,15 +41,37 @@ function draw(length, groups) {
   throw Error('Random sampling failed')
 }
 
+function phrase(count) {
+  if (count < 6 || count > 10 || words.length !== 7776) invalid()
+  const limit = 65536 - (65536 % words.length)
+  const result = []
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const bytes = random(32)
+    try {
+      if (!(bytes instanceof Uint8Array) || bytes.length !== 32) throw Error('Random sampling failed')
+      for (let i = 0; i < 32; i += 2) {
+        const index = bytes[i] * 256 + bytes[i + 1]
+        if (index >= limit) continue
+        result.push(words[index % words.length])
+        if (result.length === count) return result.join('.')
+      }
+    } finally {
+      if (bytes instanceof Uint8Array) bytes.fill(0)
+    }
+  }
+  throw Error('Random sampling failed')
+}
+
 export function generatePassword(options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) invalid()
   const settings = { ...options }
-  const { mode = 'password', length = mode === 'pin' ? 6 : 24 } = settings
+  const { mode = 'password', length = mode === 'pin' || mode === 'words' ? 6 : 24 } = settings
   if (!Number.isInteger(length)) invalid()
   for (const key of Object.keys(settings)) {
     if (key === 'mode' || key === 'length') continue
-    if (mode === 'pin' || !flags.includes(key) || typeof settings[key] !== 'boolean') invalid()
+    if (mode !== 'password' || !flags.includes(key) || typeof settings[key] !== 'boolean') invalid()
   }
+  if (mode === 'words') return phrase(length)
   if (mode === 'pin') {
     if (length < 4 || length > 12) invalid()
     return draw(length, [categories.digits])

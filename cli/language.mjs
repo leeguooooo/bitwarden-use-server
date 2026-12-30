@@ -168,6 +168,11 @@ const messages = {
   fragment: ['关键词', 'query', '検索語'],
   lookup: ['名称或 ID', 'name or ID', '名前または ID'],
   file: ['文件', 'file', 'ファイル'],
+  generateWords: [
+    '--words 从 EFF 英文词表随机选取 6–10 个词，默认 6 个，用点分隔。',
+    '--words picks 6–10 random English words from the EFF list (default 6), separated by dots.',
+    '--words は EFF の英単語を 6～10 個（標準 6 個）ランダムに選び、ドットで区切ります。',
+  ],
   generateRules: [
     '密码长度 8–128 位，默认 24 位。每类启用的字符至少出现一次。默认符号为 -_，仅用符号请加 --extended-symbols。--avoid-ambiguous 排除 0Oo1Il。PIN 为 4–12 位数字，默认 6 位。',
     'Passwords use 8–128 characters (default 24) with every enabled class represented. Default symbols are -_. Symbols alone require --extended-symbols. --avoid-ambiguous excludes 0Oo1Il. PINs use 4–12 digits (default 6).',
