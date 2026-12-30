@@ -374,6 +374,7 @@
         </select></label
       >
       <button id="draftReview" hidden></button>
+      <button id="guides" data-i18n="guideTitle"></button>
       <button id="cache"><span data-i18n="enableCache">开启离线查看</span></button>
       <button id="touch" hidden><span data-i18n="touch">启用 Touch ID</span></button>
       <button id="export"><span data-i18n="export">创建加密备份</span></button>
@@ -524,6 +525,12 @@
           ><button class="primary"><span id="saveLabel" data-i18n="save">保存</span></button>
         </div>
       </form>
+    </dialog>
+    <dialog id="guideDialog" aria-labelledby="guideTitle">
+      <h2 id="guideTitle" data-i18n="guideTitle"></h2>
+      <p data-i18n="guideHint"></p>
+      <div id="guideRows"></div>
+      <button type="button" id="guideClose" data-i18n="close"></button>
     </dialog>
     <dialog id="draftDialog" aria-labelledby="draftTitle" aria-describedby="draftReviewHint">
       <h2 id="draftTitle" data-i18n="draftTitle"></h2>

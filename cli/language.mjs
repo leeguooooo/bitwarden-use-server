@@ -316,6 +316,10 @@ const messages = {
   httpWarning: ['含 HTTP 登录网址，请核对网站是否支持 HTTPS。', 'HTTP login URL. Check if the site supports HTTPS.', 'HTTP のログイン URL があります。HTTPS 対応を確認してください。'],
   dueWarning: ['银行卡本月到期', 'Card expires this month', '今月期限を迎えるカード'],
   expiredWarning: ['银行卡已过期', 'Card expired', '期限切れのカード'],
+  guideHint: ['本机按网址匹配官方指南，未联网核对网站设置。请核对其他验证器和组织政策。','Local guide matches only. Check site settings, other authenticators and organization policy.','端末内で照合したガイドです。サイトの設定、他の認証アプリと組織のポリシーも確認してください。'],
+  guideEmpty: ['没有匹配的建议。','No matching suggestions.','該当する提案はありません。'],
+  passkeyGuide: ['{0} · 核对通行密钥','{0} · Check passkeys','{0} · パスキーを確認'],
+  factorGuide: ['{0} · 核对两步验证','{0} · Check two-step login','{0} · 二段階認証を確認'],
   alertSummary: ['需核对的条目 {0} 条', 'Review {0} flagged items', '確認が必要な項目 {0} 件'],
   report: [
     '复用 {0} 条，少于 12 位 {1} 条',

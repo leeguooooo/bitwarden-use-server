@@ -30,7 +30,7 @@ function clearCustomEditor() {
   customEditor?.clear()
   customEditor = null
 }
-import { review } from './review.js'
+import { review, signInOptions } from './review.js'
 import { createBackup, previewBackup, restoreBackup } from './backup.js'
 let paused,
   filter = 'all',
@@ -196,6 +196,7 @@ let sessionCheck, sessionEpoch = 0
 function lock(automatic = false) {
   clearTags()
   clearDraftView()
+  $('guideRows').replaceChildren()
   clearLargeType()
   clearTimeout(sessionCheck)
   sessionEpoch++
@@ -1550,6 +1551,45 @@ async function renderSettings() {
   if (!$('preferences').open) $('preferences').showModal()
 }
 $('settings').onclick = guard(renderSettings)
+$('guides').onclick = () => {
+  if (!vault || !$('preferences').open) return
+  const active=vault
+  const root=$('guideRows')
+  root.replaceChildren()
+  for (const item of items) {
+    const options=signInOptions(item)
+    if (!options.length) continue
+    const card=el('section',null,'historyRow')
+    card.append(el('h3',item.name))
+    for (const {service,kind,url} of options) {
+      const row=el('div',null,'guideLine')
+      const label=t(kind,{service})
+      const copy=button(t('guideCopy'),async event=>{
+        if (!event.isTrusted || vault!==active || !$('guideDialog').open || !card.isConnected) return
+        await navigator.clipboard.writeText(url)
+        if (vault===active && card.isConnected) say(t('copied'))
+      })
+      copy.setAttribute('aria-label',label+' · '+t('guideCopy'))
+      row.append(el('span',label),copy)
+      card.append(row)
+    }
+    card.append(button(t('guideView'),event=>{
+      if (!event.isTrusted || active!==vault || !items.includes(item) || !card.isConnected) return
+      $('guideDialog').close()
+      filter='all'
+      $('folderFilter').value=''
+      $('query').value=''
+      render()
+      show(item)
+    }))
+    root.append(card)
+  }
+  if (!root.childElementCount) root.append(el('p',t('guideEmpty')))
+  $('preferences').close()
+  $('guideDialog').showModal()
+}
+$('guideClose').onclick = () => $('guideDialog').close()
+$('guideDialog').onclose = () => { if (!$('guideDialog').open) $('guideRows').replaceChildren() }
 for (const picker of document.querySelectorAll('[data-language]')) {
   picker.onchange = guard(async () => {
     setLocale(picker.value)

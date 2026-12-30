@@ -150,6 +150,11 @@ with tempfile.TemporaryDirectory() as home:
             drive(['links','remove',restored_source,restored_target], auth + [('输入 remove 确认','remove')], '关联已更新')
             drive(['get','AppleDemo','--reveal'], auth, value)
             print('CLI cross-vault reference remap and unlink OK')
+            drive(['add'],auth+[('名称','Guide'),('网址','https://github.com/login?next=sensitive-example'),
+                                 ('账号','nobody'),('自动生成）',value)],'-')
+            guide = drive(['review','--options'],auth,'https://docs.github.com/')
+            assert b'sensitive-example' not in guide and b'nobody' not in guide
+            print('CLI fixed sign-in guide and privacy check OK')
             drive(['security'], auth, '两步验证')
             drive(['reset-access'],auth + [('输入 RESET 确认','RESET')], '全部链接和会话已撤销')
             drive(['get','Demo','--reveal'], auth, value)

@@ -20,7 +20,7 @@ import { openSync, closeSync, readSync, fstatSync, constants, readFileSync, mkdi
 import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { totp } from '../ui/totp.js'
-import { review } from '../ui/review.js'
+import { review, signInOptions } from '../ui/review.js'
 import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
 import { Vault, endpoint } from '../ui/client.js'
 import { compareDocuments, password, search, migrate } from '../ui/tools.js'
@@ -145,7 +145,7 @@ async function setup() {
 function help() {
   console.log(t('usage') + '  keytomo [--lang en|ja|zh-CN] <command>')
   console.log('  setup | login | unlock | sync | list | search <' + t('fragment') + '>')
-  console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
+  console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review [--options]')
   console.log('  add [--folder ID] | remove <ID> | logout')
   console.log('  archive list | archive move <ID> | archive restore <ID> | archive purge <ID>')
   console.log('  trash list | trash move <ID> | trash restore <ID> | trash purge <ID>')
@@ -221,6 +221,7 @@ async function main() {
     (cmd === 'revoke-session' && args.length === 1 && /^[a-f0-9]{32}$/.test(args[0])) ||
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
+    (cmd === 'review' && args.length===1 && args[0]==='--options') ||
     (cmd === 'team' && validTeamArgs(args)) ||
     (cmd === 'links' && linkArgs(args)) ||
     (cmd === 'versions' && versionArgs(args)) ||
@@ -315,6 +316,16 @@ async function main() {
   if (['search', 'list', 'ls'].includes(cmd)) {
     for (const i of search(items, args.join(' ')))
       console.log(safe(i.id), safe(i.name), safe(i.login?.username))
+    return
+  }
+  if (cmd === 'review' && args[0]==='--options') {
+    console.log(t('guideHint'))
+    let count=0
+    for (const item of items) for (const option of signInOptions(item)) {
+      console.log(safe(item.id),safe(item.name),t(option.kind,option.service),option.url)
+      count++
+    }
+    if (!count) console.log(t('guideEmpty'))
     return
   }
   if (cmd === 'review') {

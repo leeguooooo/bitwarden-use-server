@@ -60,3 +60,41 @@ test('local review distinguishes duplicate records from reused secrets, attachme
   assert.equal(review(items.slice(1)).duplicate.size,0)
   for (const ids of Object.values(report)) for (const id of ids) assert.ok(items.some(item => item.id === id))
 })
+
+test('sign-in guides stay local, separate from alerts, deduplicated and sourced from fixed official hosts',async t=>{
+  const {signInOptions}=await import('../ui/review.js')
+  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('network forbidden')})
+  const row={id:'source',type:1,name:'Example',login:{
+    password:'only-a-synthetic-value', username:'example-private',
+    uris:[{uri:'https://github.com/login?next=private'},{uri:'https://GITHUB.com:443/other'},
+      {uri:'https://accounts.google.com/login#private'}]}}
+  const options=signInOptions(row)
+  assert.equal(options.length,4)
+  assert.deepEqual([...new Set(options.map(s=>new URL(s.url).hostname))],['docs.github.com','support.google.com'])
+  assert.equal(review([row]).alerts.size,0)
+  assert.doesNotMatch(JSON.stringify(options),/private|synthetic|next=/)
+  row.login.totp='external-fixture'
+  assert.deepEqual(signInOptions(row).map(s=>s.kind),['passkeyGuide','passkeyGuide'])
+  row.login.fido2Credentials=[{}]
+  assert.deepEqual(signInOptions(row),[])
+  assert.equal(network.mock.callCount(),0)
+})
+
+test('site recommendations reject malformed, mismatched, disabled and protected entries',async()=>{
+  const {signInOptions}=await import('../ui/review.js')
+  const row={id:'x',type:1,login:{password:'example',uris:[{uri:'https://github.com'}]}}
+  for(const patch of [{type:2},{reprompt:1},{viewPassword:false},{deletedDate:'today'},{organizationId:'x'}])
+    assert.deepEqual(signInOptions({...row,...patch}),[])
+  for (const uri of ['http://github.com','https://github.com.local','https://login.github.com','https://notgithub.com',
+    'https://github.com@other.test','https://user@github.com','https://git%68ub.com','https://github.com:4433',
+    'https:github.com','https://example.org/?service=https://github.com','https://github.com\\path']) {
+    row.login.uris=[{uri}]
+    assert.deepEqual(signInOptions(row),[])
+  }
+  for (const match of [4,5,'3',false]) {
+    row.login.uris=[{uri:'https://github.com',match}]
+    assert.deepEqual(signInOptions(row),[])
+  }
+  row.login.uris=['gitlab.com','dash.cloudflare.com','account.microsoft.com','www.dropbox.com'].map(host=>({uri:'https://'+host}))
+  assert.deepEqual(signInOptions(row).map(o=>o.service).sort(),['Cloudflare','Dropbox','Dropbox','GitLab','GitLab','Microsoft'])
+})
