@@ -25,7 +25,24 @@ KEYTOMO_IOS_AUTOFILL=1 node scripts/native-package.mjs ios
 
 ## 限制和待验项
 
-- 仅接受单个 URL 类型的服务标识。系统仅提供裸域名、应用 ID、多个标识或空列表时不填充。部分 Safari 和第三方应用场景可能因此不可用。不提供自动 QuickType、通行密钥、自动保存、验证码填充和离线解锁。
+- 仅接受单个 URL 类型的服务标识。系统仅提供裸域名、应用 ID、多个标识或空列表时不填充。部分 Safari 和第三方应用场景可能因此不可用。普通密码模式不提供自动 QuickType、通行密钥、自动保存、验证码填充和离线解锁。
 - 目标和密码库地址仅接受标准 HTTPS 端口和 ASCII 域名。拒绝内网 IP、localhost、用户信息、国际化域名和重定向。仅对相同来源的记录提供填充。路径前缀规则收紧为完整 URL 匹配。正则、禁止匹配、重新验证、组织条目、缺少独立条目密钥或加密网址校验值的记录跳过。旧登录项请先在 KeyTomo 重新保存。
 - 扩展只把用户确认的服务器地址存入独立的本机钥匙串项目，不共享应用登录，不保存邮箱、主密码、会话令牌和解密密钥。每次调用都需要联网重新解锁。HTTPS 响应限 2 MiB，最多读取 2,000 条记录。大型密码库会拒绝处理。
 - 原生验证脚本用合成记录核对 JS 与 CommonCrypto 的登录验证值、解密、网址和校验规则。该测试不涉及真实钥匙串、系统选择器和实际网站。仍需在已签名设备上分别覆盖首次配置、取消、地址变更、错误服务器、两个同站账号、异站拒绝、验证码、切后台和最终系统交付。
+
+## 可选的设备绑定通行密钥
+
+单独开启此预览需要同时设置两个构建选项。现有密码填充功能保留。普通构建不声明通行密钥能力。
+
+```sh
+KEYTOMO_IOS_AUTOFILL=1 KEYTOMO_IOS_PASSKEYS=1 node scripts/native-package.mjs ios
+```
+
+要求使用 iOS 18 SDK 或更高版本构建；实际注册和登录需要 iOS 18+、已设置设备密码、有效签名、权限和 Secure Enclave。仅支持在此扩展内新建的 P-256 / ES256 通行密钥。模拟器不能证明硬件密钥或系统验证成功。不要把此预览作为唯一的登录方式。
+
+- 用户在系统的通行密钥创建界面选择 KeyTomo，核对网站和账号，点击验证，再通过系统设备持有人验证。登录时每次单独授权。无交互请求一律要求系统显示验证界面。
+- 网站标识、客户端数据摘要、允许和排除的凭据只接受 [AuthenticationServices 的系统请求](https://developer.apple.com/documentation/authenticationservices/ascredentialproviderviewcontroller)。只支持严格的小写 ASCII 域名，按 RP ID 精确匹配，不从密码条目、链接或应用自定义消息推导。iOS 17 不支持完整排除列表，拒绝通行密钥请求。
+- 私钥由 [Secure Enclave](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave) 创建和使用。仅公钥用于注册。私钥不可导出，不通过 KeyTomo 服务同步，不进入备份。设备丢失、重置或移除设备密码后可能无法继续使用。每个持有解锁设备所需凭据的人都有可能通过系统验证。
+- 扩展将网站和账号等索引信息保存到本机钥匙串，并尝试向系统凭据目录登记，以便系统显示候选项。不会将通行密钥写入远程密码库。目前没有设备端的通行密钥管理和迁移界面。需要撤销时先在网站的安全设置中删除对应登录凭据；网站拒绝注册后，本机可能保留无效候选项。
+- 使用 [WebAuthn](https://www.w3.org/TR/webauthn-3/) 的 none 证明、零签名计数器及设备绑定标志。不支持同步备份、自动升级、第三方导入、企业证明和大对象扩展。启用能力的键名见 [ProvidesPasskeys](https://developer.apple.com/documentation/bundleresources/information-property-list/nsextension/nsextensionattributes/ascredentialproviderextensioncapabilities/providespasskeys)。
+- `node test/ios-native.mjs` 包含合成字节布局、RP 范围和允许列表检查。测试不调用真实的注册或签名流程。还需通过已签名设备验收系统选取、取消、凭据排除、同站多账号和网站端实际验证。

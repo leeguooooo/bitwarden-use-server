@@ -1,5 +1,4 @@
-#import <AuthenticationServices/AuthenticationServices.h>
-#import <UIKit/UIKit.h>
+#import "Provider.h"
 #import <Security/Security.h>
 #import "Vault.h"
 
@@ -34,8 +33,6 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     return [lang hasPrefix:@"zh"]?zh:([lang hasPrefix:@"ja"]?ja:en);
 }
 
-@interface KTCredentialProvider : ASCredentialProviderViewController
-@end
 @implementation KTCredentialProvider {
     UIStackView *_stack;
     UILabel *_status;
