@@ -68,6 +68,11 @@ for key in ('server','email','pass'):
     if 'mInputShown=true' in adb('shell','dumpsys','input_method'):
         adb('shell','input','keyevent','BACK')
         time.sleep(.4)
+for node in ui():
+    for key in ('server','email'):
+        if by_id(key)(node):
+            assert node.get('text','').strip()==fixture[key],key+' text mismatch'
+            print(key,'input verified')
 tap(find(lambda n:by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts'),'unlock',scroll=True))
 choice=find(lambda n:owned(n) and n.get('text')=='Test account · fixture','matching account',6)
 assert not any('decoy' in n.get('text','') for n in ui())

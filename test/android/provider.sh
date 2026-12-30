@@ -68,9 +68,21 @@ if [[ "${TARGET:-}" == fill ]]; then
     sleep 1
   done
   test -n "$public"
-  sleep 6
+  ready=0
+  for _ in {1..15}; do
+    status=$(curl --connect-timeout 4 --max-time 6 -s -o /dev/null -w "%{http_code}" "$public/v1/items" || true)
+    echo "Temporary HTTPS fixture status $status"
+    if [[ "$status" == 401 ]]; then ready=1;break;fi
+    sleep 2
+  done
+  [[ "$ready" == 1 ]]
+  adb shell dumpsys webviewupdate | grep -F 'Current WebView package' || true
+  adb shell ping -w 3 -c 1 "${public#https://}" 2>&1 | sed -E 's/[a-z0-9-]+[.]trycloudflare[.]com/fixture/g' | head -2 || true
   adb shell wm density 320
   adb shell am force-stop org.example.keytomotest
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-  python3 "$here/fill.py" "$hash" "$public"
+  if ! python3 "$here/fill.py" "$hash" "$public"; then
+    adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
+    exit 1
+  fi
 fi
