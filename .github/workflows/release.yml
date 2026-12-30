@@ -7,7 +7,7 @@ on:
         required: true
         type: string
 permissions:
-  contents: read
+  contents: write
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -37,10 +37,8 @@ jobs:
           export HOME="$RUNNER_TEMP/installer-home"
           KEYTOMO_ASSET_DIR="$PWD/dist/release" sh dist/release/install.sh "$VERSION"
           "$HOME/.local/bin/keytomo" help
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: keytomo-${{ github.sha }}
-          path: dist/release/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
+      - name: Stage files in the existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/stage-release.sh dist/release/*
