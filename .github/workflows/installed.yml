@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published preview tag
+        description: Preview tag (Android also accepts a signed candidate draft)
         required: true
         type: string
       platform:
@@ -58,6 +58,10 @@ jobs:
           xcrun simctl spawn "$device" launchctl list | awk -v pid="${launch##* }" '$1==pid && /bwupreview/ {seen=1} END{exit !seen}'
           echo "KeyTomo iOS simulator: installed, extension embedded, process alive"
   android:
+    # GitHub only exposes draft release assets to collaborators with push access.
+    # No publish/edit operations. Only the download step receives this token.
+    permissions:
+      contents: write
     if: inputs.platform == 'android' || inputs.platform == 'all' || inputs.platform == 'provider'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -70,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-android-arm64-preview.apk'
           grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
