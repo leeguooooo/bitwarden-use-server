@@ -41,9 +41,50 @@ export function installAndroidProvider(project, source, ui) {
   for (const file of ['client.js', 'storage.js', 'crypto.js', 'offline.js']) {
     copyFileSync(join(ui, file), join(dest, file))
   }
+  const gradle = join(project, 'app/build.gradle.kts')
+  const template = readFileSync(gradle, 'utf8')
+  const marker = '\ndependencies {'
+  if (template.split(marker).length !== 2) throw Error('Unexpected Android dependencies block')
+  writeFileSync(
+    gradle,
+    template.replace(
+      marker,
+      marker +
+        `
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.upokecenter:cbor:4.5.6")
+    testImplementation("org.json:json:20250517")`,
+    ),
+  )
+  for (const [folder, enabled] of [
+    ['values', false],
+    ['values-v34', true],
+  ]) {
+    put(
+      'res/' + folder + '/keytomo_passkey.xml',
+      '<resources><bool name="keytomo_passkey_available">' + enabled + '</bool></resources>\n',
+    )
+  }
+  put(
+    'res/xml/keytomo_passkey.xml',
+    `<credential-provider xmlns:android="http://schemas.android.com/apk/res/android">
+    <capabilities>
+        <capability name="androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL" />
+    </capabilities>
+</credential-provider>
+`,
+  )
+  for (const file of ['Passkeys.kt', 'PasskeyStore.kt', 'PasskeyPolicy.kt']) {
+    put('java/dev/keytomo/passkeys/' + file, readFileSync(join(source, file)))
+  }
+  put(
+    '../test/java/dev/keytomo/passkeys/AssociationTest.kt',
+    readFileSync(join(source, 'AssociationTest.kt')),
+  )
   const permissions = xml.replace(
     '<application',
-    '<uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>\n    <application',
+    '<uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application',
   )
   writeFileSync(
     manifest,
@@ -65,6 +106,25 @@ export function installAndroidProvider(project, source, ui) {
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:stateNotNeeded="true"
+            android:allowTaskReparenting="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+        <service
+            android:name="dev.keytomo.passkeys.PasskeyService"
+            android:enabled="@bool/keytomo_passkey_available"
+            android:exported="true"
+            android:label="KeyTomo"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter><action android:name="android.service.credentials.CredentialProviderService"/></intent-filter>
+            <meta-data android:name="android.credentials.provider" android:resource="@xml/keytomo_passkey"/>
+        </service>
+        <activity
+            android:name="dev.keytomo.passkeys.PasskeyActivity"
+            android:enabled="@bool/keytomo_passkey_available"
+            android:exported="false"
+            android:excludeFromRecents="true"
             android:stateNotNeeded="true"
             android:allowTaskReparenting="false"
             android:taskAffinity=""
