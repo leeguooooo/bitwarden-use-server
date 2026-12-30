@@ -22,6 +22,8 @@ cd "dist/native/ios-device/$(git rev-parse HEAD)"
 shasum -a 256 -c *.sha256
 ```
 
+在 GitHub Actions 选择 ios-device 且将版本字段填为 local-signing 时，工作流会把未签名包、提交号和摘要保存为保留一天的私有构建产物。请在授权的签名机上下载并核对，勿向 CI 上传证书或描述文件。
+
 构建脚本会解开 IPA 内的 Payload，检查宿主和扩展的 DTPlatformName 是否都为 iphoneos，再检查 ARM64、扩展入口、能力声明和版本。未签名 IPA 不可直接安装。开发签名需要为 `com.leeguooooo.bwupreview` 与 `com.leeguooooo.bwupreview.autofill` 分别配置匹配的描述文件，应用及扩展必须属于同一团队，并覆盖测试设备。
 
 未签名模拟器包可用于检查构建结构。真机验收需要分别为宿主与扩展配置有效的开发团队、显式 App ID 和匹配此权限的描述文件。签名后应检查两个可执行文件实际携带的权限。不要提交签名材料。
