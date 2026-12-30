@@ -27,6 +27,7 @@ for (const f of [
   'tools.js',
   'generate.js',
   'fields.js',
+  'templates.js',
   'field-editor.js',
   'extension.js',
   'mark.svg',

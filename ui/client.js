@@ -150,6 +150,20 @@ export class Vault {
   security() {
     return this.request('/v1/security')
   }
+  async sessions() {
+    if (!this.#token || !this.#key) throw Error('请先在线登录')
+    const result = await this.request('/v1/devices')
+    if (!Array.isArray(result.data) || result.data.some(row => !/^[0-9a-f]{32}$/.test(row?.id)
+      || typeof row.current !== 'boolean')) throw Error('服务异常')
+    return result.data
+  }
+  async revokeSession(id) {
+    if (!this.#token || !this.#key) throw Error('请先在线登录')
+    if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) throw Error('登录或参数错误')
+    const result = await this.request('/v1/devices/' + id, 'DELETE')
+    if (result?.revoked !== true) throw Error('服务异常')
+    return result
+  }
   async beginTotp() {
     if (!this.#key || !this.#token || !this.#email) throw Error('请先在线登录')
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'

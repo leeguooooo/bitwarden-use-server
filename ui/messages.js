@@ -1,6 +1,10 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
   keepPrevious: ['本次更改时加密保留原密码', 'Keep the old password encrypted for this change', '今回の変更前のパスワードを暗号化して残す'],
+  templateLabel: ['安全笔记模板', 'Secure note template', 'セキュアノートのテンプレート'],
+  templateApply: ['添加模板字段', 'Add template fields', 'テンプレートの項目を追加'],
+  templateHint: ['模板保存为安全笔记和自定义字段。文档附件请在保存后上传。', 'Templates use secure notes and custom fields. Attach files after saving.', 'テンプレートはセキュアノートとカスタムフィールドとして保存されます。添付は保存後に追加できます。'],
+  templateInvalid: ['请填写名称和至少一个字段，并检查内容长度。', 'Enter a name and at least one field value. Check the length of your entries.', '名前と少なくとも1つの値を入力し、内容の長さを確認してください。'],
   passwordHistory: ['密码历史', 'Password history', 'パスワード履歴'],
   historyHint: ['仅替换编辑框中的密码。保存后才会更新密码库，不会更改网站密码。', 'Only the editor changes until you save. This does not change the password on the website.', '保存するまで編集欄にのみ反映されます。サイトのパスワードは変更されません。'],
   usePrevious: ['填入此版本', 'Use this version', 'この版を入力'],

@@ -4,8 +4,9 @@ import { brandName, brandTitle } from './brand.js'
 import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
 let codeTimer
+import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
-let customEditor
+let customEditor, templateId
 function clearCustomEditor() {
   $('historyRows').replaceChildren()
   $('history').open = false
@@ -688,6 +689,7 @@ const captions = {
 }
 function renderFields() {
   const kind = itemKinds[Number($('kind').value)]
+  $('newTemplate').hidden = !!editing || !!templateId || kind !== 'secureNote'
   $('loginFields').hidden = $('loginFields').disabled = kind !== 'login'
   const root = $('extraFields')
   root.replaceChildren()
@@ -704,8 +706,25 @@ function renderFields() {
   }
 }
 $('kind').onchange = renderFields
+$('applyTemplate').onclick = () => {
+  if (editing || templateId || $('kind').value !== '2') return
+  const existing = customEditor.read()
+  if (!existing) return
+  const id = $('templateKind').value
+  const fields = [...existing, ...templateFields(id, locale)]
+  if (fields.length > 512) return say(t('fieldError'))
+  customEditor.clear()
+  customEditor = fieldEditor($('customFields'), fields)
+  templateId = id
+  $('kind').disabled = true
+  $('newTemplate').hidden = true
+  $('customFields').open = true
+  $('customFields').querySelector('[data-value]')?.focus()
+}
 function edit(item) {
   editing = item
+  templateId = null
+  $('templateKind').replaceChildren(...listTemplates(locale).map(({ id, name }) => new Option(name, id)))
   clearCustomEditor()
   customEditor = fieldEditor($('customFields'), item?.fields)
   $('kind').value = String(item?.type || 1)
@@ -809,6 +828,10 @@ $('edit').onsubmit = guard(async () => {
     item[kind] ??= {}
     for (const field of $('extraFields').querySelectorAll('[data-property]'))
       item[kind][field.dataset.property] = field.value || null
+  }
+  if (templateId) {
+    try { Object.assign(item, buildTemplate(templateId, item)) }
+    catch { say(t('templateInvalid')); return }
   }
   if (!vault || currentVault !== vault || !$('editor').open) return
   await vault.save(item)

@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
 import { mfaChallenge } from './mfa.js'
@@ -149,6 +150,23 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       else await job
     }
     return result
+  }
+  const device = p.match(/^\/v1\/devices(?:\/([a-f0-9]{32}))?$/)
+  if (device) {
+    if (searchParams.size) throw 400
+    if (req.body) {
+      // Some adapters expose an empty DELETE request as a zero-byte stream.
+      const reader = req.body.getReader()
+      for (;;) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        if (chunk.value.byteLength) {
+          await reader.cancel()
+          throw 400
+        }
+      }
+    }
+    return changed(devicesRoute(db, u, access, m, device[1]))
   }
   const shelf = p.match(/^\/v1\/shelf\/(archive|trash)(?:\/([a-f0-9-]{36})(?:\/(move|restore))?)?$/)
   if (shelf) return changed(shelfRoute(db, u, m, shelf[1], shelf[2], shelf[3], req.headers.get('if-match')))

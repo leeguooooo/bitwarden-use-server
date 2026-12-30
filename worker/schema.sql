@@ -129,3 +129,24 @@ CREATE TRIGGER IF NOT EXISTS shelf_unfile AFTER DELETE ON folders BEGIN
  updated=strftime('%Y-%m-%dT%H:%M:%S.000Z',max(julianday('now'),julianday(updated,'+1 second')))
  WHERE json_extract(body,'$.folderId')=OLD.id;
 END;
+
+-- A public selector is independent of access/refresh digests and socket channels.
+-- Older logins have no reliable sign-in timestamp. Never invent one during migration.
+CREATE TABLE IF NOT EXISTS session_devices (
+ public_id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ access TEXT NOT NULL UNIQUE REFERENCES sessions(access) ON UPDATE CASCADE ON DELETE CASCADE,
+ signed_in_at TEXT, refreshed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS session_devices_owner ON session_devices(owner_id);
+INSERT INTO session_devices(public_id,owner_id,access)
+ SELECT lower(hex(randomblob(16))),o.id,s.access FROM sessions s CROSS JOIN owner o
+ WHERE NOT EXISTS (SELECT 1 FROM session_devices d WHERE d.access=s.access);
+CREATE TRIGGER IF NOT EXISTS device_registered AFTER INSERT ON sessions BEGIN
+ INSERT INTO session_devices(public_id,owner_id,access,signed_in_at)
+ SELECT lower(hex(randomblob(16))),id,NEW.access,strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM owner;
+END;
+CREATE TRIGGER IF NOT EXISTS device_refreshed AFTER UPDATE OF access ON sessions
+ WHEN OLD.access<>NEW.access BEGIN
+ UPDATE session_devices SET refreshed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE access=NEW.access;
+END;

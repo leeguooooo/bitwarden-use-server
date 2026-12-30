@@ -19,6 +19,12 @@ const translations = () => ({
   expires: text('到期日期', 'Expires', '期限'),
   restoreItem: text('恢复条目', 'Restore item', '項目を復元'),
   purge: text('永久删除条目', 'Delete permanently', '項目を完全に削除'),
+  sessions: text('管理登录会话', 'Manage sessions', 'ログインセッション管理'),
+  currentSession: text('当前登录', 'This session', '現在のセッション'),
+  signOut: text('撤销此次登录', 'Revoke session', 'このログインを取り消す'),
+  sessionNote: text('每条记录代表一次登录。撤销后无法继续同步，已保存的离线副本仍可使用。',
+    'Each row is one login. Revoking it stops sync. Saved offline copies remain available.',
+    '各行は1回のログインです。取り消すと同期が停止します。保存済みのオフラインコピーは残ります。'),
   account: text('账户安全', 'Account security', 'アカウントの安全性'),
   folders: text('管理文件夹', 'Manage folders', 'フォルダー管理'),
   storage: text('文件夹和附件', 'Folder and attachments', 'フォルダーと添付ファイル'),
@@ -91,6 +97,33 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       }
     })
   }
+  async function sessions() {
+    const { main, v, live } = view(labels.sessions)
+    main.append(element('p', labels.sessionNote))
+    const rows = await v.sessions()
+    if (!live()) return
+    for (const row of rows) {
+      const card = element('div', null, { className: 'shelfRow' })
+      const title = row.current ? labels.currentSession : '#' + row.id.slice(0, 12)
+      card.append(element('strong', title))
+      const showDate = (caption, iso) => {
+        if (iso) card.append(element('small', caption + ' · ' + new Date(iso).toLocaleString(locale)))
+      }
+      showDate(text('登录时间', 'Signed in', 'ログイン日時'), row.signedInAt)
+      showDate(text('上次刷新', 'Last refreshed', '最終更新'), row.refreshedAt)
+      showDate(text('可续期至', 'Renewable until', '更新期限'), row.refreshExpiresAt)
+      if (!row.current) card.append(button(labels.signOut, () => {
+        if (!live()) return
+        clear()
+        ask(labels.signOut, title + ' · ' + labels.sessionNote, async () => {
+          if (v !== getVault()) return
+          await v.revokeSession(row.id)
+          if (v === getVault()) await sessions()
+        })
+      }))
+      main.append(card)
+    }
+  }
   async function security() {
     const { main, v, live } = view(labels.account)
     const status = await v.security()
@@ -111,6 +144,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
+    main.append(button(labels.sessions, sessions))
     main.append(button(labels.erase, () => eraseAccount(status), 'danger'))
   }
   function eraseAccount(status) {

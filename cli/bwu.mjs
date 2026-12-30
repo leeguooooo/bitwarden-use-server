@@ -143,6 +143,7 @@ function help() {
   console.log('  trash list | trash move <ID> | trash restore <ID> | trash purge <ID>')
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
+  console.log('  sessions | revoke-session <ID>')
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
@@ -194,8 +195,10 @@ async function main() {
     'revoke-sessions',
     'review',
     'team-preview',
+    'sessions',
   ]
   const ok =
+    (cmd === 'revoke-session' && args.length === 1 && /^[a-f0-9]{32}$/.test(args[0])) ||
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
     validShelfArgs(cmd, args) ||
@@ -235,6 +238,21 @@ async function main() {
   }
   pass = null
   if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })
+  if (cmd === 'sessions' || cmd === 'revoke-session') {
+    const rows = await vault.sessions()
+    if (cmd === 'sessions') {
+      for (const row of rows) console.log(row.id, safe(row.signedInAt || '-'),
+        safe(row.refreshedAt || '-'), safe(row.refreshExpiresAt || '-'), row.current ? t('thisSession') : '')
+      return
+    }
+    const target = rows.find(row => !row.current && row.id === args[0])
+    if (!target) throw new CliError(t('invalid'))
+    console.error(target.id)
+    if (await ask(t('revokeOne')) !== 'revoke') throw new CliError(t('cancel'))
+    await vault.revokeSession(target.id)
+    console.log(t('revokedOne'))
+    return
+  }
   if (cmd === 'team-preview') {
     const result = await vault.request('/v1/team/preview')
     if (result?.preview !== true || result.synthetic !== true) throw new CliError(t('invalid'))
