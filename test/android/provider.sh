@@ -21,5 +21,13 @@ hash=$("$build/apksigner" verify --print-certs aligned.apk | awk '/certificate S
 [[ ${#hash} == 64 ]]
 adb install aligned.apk
 adb shell settings put secure autofill_service com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
+adb shell cmd autofill set log_level verbose
+adb shell settings get secure autofill_service
+sleep 3
 adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-python3 "$here/picker.py" "$hash"
+if ! python3 "$here/picker.py" "$hash"; then
+  adb shell dumpsys window windows | grep -Ei 'Autofill|CurrentFocus' || true
+  adb shell dumpsys autofill | grep -Ei 'keytomo|fillresponse|session #|dataset|shown|fillui|remote service|Augmented service' | tail -50 || true
+  adb logcat -d -s KeyTomoTest AutofillManagerService AutofillManagerServiceImpl AutofillManager RemoteFillService Session AutofillUI FillUi AndroidRuntime | tail -100
+  exit 1
+fi

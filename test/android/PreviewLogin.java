@@ -18,7 +18,15 @@ public class PreviewLogin extends Activity {
     EditText username = field(column, "Test username", View.AUTOFILL_HINT_USERNAME, 0);
     field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
     setContentView(column);
+    username.setFocusableInTouchMode(true);
     username.requestFocus();
+    AutofillManager manager = getSystemService(AutofillManager.class);
+    android.util.Log.i("KeyTomoTest","service enabled="+manager.isEnabled());
+    manager.registerCallback(new AutofillManager.AutofillCallback() {
+      @Override public void onAutofillEvent(View view, int event) {
+        android.util.Log.i("KeyTomoTest","autofill event "+event);
+      }
+    });
     username.postDelayed(() -> getSystemService(AutofillManager.class).requestAutofill(username), 1200);
   }
   private EditText field(LinearLayout parent, String hint, String purpose, int variation) {

@@ -9,7 +9,7 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True)
 
 def nodes():
-    adb('shell', 'uiautomator', 'dump', '/sdcard/picker.xml')
+    adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/picker.xml')
     return list(ET.fromstring(adb('exec-out','cat','/sdcard/picker.xml')).iter('node'))
 
 package = 'org.example.keytomotest'
