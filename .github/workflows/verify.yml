@@ -74,6 +74,15 @@ jobs:
           export BW_EXTENSION="$RUNNER_TEMP/official"
           node test/extension-installed.mjs
           TRACE=1 WS_MODULE="$RUNNER_TEMP/tools/node_modules/ws/wrapper.mjs" xvfb-run -a node test/official-browser.mjs
+      - name: Use the installed extension on an isolated three-step form
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xdotool
+          export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
+          xvfb-run -a node test/extension-steps.mjs
+
   advisory:
     runs-on: ubuntu-24.04
     permissions:
