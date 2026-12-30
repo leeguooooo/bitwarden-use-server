@@ -150,7 +150,17 @@ export async function pack(platform) {
       if (ios) {
         if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs')
         tauri('ios', 'build', '--ci', '--target', device ? 'aarch64' : 'aarch64-sim', '--no-sign')
-        app = join(tmp, 'src-tauri/gen/apple/build', device ? 'arm64' : 'arm64-sim', 'KeyTomo.app')
+        const apple = join(tmp, 'src-tauri/gen/apple/build')
+        if (device) {
+          const ipa = join(apple, 'arm64', 'KeyTomo.ipa')
+          run('unzip', '-tq', ipa)
+          run('ditto', '-x', '-k', ipa, join(tmp, 'device'))
+          app = join(tmp, 'device', 'Payload', 'KeyTomo.app')
+          file = join(tmp, name + '.ipa')
+          copyFileSync(ipa, file)
+        } else {
+          app = join(apple, 'arm64-sim', 'KeyTomo.app')
+        }
         if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs', '--verify', app)
       } else {
         tauri('build', '--ci', '--no-sign', '--bundles', 'app', '--target', targets.macos)
@@ -174,8 +184,10 @@ export async function pack(platform) {
           console.log('Verified target:', actual, basename(dirname(path)))
         }
       }
-      file = join(tmp, name + '.tar.gz')
-      run('tar', 'czf', file, '-C', dirname(app), basename(app))
+      if (!device) {
+        file = join(tmp, name + '.tar.gz')
+        run('tar', 'czf', file, '-C', dirname(app), basename(app))
+      }
     }
     if (!original.equals(readFileSync(lock))) throw Error('Build modified Cargo.lock')
     const hash = createHash('sha256')
