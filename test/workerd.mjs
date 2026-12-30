@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-import {totp} from '../ui/totp.js'
+import { totp } from '../ui/totp.js'
 import { Vault } from '../ui/client.js'
 import config from '../scripts/cloud-config.json' with { type: 'json' }
 const wrangler = process.env.WRANGLER_BIN || 'wrangler'
@@ -42,7 +42,10 @@ try {
     stdio: 'inherit',
   })
   // A second migration must preserve the schema and all trigger names.
-  execFileSync(wrangler,['d1','execute','DB',...args,'--yes','--file',resolve('worker/schema.sql')],{env,stdio:'inherit'})
+  execFileSync(wrangler, ['d1', 'execute', 'DB', ...args, '--yes', '--file', resolve('worker/schema.sql')], {
+    env,
+    stdio: 'inherit',
+  })
   proc = spawn(
     wrangler,
     [
@@ -74,30 +77,32 @@ try {
   await v.save({ type: 1, name: 'Workerd', login: { username: 'sample', password: 'synthetic' } })
   const [item] = await v.list()
   assert.equal(item.login.password, 'synthetic')
-  const folder=await v.storage().createFolder('test')
-  const updated=await v.save({...item,folderId:folder.id})
-  const attachment=new File(['synthetic'], 'sample.txt')
-  await v.storage().upload(updated,attachment)
-  const [entry]=await v.list()
-  assert.equal(entry.folderId,folder.id)
-  assert.equal(new TextDecoder().decode(await v.storage().download(entry,entry.attachments[0])),'synthetic')
-  const other=new Vault(host)
-  await other.unlock(email,pass)
-  const enrollment=await v.beginTotp()
-  await v.enableTotp(pass,enrollment,(await totp(enrollment.secret)).code)
+  const folder = await v.storage().createFolder('test')
+  const updated = await v.save({ ...item, folderId: folder.id })
+  const attachment = new File(['synthetic'], 'sample.txt')
+  await v.storage().upload(updated, attachment)
+  const [entry] = await v.list()
+  assert.equal(entry.folderId, folder.id)
+  assert.equal(new TextDecoder().decode(await v.storage().download(entry, entry.attachments[0])), 'synthetic')
+  const other = new Vault(host)
+  await other.unlock(email, pass)
+  const enrollment = await v.beginTotp()
+  await v.enableTotp(pass, enrollment, (await totp(enrollment.secret)).code)
   await assert.rejects(other.list())
-  await assert.rejects(v.unlock(email,pass),e=>e.code==='MFA_REQUIRED')
-  await v.unlock(email,pass,enrollment.recoveryCodes[0])
-  await assert.rejects(other.unlock(email,pass,enrollment.recoveryCodes[0]))
+  await assert.rejects(v.unlock(email, pass), (e) => e.code === 'MFA_REQUIRED')
+  await v.unlock(email, pass, enrollment.recoveryCodes[0])
+  await assert.rejects(other.unlock(email, pass, enrollment.recoveryCodes[0]))
   await v.disableTotp(pass)
-  await v.unlock(email,pass)
-  const next=crypto.randomUUID()
-  await v.changePassword(pass,next)
-  await assert.rejects(v.unlock(email,pass))
-  await v.unlock(email,next)
-  assert.equal((await v.list())[0].login.password,'synthetic')
+  await v.unlock(email, pass)
+  const next = crypto.randomUUID()
+  await v.changePassword(pass, next)
+  await assert.rejects(v.unlock(email, pass))
+  await v.unlock(email, next)
+  assert.equal((await v.list())[0].login.password, 'synthetic')
   await v.remove(entry)
-  console.log('Workerd migration, folder, encrypted attachment, MFA, revoke, replay denial, password rotation OK')
+  console.log(
+    'Workerd migration, folder, encrypted attachment, MFA, revoke, replay denial, password rotation OK',
+  )
   assert.equal((await v.list()).length, 0)
   await v.lock()
   console.log('Wrangler local Worker + D1 + static assets CRUD OK')

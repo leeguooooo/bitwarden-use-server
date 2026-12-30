@@ -14,7 +14,7 @@ macOS、iOS 和 Android 共用一个 Tauri 2 工程。窗口加载打包时的 `
 
 本地预检包括 `rustup target list --installed` 和下文各端依赖。CI 采用 Rust 1.101.0、Node.js 24.22.1 和 Tauri CLI 2.13.1。Android 使用 JDK 17、SDK 37、NDK 28.2.13676358，需先由有权人员处理 SDK 许可。无需在本项目设置签名环境变量。脚本只清理自己的临时目录。
 
-GitHub Actions 中手动运行 `KeyTomo unsigned native preview`，三个隔离作业分别打包。工作流只上传保留 7 天的测试产物，不修改 Release。请在产物目录用 `shasum -a 256 -c *.sha256` 核对传输完整性。正式分发还需经过签名、平台验证和独立安全评审。
+GitHub Actions 中手动运行 `KeyTomo unsigned native preview`，三个隔离作业分别打包。工作流只向同一提交的既有私有 Release 草稿上传未签名产物，不发布。请在产物目录用 `shasum -a 256 -c *.sha256` 核对传输完整性。正式分发还需经过签名、平台验证和独立安全评审。
 
 ## 开发工具链
 
@@ -79,4 +79,4 @@ node scripts/native-package.mjs android
 - 壳层禁用开发者工具和新窗口，不授权前端调用本机文件、命令行或其他原生插件。主窗口限制在打包的入口页。CSP 允许用户填写任意 HTTPS API，输入主密码前请核对服务器归属。详见 [Tauri CSP](https://v2.tauri.app/security/csp/)。
 - 仅用测试数据。客户端会保存服务地址和邮箱。剪贴板由操作系统管理。移动端尚无生物识别解锁。[iOS](IOS.md) 及 [Android](ANDROID.md) 的自动填充实现需分别验证，macOS 暂用浏览器扩展。离线快照需在各平台独立验证。
 - 各端分别测试启动、证书校验、登录、新建和编辑、导入文件选择、切后台后的锁定、超时、清空详情和重新登录。用另一台设备同步同一条测试记录，验证真实读写。若 WebView 缺少 Web Crypto 或对话框支持，应在输入前显示更新提示。
-- 先前版本 macOS 原生库通过导航限制单测，iOS 生成过 arm64 模拟器包。新隐私实现和工作流需要重新构建。签名、Android 编译、系统剪贴板、真机后台切换和实际 API 连接仍需分别验收。
+- 本轮构建和签名情况见[验证记录](docs/verification.md)。Android 预览密钥仅用于测试包，不能用作正式商店签名。

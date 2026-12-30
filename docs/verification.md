@@ -11,9 +11,17 @@
 | KeyTomo 扩展 | Chrome for Testing 160 使用新配置加载、解锁、读取和锁定。合成页面验证同源填充和拒绝条件 | Edge 安装、多步登录和真实站点填充 |
 | Bitwarden Chrome 2026.11.3 | 独立桌面 Chrome 配置登录，读取密码、编辑用户名、读回网址和密码 | 真实设备后台推送和公网通知 |
 | Bitwarden CLI 2026.11.2 / bitwarden-use 0.12.9 | 登录、同步、交替编辑同一登录项后解密，核对版本冲突处理 | 所有高级命令 |
-| macOS | ARM64 Rust 编译、导航限制和模拟钥匙串交互 | 正式签名、真实指纹、系统自动填充 |
+| macOS | ARM64 Rust 编译、导航限制和模拟钥匙串交互 | 真实指纹、系统自动填充 |
 | iOS | ARM64 模拟器应用构建 | 真机授权、签名、启动和同步 |
-| Android | 共用源码和构建配置 | APK 构建与实机验收 |
+| Android | ARM64 APK 编译及预览签名校验 | 安装、系统填充和实机验收 |
+
+## 0.1.0 预览版验收
+
+- [综合验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52699684791) 覆盖 58 项自动化测试、三语界面、五类条目、命令行授权及取消、真实浏览器扩展加载与官方登录项回写。使用 Wrangler 本地运行时复验 D1 重复迁移、文件夹、加密附件、双重验证、单次恢复码、退出其他设备及主密码更换。未连接生产库。
+- 官方 Chrome 扩展通过 TLS 和 WebSocket 测试桥接收另一客户端新增的测试记录，随后编辑原条目并核对网址、密码和用户名。桥接模拟了 Durable Object 的生命周期。未在 Cloudflare 公网上验证休眠与重连。
+- RustSec 检查了锁定的 380 个 Rust 依赖，未报告已知漏洞。依赖检查和第一方测试不构成独立安全审计。
+- [原生构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52698631826) 使用 99146bc。后续通知修复只涉及服务端和测试，原生构建输入保持一致。macOS 包在本机使用 Developer ID 签名，Apple 公证通过，附票后重新解压并通过 Gatekeeper。iOS 为模拟器包，Android 为独立预览密钥签名的 APK。
+- 仍需在授权设备上验收 Touch ID、移动系统填充、权限拒绝、跨应用恢复、前后台切换和升级。不要把未实际运行的系统交互当成已经验证。
 
 ## 复现
 
@@ -21,10 +29,14 @@
 
 ```sh
 npm test
-python3 test/terminal.py
+python3 test/terminal.py --account
+python3 test/agent-terminal.py
 BW_BIN=/path/to/bw node test/interop.mjs --bw --bwu
 npm run extension
 node test/browser.mjs
+node test/security-browser.mjs
+node test/i18n-browser.mjs
+node test/item-browser.mjs
 node test/recovery-browser.mjs
 node test/extension-browser.mjs
 node test/extension-installed.mjs

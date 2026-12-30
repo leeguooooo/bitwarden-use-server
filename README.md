@@ -100,9 +100,9 @@ npm run dev
 | KeyTomo 浏览器扩展 | Chrome for Testing 加载 MV3、登录、查看和锁定。表单填充用合成页面验证，Edge 待验 |
 | 官方 Bitwarden CLI 2026.11.2、bitwarden-use 0.12.9 | 在本地测试服务中和 KeyTomo 连续编辑同一登录项 |
 | 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
-| [macOS、iOS、Android](NATIVE.md) | macOS 开发构建和 iOS 模拟器构建，尚无正式签名发行包 |
+| [macOS、iOS、Android](NATIVE.md) | macOS 已签名公证、iOS 模拟器包、Android 预览签名 APK |
 
-兼容范围以已测试的个人登录项为准。[iOS](IOS.md) 和 [Android](ANDROID.md) 的密码填充组件需要签名和真机验收。暂不支持组织共享、原生通行密钥填充或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
+兼容范围以已测试的个人登录项为准。[iOS](IOS.md) 和 [Android](ANDROID.md) 的密码填充组件仍待真机验收。暂不支持组织共享、原生通行密钥填充或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
 
 ## 开发
 

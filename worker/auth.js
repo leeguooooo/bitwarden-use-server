@@ -148,11 +148,19 @@ export async function login(db, secret, u, form, origin) {
   const issued = refresh
     ? await db(
         'UPDATE sessions SET access=?,refresh=?,expires=? WHERE refresh=? AND expires>? AND EXISTS(SELECT 1 FROM owner WHERE stamp=?)',
-        access,newRefresh,now+ttl,await digest(form.get('refresh_token') || ''),now-604800,u.stamp
+        access,
+        newRefresh,
+        now + ttl,
+        await digest(form.get('refresh_token') || ''),
+        now - 604800,
+        u.stamp,
       ).run()
     : await db(
         'INSERT INTO sessions SELECT ?,?,? FROM owner WHERE stamp=?',
-        access,newRefresh,now+ttl,u.stamp
+        access,
+        newRefresh,
+        now + ttl,
+        u.stamp,
       ).run()
   if (!issued.meta.changes) throw 401
   if (recovery)

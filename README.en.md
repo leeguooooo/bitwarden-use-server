@@ -48,6 +48,6 @@ Each command prompts for the master password. The CLI masks passwords unless you
 
 Use Account security to change your master password, end all sessions or enroll an independent TOTP authenticator. Keep all eight single-use recovery codes offline. Each code still requires the master password. After using a recovery code, you have five minutes to turn off two-step login with the master password.
 
-The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The iOS and Android password providers still need device testing. KeyTomo does not currently provide organization sharing, native passkey autofill or a way to retrieve a forgotten master password. The macOS and iOS builds are development artifacts. There is no signed release.
+The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The iOS and Android password providers still need device testing. KeyTomo does not currently provide organization sharing, native passkey autofill or a way to retrieve a forgotten master password. The macOS preview is signed and notarized. Android uses a separate preview signing key. The iOS build is for the simulator only.
 
 KeyTomo is an independent project and is not affiliated with Bitwarden.

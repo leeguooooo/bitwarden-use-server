@@ -99,10 +99,10 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
   if (socket) {
     if (!env.EVENTS) throw 404
-    const session=await db('SELECT channel FROM session_channels WHERE access=?',access).first()
-    if(!session)throw 401
+    const session = await db('SELECT channel FROM session_channels WHERE access=?', access).first()
+    if (!session) throw 401
     return events().fetch('https://events.local/connect', {
-      headers: { Upgrade: 'websocket', access:session.channel, expires: String(u.expires * 1000) },
+      headers: { Upgrade: 'websocket', access: session.channel, expires: String(u.expires * 1000) },
     })
   }
   const changed = async (promise) => {
