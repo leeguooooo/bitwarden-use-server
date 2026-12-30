@@ -17,7 +17,7 @@
 ## 保护范围
 
 - 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。
-- 仅接受单窗口、两个可见且声明了自动填充提示的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确字段提示、多步登录或注册页会被跳过。缺少应用包可见性时不会请求全设备应用清单。
+- 仅接受单窗口、两个可见且用途明确的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确用途、多步登录或注册页会被跳过。缺少应用包可见性时不会请求全设备应用清单。
 - 不接受网站地址、域名推断、正则、部分路径或仅含包名的绑定。没有对网页实施 Digital Asset Links 互信校验，因此不向网页提供凭据。浏览器请使用单独的浏览器扩展。该密码填充服务不处理通行密钥或系统保存回调。Android 14 以上可另选下文的系统凭据提供方。
 - 账号选择页加载 APK 内的静态资源，使用项目现有登录和解密模块，不保存密码到磁盘，不复用主窗口会话。只在主帧的固定应用来源接收用户选择。结果使用 [Android 一次性数据集](https://developer.android.com/reference/android/view/autofill/AutofillManager#EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET)。填入后目标应用能够读取明文，因此绑定目标和输入服务器地址时须谨慎。
 
@@ -44,3 +44,5 @@
 ### 额外验收
 
 `node --test test/android-provider.test.mjs` 检查生成工程、版本开关和权限约束。生成的 Android 工程另有 `AssociationTest.kt`，在构建机使用 Gradle 对相应变体运行单元测试。应覆盖同一记录校验、证书替换、跨包名、错误关系和跨声明拼接。还需在授权 Android 14+ 设备上通过自己的测试 RP 验证创建、用户取消、无硬件支持、后台中断、允许及排除列表、清除状态和服务端公钥验签。未做设备验收前不得将静态检查表述为成功签名。
+
+在 0.2.1 中，用户名和邮箱提示可以同时出现。仅当用途提示为空时，才会核对目标应用自身的资源 ID（用户名、登录邮箱、当前密码的限定名称）及原生输入类型。不会用提示文案或字段内容猜测用途。彼此冲突、注册、改密及验证码提示均拒绝填充。

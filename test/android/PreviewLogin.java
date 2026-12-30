@@ -31,11 +31,12 @@ public class PreviewLogin extends Activity {
   }
   private EditText field(LinearLayout parent, String hint, String purpose, int variation) {
     EditText input = new EditText(this);
-    input.setId(View.generateViewId());
+    input.setId(purpose.equals(View.AUTOFILL_HINT_PASSWORD) ? R.id.login_password : R.id.login_username);
     input.setInputType(InputType.TYPE_CLASS_TEXT | variation);
     input.setSingleLine(true);
     input.setHint(hint);
-    input.setAutofillHints(purpose);
+    if (purpose.equals(View.AUTOFILL_HINT_USERNAME)) input.setAutofillHints(purpose,View.AUTOFILL_HINT_EMAIL_ADDRESS);
+    else input.setAutofillHints(purpose);
     input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
     parent.addView(input);
     return input;

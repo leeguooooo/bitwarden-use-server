@@ -63,7 +63,24 @@ private fun Context.inspect(structure: AssistStructure): Target? {
             if (!shown || !node.isEnabled || node.width <= 0 || node.height <= 0 ||
                 node.className != "android.widget.EditText") return false
             val id = node.autofillId ?: return false
-            val hint = node.autofillHints?.singleOrNull() ?: return false
+            // Some platforms add both username and email hints. Reject mixed
+            // purposes. When hints are stripped, only trust exact app resource
+            // IDs for a current login, never labels, placeholders or field text.
+            val roles = node.autofillHints.orEmpty().map { hint ->
+                when (hint) {
+                    View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_EMAIL_ADDRESS -> View.AUTOFILL_HINT_USERNAME
+                    View.AUTOFILL_HINT_PASSWORD -> View.AUTOFILL_HINT_PASSWORD
+                    else -> return false
+                }
+            }.distinct()
+            val hint = if (roles.isEmpty()) {
+                if (node.idPackage != pkg || node.idType != "id") return false
+                when (node.idEntry) {
+                    "username", "login_username", "login_email" -> View.AUTOFILL_HINT_USERNAME
+                    "password", "login_password", "current_password" -> View.AUTOFILL_HINT_PASSWORD
+                    else -> return false
+                }
+            } else roles.singleOrNull() ?: return false
             if ((node.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
             val variation = node.inputType and InputType.TYPE_MASK_VARIATION
             when (hint) {

@@ -9,10 +9,12 @@ here="$PWD/test/android"
 build="$ANDROID_HOME/build-tools/36.0.0"
 jar="$ANDROID_HOME/platforms/android-35/android.jar"
 cd "$(mktemp -d)"
-mkdir classes dex
-javac --release 11 -cp "$jar" -d classes "$here/PreviewLogin.java"
+mkdir -p classes dex res/values generated
+echo '<resources><item type="id" name="login_password"/><item type="id" name="login_username"/></resources>' > res/values/ids.xml
+"$build/aapt2" compile --dir res -o fixture.zip
+"$build/aapt2" link -I "$jar" --manifest "$here/AndroidManifest.xml" --java generated -o test.apk fixture.zip
+javac --release 11 -cp "$jar" -d classes "$here/PreviewLogin.java" generated/org/example/keytomotest/R.java
 "$build/d8" --min-api 31 --lib "$jar" --output dex classes/org/example/keytomotest/*.class
-"$build/aapt2" link -I "$jar" --manifest "$here/AndroidManifest.xml" -o test.apk
 (cd dex && zip -q ../test.apk classes.dex)
 "$build/zipalign" -f 4 test.apk aligned.apk
 keytool -genkeypair -keystore ephemeral.p12 -keyalg RSA -alias fixture -storepass disposable -keypass disposable -dname 'CN=Synthetic UI Test' -validity 1
