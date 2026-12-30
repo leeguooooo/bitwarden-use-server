@@ -51,6 +51,15 @@ try {
     env,
     stdio: 'inherit',
   })
+  if (drill) {
+    // This failure trigger exists only in this throwaway local D1 fixture.
+    const fault=join(dir,'rollback.sql')
+    writeFileSync(fault,`CREATE TRIGGER recovery_test_rollback BEFORE DELETE ON shares
+      WHEN EXISTS(SELECT 1 FROM owner WHERE email='rollback@example.invalid')
+        AND NOT EXISTS(SELECT 1 FROM owner_recovery)
+      BEGIN SELECT RAISE(ABORT,'synthetic rollback'); END;`)
+    execFileSync(wrangler,['d1','execute','DB',...args,'--yes','--file',fault],{env,stdio:'inherit'})
+  }
   proc = spawn(
     wrangler,
     [
@@ -209,6 +218,7 @@ try {
   await v.lock()
   console.log('Wrangler local Worker + D1 + static assets CRUD OK')
   if (drill) {
+    const email='rollback@example.invalid'
     const before=crypto.randomUUID(), after=crypto.randomUUID()
     const owner=new Vault(host,null), replacement=new Vault(host,null)
     await owner.setup(email,before,setup)
@@ -230,7 +240,33 @@ try {
         return saved.slice()
       },otp)
       assert.ok((await recoveryStatus(owner)).enabled)
+      const temporary=await owner.request('/v1/shares','POST',{
+        ciphertext:sealed.ciphertext,ttlSeconds:600,maxViews:1,
+      })
+      await assert.rejects(restoreRecovery(replacement,email,after,saved,otp),e=>e.httpStatus===500)
+      assert.equal((await owner.list()).length,1)
+      assert.ok((await recoveryStatus(owner)).enabled)
+      assert.equal((await owner.request('/v1/shares')).data.length,1)
+      await owner.request('/v1/shares/'+temporary.id,'DELETE')
+      console.log('Local D1 rolled back credential replacement, session invalidation and kit consumption')
+      // Simulate duplicate delivery at the transport boundary. Production
+      // clients issue only one request and never retry a lost response.
+      const send=replacement.request.bind(replacement)
+      let tested=false
+      replacement.request=async (...args)=>{
+        if (args[0]!=='/v1/recovery/complete') return send(...args)
+        const replies=await Promise.allSettled([send(...args),send(...args)])
+        const ok=replies.filter(r=>r.status==='fulfilled')
+        const refused=replies.filter(r=>r.status==='rejected')
+        assert.equal(ok.length,1)
+        assert.equal(refused.length,1)
+        assert.ok([401,409].includes(refused[0].reason.httpStatus))
+        tested=true
+        return ok[0].value
+      }
       await restoreRecovery(replacement,email,after,saved,otp)
+      assert.ok(tested)
+      console.log('Local D1 accepted exactly one concurrent completion')
       await assert.rejects(owner.list())
       await assert.rejects(replacement.list())
       await replacement.unlock(email,after,await otp())

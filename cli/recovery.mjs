@@ -17,7 +17,7 @@ const validPath = path => typeof path === 'string' && !!path.trim() && !unsafe.t
 export function recoveryArgs(args) {
   return Array.isArray(args) && (
     (args.length === 1 && ['status','revoke'].includes(args[0])) ||
-    (args.length === 2 && ['enable','restore'].includes(args[0]) && validPath(args[1])) ||
+    (args.length === 2 && ['enable','restore','check'].includes(args[0]) && validPath(args[1])) ||
     (args.length === 3 && args[0]==='restore' && validPath(args[1]) && args[2]==='--new-device')
   )
 }
@@ -183,8 +183,10 @@ export async function recoveryCommand(args, { profile, ask, t, protocol, createV
       await confirm('recoveryRestore')
       errorKey = 'recoveryFile'
       material = readPrivate(path,original)
-      errorKey = 'recoveryRestoreFailed'
-      await api.restoreRecovery(vault,email,next,material,askFresh)
+      errorKey = 'recoveryNotSubmitted'
+      await api.restoreRecovery(vault,email,next,material,askFresh,()=>{
+        errorKey = 'recoveryRestoreFailed'
+      })
       check(fresh)
       return t('recoveryRestored')
     }
@@ -194,9 +196,19 @@ export async function recoveryCommand(args, { profile, ask, t, protocol, createV
       currentCode = (await ask(label,true)).trim()
       return currentCode
     },t)
+    if (command === 'check') {
+      errorKey = 'recoveryFile'
+      material = readPrivate(path,original)
+      errorKey = 'recoveryFailed'
+      const matched = await api.checkRecovery(vault,email,material)
+      check(typeof matched==='boolean')
+      if (!matched) fail('recoveryInactive')
+      return t('recoveryMatched')
+    }
     if (command === 'status') {
       const status = await api.recoveryStatus(vault)
       check(typeof status.enabled === 'boolean' && typeof status.twoFactorEnabled === 'boolean')
+      if (status.enabled && status.originMatches===false) return t('recoveryElsewhere')
       return t('recoveryStatus',t(status.enabled ? 'enabled' : 'disabled'),
         t(status.twoFactorEnabled ? 'enabled' : 'disabled'))
     }

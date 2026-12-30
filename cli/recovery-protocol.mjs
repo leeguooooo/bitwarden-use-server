@@ -56,6 +56,16 @@ export async function recoveryStatus(vault) {
   return s
 }
 
+// Confirm a generation after an interrupted activation, not the usability of
+// the wrapping key. No challenge is issued and the file never leaves the CLI.
+export async function checkRecovery(vault,email,bytes) {
+  local(vault)
+  const {binding}=await readKit(bytes,vault,email)
+  const state=await recoveryStatus(vault)
+  return state.enabled && state.originMatches===true && state.twoFactorEnabled && binding.ownerId===state.ownerId &&
+    binding.generation===state.generation && binding.publicKey===state.publicKey
+}
+
 async function enrollment(vault,email,pass,status,saveAndRead) {
   const profile=await vault.request('/api/accounts/profile')
   requireValue(profile.id===status.ownerId && profile.email===account(email) && profile.twoFactorEnabled)
@@ -109,7 +119,7 @@ export async function revokeRecovery(vault,email,pass,askFresh) {
   })
   requireValue(result?.enabled===false && result.generation===null)
 }
-export async function restoreRecovery(vault,email,newPass,bytes,askFresh) {
+export async function restoreRecovery(vault,email,newPass,bytes,askFresh,beforeCommit=()=>{}) {
   local(vault)
   requireValue(typeof newPass==='string' && newPass.trim().length>=14)
   const {binding,signing,wrapping}=await readKit(bytes,vault,email)
@@ -131,6 +141,7 @@ export async function restoreRecovery(vault,email,newPass,bytes,askFresh) {
     let key
     try { key=await seal(wrap,userKey) } finally { wrap.fill(0) }
     const signature=await sign(signing,'complete',binding,approval,hash,key)
+    beforeCommit()
     const result=await post('complete',{approval,newHash:hash,key,signature})
     requireValue(result?.recovered===true && result.locked===true)
   } finally { userKey.fill(0) }

@@ -406,6 +406,11 @@ const messages = {
     'Synthetic local drill only. Set KEYTOMO_RECOVERY_PREVIEW=1 and use http://127.0.0.1 without a proxy. Without an existing profile use restore FILE --new-device.',
     'ローカルのテスト専用です。KEYTOMO_RECOVERY_PREVIEW=1 を設定し、プロキシを使わずhttp://127.0.0.1 のみ使用してください。設定がない端末では restore FILE --new-device を使ってください。',
   ],
+  recoveryElsewhere: [
+    '已开通，但绑定了其他服务地址。此处不能使用原文件。请核对地址或重新开通。',
+    'Recovery is registered for a different server address. Check the original address or enroll again.',
+    '別のサーバーに登録されています。元のアドレスを確認するか、再登録してください。',
+  ],
   recoveryStatus: [
     '本机演练 · 原库恢复 {0}，两步验证 {1}。改密、修改两步验证、重置访问或注销全部会话会使原恢复文件失效。',
     'Local drill · Vault recovery {0}, two-step login {1}. Changing the password or MFA, resetting access or signing out all sessions invalidates the recovery file.',
@@ -463,10 +468,25 @@ const messages = {
     'Recovery completed. Sign in with the new password, verify your items and enable recovery again.',
     '復旧が完了しました。新しいパスワードで再ログインし、項目を確認して復旧を再度有効にしてください。',
   ],
+  recoveryMatched: [
+    '当前生效版本和签名密钥匹配。此检查不会验证解封密钥或执行恢复。',
+    'Active version and signing key match. This does not test the wrapping key or perform a restore.',
+    '有効な版と署名鍵が一致しました。復号用の鍵の確認や復旧処理は行いません。',
+  ],
+  recoveryInactive: [
+    '此文件与当前生效版本不匹配。请保留其他文件。',
+    'Not the active recovery file. Keep your other copies.',
+    '有効な復旧ファイルと一致しません。他のファイルを保管してください。',
+  ],
   recoveryPending: [
-    '未确认激活。请保留新旧文件，不要覆盖。先用 recovery status 核对状态。',
-    'Activation unconfirmed. Keep old and new files without overwriting them. Check recovery status first.',
-    '有効化を確認できません。新旧のファイルを上書きせず保管し、まず recovery status を確認してください。',
+    '未确认激活。请保留新旧文件，不要覆盖。用 recovery check FILE 分别核对版本。',
+    'Activation unconfirmed. Keep old and new files without overwriting them. Check each version with recovery check FILE.',
+    '有効化を確認できません。新旧のファイルを上書きせず保管し、recovery check FILE で各ファイルを確認してください。',
+  ],
+  recoveryNotSubmitted: [
+    '没有提交改密请求。请核对文件、服务器地址、账号和最新动态码。',
+    'No password change was submitted. Check the file, server, account and current authenticator code.',
+    'パスワード変更は送信されていません。ファイル、サーバー、アカウント、最新の認証コードを確認してください。',
   ],
   recoveryRestoreFailed: [
     '恢复结果未确认。请保留文件，不要重复提交，先用新主密码尝试登录核对。',

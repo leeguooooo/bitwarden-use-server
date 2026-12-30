@@ -267,6 +267,7 @@ local('changed files are not submitted and lost restore responses are never repl
   protocol.restoreRecovery=async(...args)=>{
     count++
     await args[4]()
+    args[5]()
     throw Error('untrusted-raw')
   }
   await assert.rejects(run(['restore',file],race),/0600/)
@@ -325,4 +326,14 @@ local('new device requires explicit mode, accepts only manual loopback destinati
   await run(args,restore)
   assert.deepEqual(calls,['client','restore','confirmed','lock'])
   assert.equal(existsSync(profile),false)
+})
+
+local('failed verification before commit does not advise using an unsubmitted password',async t=>{
+  const {run,file,protocol,write}=setup(t)
+  write(file,content)
+  protocol.restoreRecovery=async(...args)=>{
+    await args[4]()
+    throw Error('untrusted-raw')
+  }
+  await assert.rejects(run(['restore',file],restore),/No password change was submitted/)
 })

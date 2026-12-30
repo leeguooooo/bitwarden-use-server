@@ -70,6 +70,7 @@ with tempfile.TemporaryDirectory() as temp:
         fresh = ('Enter a fresh six-digit',None)
         drive(['enable',str(kit)], auth+[('Type ENABLE','ENABLE'),fresh], 'read back and activated')
         drive(['status'], auth, 'Vault recovery on')
+        drive(['check',str(kit)], auth, 'Active version and signing key match')
         profile.unlink()
         profile.parent.rmdir()
         drive(['restore',str(kit),'--new-device'], [('original server origin',config['origin']),

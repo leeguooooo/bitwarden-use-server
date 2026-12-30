@@ -23,8 +23,8 @@ function consumeStep(db,ownerId,operation,factor) {
 
 export async function manageRecovery(db,pepper,u,origin,access,action,b) {
   if (action==='status') {
-    const state=await db.read('SELECT generation FROM owner_recovery WHERE owner_id=? AND stamp=?',u.id,u.stamp).first()
-    return {ownerId:u.id,generation:state?.generation ?? null,enabled:!!state,twoFactorEnabled:!!u.mfa_enabled}
+    const state=await db.read('SELECT generation,public_key,origin FROM owner_recovery WHERE owner_id=? AND stamp=?',u.id,u.stamp).first()
+    return {ownerId:u.id,generation:state?.generation ?? null,publicKey:state?.public_key ?? null,originMatches:state?.origin===origin,enabled:!!state,twoFactorEnabled:!!u.mfa_enabled}
   }
   const enroll=action==='enroll'
   const common=['currentHash','code','previous']
@@ -39,7 +39,7 @@ export async function manageRecovery(db,pepper,u,origin,access,action,b) {
   const factor=await deletionFactor(db,pepper,u,b.code)
   const operation=crypto.randomUUID()
   const guard=`EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)
-    AND EXISTS(SELECT 1 FROM sessions WHERE access=? AND expires>?)
+    AND EXISTS(SELECT 1 FROM sessions WHERE access=? AND expires>max(?,unixepoch()))
     AND EXISTS(SELECT 1 FROM mfa WHERE generation=? AND last_step<?)`
   const args=[u.id,u.stamp,access,now(),factor.generation,factor.counter]
   const write=enroll
@@ -90,7 +90,7 @@ export async function useRecovery(db,pepper,origin,action,b) {
     const approval=crypto.randomUUID(),operation=crypto.randomUUID()
     const [changed]=await db.batch([
       db(`UPDATE owner_recovery SET challenge=NULL,challenge_until=NULL,approval=?,approval_until=?,operation=?
-          WHERE ${scope} AND challenge=? AND challenge_until>?
+          WHERE ${scope} AND challenge=? AND challenge_until>max(?,unixepoch())
           AND EXISTS(SELECT 1 FROM mfa WHERE generation=? AND last_step<?)`,
         approval,now()+90,operation,...args,b.nonce,now(),factor.generation,factor.counter),
       consumeStep(db,row.id,operation,factor),
@@ -105,7 +105,7 @@ export async function useRecovery(db,pepper,origin,action,b) {
   const [owner]=await db.batch([
     db(`UPDATE owner SET verifier=?,wrapped=?,stamp=?,updated=?
         WHERE id=? AND stamp=? AND EXISTS(SELECT 1 FROM mfa)
-        AND EXISTS(SELECT 1 FROM owner_recovery WHERE ${scope} AND approval=? AND approval_until>?)`,
+        AND EXISTS(SELECT 1 FROM owner_recovery WHERE ${scope} AND approval=? AND approval_until>max(?,unixepoch()))`,
       verifier,b.key,stamp,new Date().toISOString(),row.id,row.stamp,...args,b.approval,now()),
     ...revokeExternal(db,row.id,stamp),
   ])

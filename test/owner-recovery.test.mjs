@@ -8,7 +8,7 @@ import { Vault } from '../ui/client.js'
 import { totp } from '../ui/totp.js'
 import { sealShare } from '../ui/share.js'
 import { memberRead, parseMemberLink } from '../ui/team-client.js'
-import { recoveryStatus, enrollRecovery, revokeRecovery, restoreRecovery } from '../cli/recovery-protocol.mjs'
+import { checkRecovery, recoveryStatus, enrollRecovery, revokeRecovery, restoreRecovery } from '../cli/recovery-protocol.mjs'
 
 const user = 'owner@example.invalid'
 const unavailable = (e) => e.httpStatus === 404
@@ -311,6 +311,8 @@ test('P13 replacement and revocation preserve sessions, retire old files, and pe
   assert.equal((await recoveryStatus(owner)).generation, readKit(first).generation)
   const second = await f.enroll()
   assert.notEqual(readKit(second).generation, readKit(first).generation)
+  assert.equal(await checkRecovery(owner,user,first),false)
+  assert.equal(await checkRecovery(owner,user,second),true)
   const next = crypto.randomUUID()
   await assert.rejects(f.restore(first, next))
   assert.equal((await recoveryStatus(owner)).generation, readKit(second).generation)
@@ -467,4 +469,29 @@ test('local preview is never exposed on a hosted origin or to browser requests',
       assert.equal(res.headers.get('cache-control'),'no-store')
     }
   }
+})
+
+test('P13 distinguishes registration at another origin from an unused slot',async t=>{
+  const f=await setup(t)
+  const kit=await f.enroll()
+  f.db.exec("UPDATE owner_recovery SET origin='http://127.0.0.1:1'")
+  const state=await recoveryStatus(f.owner)
+  assert.equal(state.enabled,true)
+  assert.equal(state.originMatches,false)
+  assert.equal(await checkRecovery(f.owner,user,kit),false)
+  const replacement=await f.enroll()
+  assert.equal(await checkRecovery(f.owner,user,replacement),true)
+})
+
+test('P13 rejects a grant that expires inside the database queue',async t=>{
+  const f=await setup(t)
+  const kit=await f.enroll()
+  const previous=f.account()
+  f.faults.beforeComplete=async()=>{
+    f.db.function('unixepoch',()=>Math.floor(Date.now()/1000)+120)
+  }
+  await assert.rejects(f.restore(kit,crypto.randomUUID()))
+  assert.equal(f.attempts('complete'),1)
+  assert.ok(f.account().verifier===previous.verifier && f.account().stamp===previous.stamp)
+  assert.equal(f.count('owner_recovery'),1)
 })
