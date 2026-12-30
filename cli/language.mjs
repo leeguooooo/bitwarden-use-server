@@ -364,6 +364,12 @@ const messages = {
     'Changing your master password signs out all sessions. Type change to confirm',
     'マスターパスワードを変更すると全セッションが終了します。確認するには change と入力',
   ],
+  resetAccess: [
+    '永久撤销全部团队链接、临时分享、下载票据和登录会话。条目保留，需重新邀请。输入 RESET 确认',
+    'Permanently revoke team links, shares, download tickets and all sessions. Items stay intact. Members must be invited again. Type RESET to confirm',
+    'チームと共有のリンク、ダウンロード権、全セッションを無効にします。項目は保持され、再招待が必要です。RESET と入力してください',
+  ],
+  accessReset: ['全部链接和会话已撤销，其他设备的离线副本仍可用。', 'All links and sessions revoked. Other offline copies remain usable.', 'リンクとセッションを無効化しました。他の端末のオフラインコピーは残ります。'],
   revoke: [
     '注销所有会话，包括当前会话。输入 revoke 确认',
     'Sign out all sessions, including this one. Type revoke to confirm',

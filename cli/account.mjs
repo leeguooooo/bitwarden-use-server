@@ -24,6 +24,14 @@ export async function account(cmd, vault, pass, ask, t) {
       info.sessions,
       info.recoveryCodesRemaining,
     )
+  if (cmd === 'reset-access') {
+    if (!info.canResetAccess) throw new CliError(t('invalid'))
+    if (await ask(t('resetAccess')) !== 'RESET') throw new CliError(t('cancel'))
+    const otp = info.twoFactorEnabled ? await code(ask, t, 'fresh') : ''
+    if (info.twoFactorEnabled && !/^\d{6}$/.test(otp)) throw new CliError(t('invalidCode'))
+    await vault.resetAccess(pass, 'RESET', otp)
+    return t('accessReset')
+  }
   const change = cmd === 'change-password'
   if (!change && cmd !== 'revoke-sessions') throw new CliError(t('invalid'))
   let next

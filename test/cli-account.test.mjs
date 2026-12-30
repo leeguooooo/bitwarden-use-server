@@ -85,3 +85,18 @@ test('password change and revocation require confirmation plus fresh MFA when en
     ['change', 'old', next, '123456'],
   ])
 })
+
+test('reset-access requires precise confirmation and a fresh code on MFA accounts',async()=>{
+  const changes=[]
+  const vault={
+    security:async()=>({twoFactorEnabled:true,canResetAccess:true}),
+    resetAccess:async (...args)=>changes.push(args),
+  }
+  const answers=['reset','RESET','a'.repeat(32),'RESET','012345']
+  const ask=async()=>answers.shift()
+  await assert.rejects(account('reset-access',vault,'synthetic',ask,t))
+  await assert.rejects(account('reset-access',vault,'synthetic',ask,t))
+  assert.equal(changes.length,0)
+  await account('reset-access',vault,'synthetic',ask,t)
+  assert.deepEqual(changes,[['synthetic','RESET','012345']])
+})

@@ -5,9 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
+import { memberRead, memberResources, parseMemberLink } from '../ui/team-client.js'
+import { sealShare } from '../ui/share.js'
 
-const durable = ['owner','mfa','folders','entries','files','shelf_entries','shelf_files','version_policies','entry_versions']
-const ephemeral = ['sessions','session_devices','session_channels','recovery_sessions','file_tickets']
+const durable = ['owner','mfa','folders','entries','files','shelf_entries','shelf_files','version_policies','entry_versions',
+  'team_members','team_resources','team_versions','team_events','team_changes']
+const ephemeral = ['sessions','session_devices','session_channels','recovery_sessions','file_tickets','shares']
 const schema = readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8')
 
 async function sandbox(t) {
@@ -36,6 +39,9 @@ function restoreToEmptyFixture(db, snapshot) {
       for (const row of snapshot[table]) add.run(...columns.map(k=>row[k]))
     }
     db.exec(schema)
+    // Restoring an older snapshot must not turn links back on. Record each
+    // restored suspension as an actual change, with the original log intact.
+    db.exec('UPDATE team_members SET active=0 WHERE active=1')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
     db.exec('COMMIT')
@@ -95,4 +101,46 @@ test('recover encrypted rows, files, shelf and version history without reviving 
   const revised=(await target.list()).find(item=>item.id===restored[0].id)
   assert.equal((await target.versions(revised)).data.length,2)
   assert.equal((await source.client.list()).length,1)
+})
+
+test('older backup preserves grants and receipts without reactivating member links or spent shares', async t=>{
+  const source=await sandbox(t), dest=await sandbox(t)
+  const v=source.client, target=dest.client
+  const email='team-drill@example.org', pass=randomUUID()
+  await v.setup(email,pass,source.env.SETUP)
+  await v.unlock(email,pass)
+  const admin=await v.team()
+  const original=await admin.invite({label:'Owner-approved operator'})
+  const old=parseMemberLink(new URL(original.link).hash)
+  const guest=await admin.invite({label:'Temporary operator',kind:'guest',sponsorId:original.id,expiresAt:Date.now()+600000})
+  const visitor=parseMemberLink(new URL(guest.link).hash)
+  const fields=[['TEST_ONLY',randomUUID()]]
+  const saved=await admin.put({vaultId:'sandbox',environment:'example',fields,memberIds:[original.id,guest.id]})
+  assert.ok((await memberRead(v.origin,old,saved))[0][1]===fields[0][1])
+  const before=await admin.overview()
+  const {ciphertext}=await sealShare(v.origin,fields)
+  const share=await v.request('/v1/shares','POST',{ciphertext,ttlSeconds:600,maxViews:1})
+  const snapshot=Object.fromEntries(durable.map(name=>[name,source.db.prepare('SELECT * FROM '+name).all()]))
+  assert.ok(!JSON.stringify(snapshot).includes(fields[0][1]))
+  await admin.revoke(original.id)
+  assert.equal((await fetch(v.origin+'/v1/shares/'+share.id+'/claim',{method:'POST'})).status,200)
+  restoreToEmptyFixture(dest.db,snapshot)
+  dest.env.PEPPER=source.env.PEPPER
+  await assert.rejects(memberResources(target.origin,old))
+  await assert.rejects(memberRead(target.origin,visitor,saved))
+  assert.equal((await fetch(target.origin+'/v1/shares/'+share.id+'/claim',{method:'POST'})).status,404)
+  await target.unlock(email,pass)
+  const restored=await target.team()
+  const report=await restored.overview()
+  assert.ok(report.members.every(member=>!member.active))
+  assert.deepEqual(report.events,before.events)
+  assert.deepEqual(report.changes.slice(0,before.changes.length),before.changes)
+  assert.deepEqual(report.changes.slice(before.changes.length).map(x=>x.kind),['revoke','revoke'])
+  assert.ok((await restored.read(report.resources[0]))[0][1]===fields[0][1])
+  const replacement=await restored.invite({label:'Reapproved operator'})
+  const next=await restored.put({vaultId:'sandbox',environment:'example',fields,memberIds:[replacement.id],previous:saved})
+  const renewed=parseMemberLink(new URL(replacement.link).hash)
+  assert.ok((await memberRead(target.origin,renewed,next))[0][1]===fields[0][1])
+  await assert.rejects(memberRead(target.origin,old,next))
+  assert.equal((await admin.overview()).resources[0].version,saved.version)
 })

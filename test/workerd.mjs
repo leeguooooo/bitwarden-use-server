@@ -76,6 +76,7 @@ try {
   assert.match(await (await fetch(host)).text(), /KeyTomo/)
   const pass = crypto.randomUUID(),
     email = 'test@example.org'
+  const firstLoginWindow = Date.now()
   await v.setup(email, pass, setup)
   await v.unlock(email, pass)
   await serverCommand('doctor', host, { lang: 'en' })
@@ -135,6 +136,12 @@ try {
   assert.deepEqual(recentChanges.data.map(change=>change.kind),['revoke'])
   await assert.rejects(memberRead(host,auth,sharedItem))
   console.log('Worker team access, encrypted grant, delivery and revocation OK')
+  const resetInvite = await team.invite({label:'Reset test'})
+  const resetLink = parseMemberLink(new URL(resetInvite.link).hash)
+  await v.resetAccess(pass, 'RESET')
+  await assert.rejects(memberResources(host,resetLink))
+  await v.unlock(email, pass)
+  assert.equal((await v.list()).length,1)
   const other = new Vault(host)
   await other.unlock(email, pass)
   const currentSessions = await v.sessions()
@@ -170,6 +177,10 @@ try {
   )
   assert.equal((await v.list()).length, 0)
   assert.equal((await v.security()).canDeleteAccount, true)
+  // The combined fixture now reaches the 15 authentication mutations per minute
+  // budget. Exercise deletion in a fresh window without increasing the limit.
+  const pause = firstLoginWindow + 61000 - Date.now()
+  if (pause > 0) await new Promise(resolve => setTimeout(resolve, pause))
   const deleted = await v.deleteAccount(next, 'DELETE')
   assert.equal(deleted.deleted, true)
   assert.equal((await v.request('/v1/info')).registration, true)

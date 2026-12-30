@@ -63,7 +63,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       salt: null,
     }
   if (!env.PEPPER || env.PEPPER.length < 40) throw 503
-  const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke|delete)$/)
+  const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke|reset-access|delete)$/)
   if (m === 'POST' && (security || ['/v1/setup', '/identity/connect/token'].includes(p))) {
     if (
       env.AUTH_LIMIT &&

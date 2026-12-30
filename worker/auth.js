@@ -201,6 +201,7 @@ export async function securityStatus(db, u) {
   return {
     twoFactorEnabled: !!u.mfa_enabled,
     canDeleteAccount: true,
+    canResetAccess: true,
     sessions: row.sessions,
     recoveryCodesRemaining: row.codes ? JSON.parse(row.codes).length : 0,
   }
@@ -251,6 +252,29 @@ export async function updateSecurity(db, secret, u, access, action, b) {
   if (!b || typeof b !== 'object' || !validHash(b.currentHash)) throw 400
   const key = await hmac(secret)
   await authenticate(key, u, u.email, b.currentHash)
+  if (action === 'reset-access') {
+    if (b.confirmation !== 'RESET') throw 400
+    const factor = u.mfa_enabled ? await deletionFactor(db, secret, u, b.code) : null
+    // The unpredictable stamp gates every later statement in the same batch.
+    // Only a successful authenticated update can establish it. That update
+    // also invalidates sessions. Failure restores the entire previous state.
+    const stamp = crypto.randomUUID()
+    const authorized = 'EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)'
+    const [owner] = await db.batch([
+      db(`UPDATE owner SET stamp=?,updated=? WHERE id=? AND stamp=?
+          AND EXISTS(SELECT 1 FROM sessions WHERE access=? AND expires>?)
+          AND ${factor ? 'EXISTS(SELECT 1 FROM mfa WHERE generation=? AND last_step<?)' : 'NOT EXISTS(SELECT 1 FROM mfa)'}`,
+        stamp, new Date().toISOString(), u.id, u.stamp, access, Math.floor(Date.now()/1000),
+        ...(factor ? [factor.generation, factor.counter] : [])),
+      ...(factor ? [db('UPDATE mfa SET last_step=? WHERE generation=? AND '+authorized,
+        factor.counter, factor.generation, u.id, stamp)] : []),
+      db('UPDATE team_members SET active=0 WHERE active=1 AND owner_id=? AND '+authorized, u.id, u.id, stamp),
+      db('DELETE FROM shares WHERE owner_id=? AND '+authorized, u.id, u.id, stamp),
+      db('DELETE FROM file_tickets WHERE '+authorized, u.id, stamp),
+    ])
+    if (!owner.meta.changes) throw 409
+    return { locked: true, reset: true }
+  }
   if (action === 'delete') return deleteOwner(db, secret, u, access, b)
   if (action === 'enable') {
     await enable(db, secret, key, u, access, b)

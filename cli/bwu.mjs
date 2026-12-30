@@ -154,7 +154,7 @@ function help() {
   console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
   console.log('  attachment download <ID> <FILE_ID> <' + t('file') + '> | attachment remove <ID> <FILE_ID>')
   console.log(t('folder') + '  folder list | folder create')
-  console.log(t('account') + '  security | change-password | revoke-sessions')
+  console.log(t('account') + '  security | change-password | revoke-sessions | reset-access')
   console.log(
     '  server status | server doctor | server upgrade | server backup <JSON> | server restore <JSON>',
   )
@@ -197,6 +197,7 @@ async function main() {
     'security',
     'change-password',
     'revoke-sessions',
+    'reset-access',
     'review',
     'team-preview',
     'sessions',
@@ -238,7 +239,7 @@ async function main() {
   console.error(safe(config.email) + ' · ' + vault.origin)
   let pass = await ask(t('master'), true)
   await login(vault, config.email, pass, ask, t)
-  if (['security', 'change-password', 'revoke-sessions'].includes(cmd)) {
+  if (['security', 'change-password', 'revoke-sessions', 'reset-access'].includes(cmd)) {
     console.log(await account(cmd, vault, pass, ask, t))
     return
   }

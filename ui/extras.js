@@ -47,6 +47,7 @@ const translations = () => ({
   enable: text('开启两步验证', 'Enable two-step login', '二段階認証を有効にする'),
   disable: text('关闭两步验证', 'Disable two-step login', '二段階認証を無効にする'),
   erase: text('删除账户', 'Delete account', 'アカウントを削除'),
+  resetAccess: text('撤销全部链接和会话', 'Revoke all links and sessions', 'すべてのリンクとセッションを無効化'),
   revoke: text('退出所有设备', 'Sign out all devices', '全端末からログアウト'),
   change: text('修改主密码', 'Change master password', 'マスターパスワードを変更'),
   save: text('保存', 'Save', '保存'),
@@ -160,6 +161,8 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
     main.append(button(labels.sessions, sessions))
+    if (status.canResetAccess)
+      main.append(button(labels.resetAccess, () => securityAction('resetAccess', status), 'danger'))
     main.append(button(labels.erase, () => eraseAccount(status), 'danger'))
   }
   function eraseAccount(status) {
@@ -236,6 +239,16 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       form,
     )
     const current = field(form, labels.current)
+    let confirmation
+    if (mode === 'resetAccess') {
+      main.prepend(element('p', text(
+        '所有成员和访客链接、临时分享、附件下载票据将永久失效。团队变量和个人条目保留。恢复访问需要重新邀请。其他设备上的离线副本和已复制的值仍可使用。',
+        'All member and guest links, temporary shares and attachment tickets will stop working permanently. Items and variables stay intact. Invite members again to restore access. Other offline copies and copied values remain usable.',
+        '全員のリンク、共有リンクと添付のダウンロード権を無効にします。項目と変数は保持され、再招待が必要です。別端末のオフラインコピーと取得済みの値は残ります。'
+      )))
+      confirmation = field(form, text('输入 RESET 确认','Type RESET to confirm','RESET と入力して確認'),
+        'text', {pattern:'RESET',spellcheck:false})
+    }
     if (mode === 'change') {
       next = field(
         form,
@@ -281,6 +294,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
         if (mode === 'enable') await v.enableTotp(pass, enrollment, code)
         else if (mode === 'disable') await v.disableTotp(pass, code)
         else if (mode === 'change') result = await v.changePassword(pass, next.value, code)
+        else if (mode === 'resetAccess') result = await v.resetAccess(pass, confirmation.value, code)
         else await v.revokeSessions(pass, code)
         if (v === getVault()) {
           clear()

@@ -128,6 +128,8 @@ with tempfile.TemporaryDirectory() as home:
         drive(['get','Demo','--reveal'], auth, value)
         if '--account' in sys.argv:
             drive(['security'], auth, '两步验证')
+            drive(['reset-access'],auth + [('输入 RESET 确认','RESET')], '全部链接和会话已撤销')
+            drive(['get','Demo','--reveal'], auth, value)
             drive(['folder','create'], auth + [('文件夹名称','Fixture')], '-')
             drive(['folder','list'], auth, 'Fixture')
             drive(['revoke-sessions'], auth + [('输入 revoke 确认','revoke')], '所有会话已注销')

@@ -202,6 +202,10 @@ export class Vault {
   revokeSessions(pass, code = '') {
     return this.#change('revoke', pass, { code })
   }
+  async resetAccess(pass, confirmation, code = '') {
+    if (confirmation !== 'RESET') throw Error('登录或参数错误')
+    return this.#change('reset-access', pass, { confirmation, code })
+  }
   async deleteAccount(pass, confirmation, code = '') {
     if (confirmation !== 'DELETE') throw Error('请输入 DELETE 确认永久删除')
     return this.#change('delete', pass, { confirmation, code })
@@ -234,6 +238,7 @@ export class Vault {
       currentHash: current.hash,
       ...params,
     })
+    if (action === 'reset-access' && (reply?.locked !== true || reply?.reset !== true)) throw Error('请重新登录')
     if (action === 'delete' && reply?.deleted !== true) throw Error('请重新登录')
     // The server has already ended every session, including this one.
     if (generation === this.#generation || this.#pausedToken === token || this.#token === token) {
@@ -241,7 +246,7 @@ export class Vault {
       this.lock()
     }
     const result = action === 'delete' ? { deleted: true, locked: true } : { locked: true }
-    if (action === 'password' || action === 'delete') {
+    if (action === 'password' || action === 'delete' || action === 'reset-access') {
       if (!this.#storage) {
         // CLI has no local snapshots. A WebView may instead have denied storage access.
         return typeof window === 'undefined' ? result : { ...result, clearOfflineManually: true }
