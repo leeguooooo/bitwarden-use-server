@@ -17,6 +17,9 @@ function clearCustomEditor() {
   $('keepPrevious').checked = false
   sites?.clear()
   sites = null
+  $('documentAttachment').value = ''
+  $('documentAttachment').required = false
+  $('documentAttachment').disabled = $('documentPicker').hidden = true
   customEditor?.clear()
   customEditor = null
 }
@@ -757,10 +760,24 @@ $('applyTemplate').onclick = () => {
   customEditor.clear()
   customEditor = fieldEditor($('customFields'), fields)
   templateId = id
+  if (id === 'document') {
+    $('documentAttachment').disabled = $('documentPicker').hidden = false
+    $('documentAttachment').required = true
+  }
   $('kind').disabled = true
   $('newTemplate').hidden = true
   $('customFields').open = true
   $('customFields').querySelector('[data-value]')?.focus()
+}
+$('documentAttachment').onchange = () => {
+  const selected = $('documentAttachment').files[0]
+  if (!selected) return
+  if (selected.size>1024*1024) {
+    $('documentAttachment').value = ''
+    say(t('largeAttachment'))
+    return
+  }
+  if (!$('name').value) $('name').value = Array.from(selected.name).slice(0,180).join('')
 }
 function edit(item) {
   editing = item
@@ -875,12 +892,38 @@ $('edit').onsubmit = guard(async () => {
     for (const field of $('extraFields').querySelectorAll('[data-property]'))
       item[kind][field.dataset.property] = field.value || null
   }
+  const file = templateId === 'document' ? $('documentAttachment').files[0] : null
+  if (file && !fields.some(f=>f.value?.trim())) {
+    const name = templateFields('document',locale)[0].name
+    const existing = fields.find(f=>f.name===name && f.type===1)
+    if (existing) existing.value = file.name
+    else fields.push({name,type:1,value:file.name})
+    item.fields = fields
+  }
   if (templateId) {
     try { Object.assign(item, buildTemplate(templateId, item)) }
     catch { say(t('templateInvalid')); return }
   }
   if (!vault || currentVault !== vault || !$('editor').open) return
-  await vault.save(item)
+  const activeEditor=customEditor
+  if (file) {
+    if (file.size>1024*1024) return say(t('largeAttachment'))
+    try {
+      const row=await currentVault.saveDocument(item,file)
+      if (row.attachments?.length !== 1) throw Error()
+      const actual=await currentVault.storage().download(row,row.attachments[0])
+      try {
+        const expected=new Uint8Array(await file.arrayBuffer())
+        try {
+          if (expected.length!==actual.length || !expected.every((byte,i)=>byte===actual[i])) throw Error()
+        } finally { expected.fill(0) }
+      } finally { actual.fill(0) }
+    } catch {
+      if (currentVault===vault && customEditor===activeEditor) say(t('checkDocument'))
+      return
+    }
+  } else await currentVault.save(item)
+  if (currentVault!==vault || customEditor!==activeEditor) return
   $('editor').close()
   await refresh()
 })
