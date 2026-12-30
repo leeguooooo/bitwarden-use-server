@@ -1,35 +1,46 @@
 import { matches } from './tools.js'
+import { totp } from './totp.js'
 
-export async function fillLogin(api, tab, item, stillSelected) {
-  const changed = () => {
-    throw Error('页面或账号已变更，请重新选择')
-  }
-  if (!Number.isInteger(tab?.id) || !matches(item, tab.url) || !item.login.password || !stillSelected())
-    changed()
+export async function fillLogin(api, tab, item, stillSelected, mode='login') {
+  const changed = () => { throw Error('页面或账号已变更，请重新选择') }
+  const unsafe = () => { throw Error('请检查当前页面是否只有一个安全的登录表单') }
+  const { id:tabId, url } = tab || {}
+  if (!Number.isInteger(tabId) || !matches(item,url) || !stillSelected()) changed()
+  const {username,password,totp:seed}=item.login
+  if (!['login','username','otp'].includes(mode)) changed()
+  const chosen=mode==='otp'?seed:mode==='username'?username:password
+  if (typeof chosen!=='string' || !chosen) changed()
   async function check() {
-    const [live] = await api.tabs.query({ active: true, currentWindow: true })
-    if (!stillSelected() || live?.id !== tab.id || live.url !== tab.url || live.pendingUrl) changed()
+    const [live] = await api.tabs.query({active:true,currentWindow:true})
+    if (!stillSelected() || !matches(item,url) || live?.id!==tabId || live.url!==url ||
+        live.pendingUrl || tab.url!==url || tab.id!==tabId ||
+        item.login.username!==username || item.login.password!==password || item.login.totp!==seed) changed()
   }
   await check()
-  // Bind the credential injection to one specific top-level document.
-  const [page] = await api.scripting.executeScript({
-    target: { tabId: tab.id, frameIds: [0] },
-    world: 'ISOLATED',
-    func: () => location.href,
+  // Preflight receives the destination and action only. Never send the saved
+  // credentials, including the TOTP seed, to determine which field is eligible.
+  const probe=await api.scripting.executeScript({
+    target:{tabId,frameIds:[0]},world:'ISOLATED',func:fillForm,args:[url,'','',mode,true],
   })
-  if (!page?.documentId || page.frameId !== 0 || page.result !== tab.url) changed()
+  if (probe.length!==1 || !probe[0]?.documentId || probe[0].frameId!==0 || probe[0].error) changed()
+  const {documentId,result}=probe[0]
+  if (!['username','otp','login','password'].includes(result) ||
+      (result!==mode && !(mode==='login' && result==='password'))) unsafe()
+  if (!stillSelected()) changed()
+  const oneTime=mode==='otp' ? await totp(seed) : null
   await check()
-  const [answer] = await api.scripting.executeScript({
-    target: { tabId: tab.id, documentIds: [page.documentId] },
-    world: 'ISOLATED',
-    func: fillForm,
-    args: [tab.url, item.login.username || '', item.login.password],
+  if (oneTime && oneTime.expires<=Date.now()+1000) throw Error('验证码即将过期，请稍后再试')
+  const args=[url, result==='login' || result==='username'?username||'':'',
+    result==='otp'?oneTime.code:result==='username'?'':password,result,false]
+  if (oneTime) args.push(oneTime.expires)
+  const [answer]=await api.scripting.executeScript({
+    target:{tabId,documentIds:[documentId]},world:'ISOLATED',func:fillForm,args,
   })
-  if (!answer?.result) throw Error('请检查当前页面是否只有一个安全的登录表单')
+  if (answer?.frameId!==0 || answer.documentId!==documentId || answer.error || answer.result!==true) unsafe()
 }
 
 // Chrome serializes this function. Keep it independent of module scope.
-export function fillForm(expected, user, secret) {
+export function fillForm(expected, user, secret, mode='login', probe=false, expires=0) {
   function onPage() {
     return self === top && !document.hidden && location.protocol === 'https:' && location.href === expected
   }
@@ -52,17 +63,40 @@ export function fillForm(expected, user, secret) {
       return false
     for (let node = i; node; node = node.parentElement) {
       const style = getComputedStyle(node)
-      if (style.visibility !== 'visible' || style.opacity === '0') return false
+      if (style.visibility !== 'visible' || style.opacity === '0' || style.pointerEvents === 'none') return false
     }
-    return true
+    const x=(Math.max(0,rect.left)+Math.min(innerWidth,rect.right))/2
+    const y=(Math.max(0,rect.top)+Math.min(innerHeight,rect.bottom))/2
+    return document.elementFromPoint(x,y)===i
   }
   function safeForm(form) {
     if (!form) return true
     const read = (key) => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, key).get.call(form)
-    if (read('method') !== 'post' || new URL(read('action')).origin !== location.origin) return false
+    let action
+    try { action=new URL(read('action')) } catch { return false }
+    if (read('method') !== 'post' || action.protocol!=='https:' || action.origin !== location.origin ||
+        action.username || action.password) return false
     return ![...read('elements')].some((i) => i.hasAttribute('formaction') || i.hasAttribute('formmethod'))
   }
-  if (!onPage()) return false
+  if (!onPage() || !['login','password','username','otp'].includes(mode)) return false
+  if (mode==='username' || mode==='otp') {
+    const otp=mode==='otp'
+    const wanted=otp?'one-time-code':'username'
+    const allowed=otp?['text','tel','password']:['text','email']
+    const targets=[...document.querySelectorAll('input')].filter(i=>
+      i.autocomplete.toLowerCase().split(/\s+/).includes(wanted) && visible(i))
+    if (targets.length!==1) return false
+    const input=targets[0]
+    if (!allowed.includes(input.type) || !safeForm(input.form) ||
+        input.autocomplete.toLowerCase().split(/\s+/).some(k=>k!==wanted && !k.startsWith('section-'))) return false
+    if (probe) return mode
+    const value=otp?secret:user
+    if (typeof value!=='string' || !value || (input.maxLength>=0 && input.maxLength<value.length) ||
+        (otp && (!/^\d{6,8}$/.test(value) || !Number.isFinite(expires) || Date.now()>=expires))) return false
+    if (input.value && input.value!==value) return false
+    set(input,value)
+    return true
+  }
   const fields = [...document.querySelectorAll('input[type=password]')].filter(visible)
   if (fields.length !== 1) return false
   const pwd = fields[0],
@@ -89,8 +123,13 @@ export function fillForm(expected, user, secret) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, value)
     for (const type of ['input', 'change']) i.dispatchEvent(new Event(type, { bubbles: true }))
   }
+  if (probe) return login?'login':'password'
+  if ((mode==='password' && login) || (mode==='login' && !login)) return false
+  if (login && login.value && login.value!==user) return false
+  if (!secret || (pwd.maxLength>=0 && pwd.maxLength<secret.length)) return false
   if (login && user) set(login, user)
-  if (!valid() || (login && user && (!login.isConnected || login.form !== form || login.value !== user)))
+  if (!valid() || [...document.querySelectorAll('input[type=password]')].filter(visible).length!==1 ||
+      (login && user && (!visible(login) || login.form !== form || login.value !== user)))
     return false
   set(pwd, secret)
   return true

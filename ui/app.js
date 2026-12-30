@@ -477,7 +477,7 @@ function render() {
   }
   show(results[0], false)
 }
-async function fill(event, item) {
+async function fill(event, item, mode = 'login') {
   const v = vault,
     tab = activeTab
   if (!event?.isTrusted || !v || !extension) return
@@ -487,6 +487,7 @@ async function fill(event, item) {
     tab,
     item,
     () => v === vault && item === current && tab === activeTab && !document.hidden,
+    mode,
   )
   window.close()
 }
@@ -524,13 +525,15 @@ function show(item, selected = true) {
   back.classList.add('back')
   head.append(back, emblem(item), title)
   box.append(head)
-  if (extension && matches(item, page) && item.login?.password) {
+  if (extension && matches(item, page) && (item.login?.password || item.login?.username || item.login?.totp)) {
     const target = el('p', new URL(page).origin)
     target.dir = 'ltr'
-    box.append(
-      target,
-      button(t('fill'), (event) => fill(event, item), 'primary'),
-    )
+    box.append(target)
+    if (item.login.password) box.append(button(t('fill'), (event) => fill(event, item), 'primary'))
+    const steps = el('div', null, 'stepFill')
+    if (item.login.username) steps.append(button(t('fillUsername'), event => fill(event,item,'username')))
+    if (item.login.totp) steps.append(button(t('fillCode'), event => fill(event,item,'otp')))
+    if (steps.childElementCount) box.append(steps)
   }
   let group
   function field(label, value, hidden = false, kind = 'note') {

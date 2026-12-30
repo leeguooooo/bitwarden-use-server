@@ -40,7 +40,7 @@ function mock() {
     scripting: {
       executeScript: async (opts) => {
         calls.push(opts)
-        return [{ documentId: 'd1', frameId: 0, result: opts.args ? true : tab.url }]
+        return [{ documentId: 'd1', frameId: 0, result: opts.args[4] ? opts.args[3] : true }]
       },
     },
   }
@@ -55,10 +55,10 @@ test('only selected credentials enter the pinned document', async () => {
   const { api, calls } = mock()
   await fillLogin(api, tab, records[2], () => true)
   assert.equal(calls.length, 2)
-  assert.equal(calls[0].args, undefined)
+  assert.deepEqual(calls[0].args, [tab.url,'','','login',true])
   assert.deepEqual(calls[0].target, { tabId: 8, frameIds: [0] })
   assert.deepEqual(calls[1].target, { tabId: 8, documentIds: ['d1'] })
-  assert.deepEqual(calls[1].args, [tab.url, 'sam', 'fake-sam'])
+  assert.deepEqual(calls[1].args, [tab.url, 'sam', 'fake-sam','login',false])
   assert.equal(calls[1].world, 'ISOLATED')
 })
 test('tab change, navigation or locking cancels before injection', async () => {
@@ -71,5 +71,49 @@ test('tab change, navigation or locking cancels before injection', async () => {
   const { api, calls } = mock()
   await assert.rejects(fillLogin(api, tab, account('a'), () => !calls.length))
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].args, undefined)
+  assert.deepEqual(calls[0].args, [tab.url,'','','login',true])
+})
+
+test('each explicit step passes only the selected value and never the OTP seed',async t=>{
+  const item=account('fixture')
+  item.login.totp='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+  t.mock.method(Date,'now',()=>58000)
+  for (const mode of ['username','otp']) {
+    const {api,calls}=mock()
+    await fillLogin(api,tab,item,()=>true,mode)
+    assert.deepEqual(calls[0].args,[tab.url,'','',mode,true])
+    assert.deepEqual(calls[1].args,mode==='otp'?[tab.url,'','287082','otp',false,60000]:[tab.url,'fixture','',mode,false])
+    assert.deepEqual(calls[1].target,{tabId:8,documentIds:['d1']})
+    assert.ok(!JSON.stringify(calls).includes(item.login.totp))
+    assert.ok(!JSON.stringify(calls).includes(item.login.password))
+  }
+})
+
+test('preflight failure, stale selection, unexpected response or expiry prevents credential dispatch',async t=>{
+  const item=account('fixture')
+  item.login.totp='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+  for(const reply of [[],[{frameId:0,documentId:'a',result:false}],[{frameId:1,documentId:'a',result:'login'}],
+      [{frameId:0,documentId:'a',result:'otp'}],[{frameId:0,documentId:'a',result:'login',error:'failed'}]]) {
+    const {api}=mock()
+    let count=0
+    api.scripting.executeScript=async()=>{count++;return reply}
+    await assert.rejects(fillLogin(api,tab,item,()=>true))
+    assert.equal(count,1)
+  }
+  t.mock.method(Date,'now',()=>59999)
+  const {api,calls}=mock()
+  await assert.rejects(fillLogin(api,tab,item,()=>true,'otp'),/过期/)
+  assert.equal(calls.length,1)
+})
+
+test('a page with only a password field receives no username',async()=>{
+  const {api,calls}=mock()
+  const run=api.scripting.executeScript
+  api.scripting.executeScript=async opts=>{
+    const reply=await run(opts)
+    if(opts.args[4])reply[0].result='password'
+    return reply
+  }
+  await fillLogin(api,tab,account('fixture'),()=>true)
+  assert.deepEqual(calls[1].args,[tab.url,'','fake-fixture','password',false])
 })

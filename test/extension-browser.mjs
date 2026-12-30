@@ -31,6 +31,37 @@ try {
     assert.equal(await inject(html), false, html)
     assert.equal(await page.locator('[type=password]').first().inputValue(), '')
   }
+  const step = async (html, mode, probe=false, expires=Date.now()+60000) => {
+    await page.setContent(html)
+    const args=[url, mode==='username'?'alice':'',mode==='otp'?'012345':'',mode,probe,expires]
+    return page.evaluate(`(${fillForm.toString()})(...${JSON.stringify(args)})`)
+  }
+  const userPage='<form method=post><input autocomplete=username></form>'
+  assert.equal(await step(userPage,'username',true),'username')
+  assert.equal(await page.inputValue('input'),'')
+  assert.equal(await step(userPage,'username'),true)
+  assert.equal(await page.inputValue('input'),'alice')
+  const otpPage='<form method=post><input autocomplete=one-time-code type=tel maxlength=6></form>'
+  assert.equal(await step(otpPage,'otp'),true)
+  assert.equal(await page.inputValue('input'),'012345')
+  for (const html of [
+    '<input autocomplete=one-time-code hidden>',
+    '<input autocomplete=one-time-code maxlength=1>',
+    '<input autocomplete=one-time-code readonly>',
+    '<input autocomplete=one-time-code value=987654>',
+    '<input autocomplete=one-time-code><input autocomplete=one-time-code>',
+    '<form method=get><input autocomplete=one-time-code></form>',
+    '<form method=post action="https://elsewhere.test/"><input autocomplete=one-time-code></form>',
+    '<input autocomplete=one-time-code style="position:absolute;top:10px;left:10px"><div style="position:fixed;background:#fff;inset:0"></div>',
+    '<input autocomplete=username>',
+  ]) assert.equal(await step(html,'otp'),false)
+  assert.equal(await step(otpPage,'otp',false,1),false)
+  assert.equal(await step('<input type=email autocomplete=email>','username'),false)
+  assert.equal(await step('<input autocomplete=username value="other">','username'),false)
+  assert.equal(await step('<input type=password autocomplete=current-password>','login',true),'password')
+  await page.setContent('<form method=post><input type=password autocomplete=current-password></form>')
+  assert.ok(await page.evaluate(`(${fillForm.toString()})('${url}','','sample','password')`))
+  assert.equal(await page.inputValue('input'),'sample')
   console.log('Chromium synthetic form checks passed')
   // Exercise the popup with Chrome APIs stubbed, independently of a user profile.
   const popup = await browser.newPage({ locale:'zh-CN',viewport: { width: 400, height: 590 } })
@@ -50,7 +81,7 @@ try {
       async unlock(){}
       async list(){
         return ['alice','bob'].map(name=>({id:name,type:1,name:'Account',login:{
-          username:name,password:'fake-'+name,uris:[{uri:'https://example.test/'}]}}))
+          username:name,password:'fake-'+name,totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri:'https://example.test/'}]}}))
       }
       lock(){}
     }`
@@ -72,7 +103,7 @@ try {
     window.chrome.scripting = {
       executeScript: async (req) => {
         window.calls.push(req.args || [])
-        return [{ frameId: 0, documentId: 'd1', result: req.args ? true : url }]
+        return [{ frameId: 0, documentId: 'd1', result: req.args[4] ? req.args[3] : true }]
       },
     }
   }, url)
@@ -88,7 +119,15 @@ try {
   assert.deepEqual(await popup.evaluate(() => window.calls), [])
   await popup.click('#detail button.primary')
   await popup.waitForFunction(() => window.calls.length === 2)
-  assert.deepEqual(await popup.evaluate(() => window.calls), [[], [url, 'bob', 'fake-bob']])
+  assert.deepEqual(await popup.evaluate(() => window.calls), [[url,'','','login',true], [url, 'bob', 'fake-bob','login',false]])
+  await popup.getByRole('button',{name:'仅填账号'}).click()
+  await popup.waitForFunction(() => window.calls.length === 4)
+  await popup.evaluate(() => { Date.now=()=>58000 })
+  await popup.getByRole('button',{name:'仅填验证码'}).click()
+  await popup.waitForFunction(() => window.calls.length === 6)
+  const steps=await popup.evaluate(()=>window.calls.slice(2))
+  assert.deepEqual(steps.slice(0,3),[[url,'','','username',true],[url,'bob','','username',false],[url,'','','otp',true]])
+  assert.deepEqual(steps[3],[url,'','287082','otp',false,60000])
   await popup.click('#settings')
   await popup.click('#pinProfile')
   await popup.waitForFunction(() => document.querySelector('#profileSelect').options.length === 2)
