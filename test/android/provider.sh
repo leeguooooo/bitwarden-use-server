@@ -24,10 +24,27 @@ hash=$("$build/apksigner" verify --print-certs aligned.apk | awk '/certificate S
 adb install aligned.apk
 
 adb shell pm log-visibility --enable com.leeguooooo.bwupreview || true
-adb shell settings put secure autofill_service com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
+provider=com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
+adb shell settings put secure autofill_service "$provider"
 adb shell cmd autofill set log_level verbose
-adb shell settings get secure autofill_service
-sleep 3
+# Settings can reflect the write several seconds before AutofillManager
+# replaces the previous service. Check the live component on the fresh AVD.
+wait_for_provider() {
+  local selected state attempt
+  for attempt in {1..30}; do
+    selected=$(adb shell settings get secure autofill_service) || return 1
+    state=$(adb shell dumpsys autofill) || return 1
+    if [[ "$selected" == "$provider" ]] &&
+      grep -Fxq "Component: ComponentInfo{$provider}" <<< "$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' <<< "$state")"; then
+      echo "KeyTomo is the active AutofillManager component (check $attempt)"
+      return 0
+    fi
+    sleep 1
+  done
+  echo 'Timed out waiting for the active KeyTomo autofill service' >&2
+  return 1
+}
+wait_for_provider
 adb shell am start -W -n org.example.keytomotest/.PreviewLogin
 if ! python3 "$here/picker.py" "$hash"; then
 
@@ -46,6 +63,7 @@ if [[ "${TARGET:-}" == fill ]]; then
   node "$here/fixture.mjs" "$hash"
   adb shell wm density 320
   adb shell am force-stop org.example.keytomotest
+  wait_for_provider
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
   if ! python3 "$here/fill.py" "$hash"; then
     adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
