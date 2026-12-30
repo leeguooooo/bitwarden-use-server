@@ -80,6 +80,7 @@ function translate(lang) {
 
 export function teamHelp(lang) {
   return [
+    '  team events [AFTER [THROUGH]]',
     '  team list | team review <MEMBER_ID> | team revoke <MEMBER_ID>',
     '  team invite employee | team invite guest <SPONSOR_ID>',
     '  team create | team set <RESOURCE_ID> | team unset <RESOURCE_ID>',
@@ -98,6 +99,9 @@ const terminal = () => [0, 1, 2].every(fd => tty.isatty(fd))
 export function validTeamArgs(args) {
   if (!Array.isArray(args)) return false
   const [verb, first, second] = args
+  if (verb === 'events') return args.length <= 3 && args.slice(1).every(x =>
+    typeof x==='string' && /^(0|[1-9][0-9]*)$/.test(x) && Number.isSafeInteger(Number(x))) &&
+    (second === undefined || Number(first)<=Number(second))
   if (['list','create'].includes(verb)) return args.length === 1
   if (verb === 'invite') return (args.length === 2 && first === 'employee') ||
     (args.length === 3 && first === 'guest' && uuid(second))
@@ -184,7 +188,12 @@ export async function teamCommand(args, vault, { ask, lang }) {
   let issuing = false
   try {
     const team = await vault.team()
-    const snapshot = await team.overview()
+    if (verb === 'events') {
+      const result = await team.eventsPage({ after:Number(first ?? 0), through:second===undefined ? undefined : Number(second) })
+      console.log(JSON.stringify(result))
+      return
+    }
+    const snapshot = await team.overview({history:verb === 'review' || verb === 'revoke'})
     validate(snapshot)
     const {members, resources, orgId} = snapshot
     const find = (rows,id) => rows.find(row => row.id === id) || fail('missing')

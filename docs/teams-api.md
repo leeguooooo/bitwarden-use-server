@@ -6,7 +6,7 @@
 
 ## 所有者操作
 
-沿用部署所有者的 Bearer 会话。禁止查询参数。只有 POST 和 PUT 接收 JSON 请求体。所有写操作成功返回同一结果。
+沿用部署所有者的 Bearer 会话。仅领取记录分页接口接受查询参数。只有 POST 和 PUT 接收 JSON 请求体。所有写操作成功返回同一结果。
 
 ```json
 {
@@ -16,7 +16,7 @@
 
 | 请求 | 行为 |
 | --- | --- |
-| GET /v1/team | 返回 orgId、members、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源只含 id、vaultId、environment、version、memberIds。事件含 memberId、resourceId、version、at |
+| GET /v1/team | 返回 orgId、members、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源只含 id、vaultId、environment、version、memberIds。events 只含最近 100 条。eventCount 是总数，eventThrough 是快照截止序号。事件含 memberId、resourceId、version、at |
 | POST /v1/team/members | 新增员工或访客，凭据由客户端生成 |
 | DELETE /v1/team/members/{id} | 停用成员并保留记录。其担保的访客也无法继续访问 |
 | GET /v1/team/resources/{id} | 取单项资源元数据和 ownerWrapped，供所有者在本机读取或重新分配 |
@@ -90,3 +90,13 @@ ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 
 ```sh
 node --test --test-concurrency=1 test/teams.test.mjs
 ```
+
+## 分页核对领取记录
+
+所有者使用 `GET /v1/team/events`，结果按事件序号递增。只记录服务端已交付的密文，不记录变量内容、令牌或成员链接。请求可带以下非负整数参数，时间使用 Unix 毫秒。
+
+- `after` 排除已处理的序号，默认从 0 开始。首次响应给出本轮的上界 `through`。
+- `from` 和 `until` 按时间过滤，包含起点、不包含终点。
+- 每页最多 100 条。若 `next` 非空，下一页传 `after=next` 并保留原来的 `through` 与时间条件。所有页都处理完再保存 `through`，下次只传 `after`，以便取得期间新增的事件。不同组织不能混用进度。
+
+CLI 用 `keytomo team events` 获取第一页。假设服务返回的 next 为 100，through 为 205，下一次运行 `keytomo team events 100 205`。按组织 ID 和事件序号去重。该接口没有自动清理历史数据。

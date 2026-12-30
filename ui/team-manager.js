@@ -28,9 +28,9 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
   async function home() {
     const {v,main,live}=view(teamTitle())
     const team=await v.team()
-    const snapshot=await team.overview()
+    const snapshot=await team.overview({history:false})
     if (!live()) return
-    const {members,resources,events}=snapshot
+    const {members,resources,eventCount}=snapshot
     main.append(el('p',tr(
       'Preview for test data. Access links can be forwarded. Anyone with a member link can read that member’s assigned values.',
       '仅限测试数据。拿到成员链接的人都能读取分配给该成员的值，包括收到转发链接的人。',
@@ -54,7 +54,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
         button(tr('Review access','检查权限','権限を確認'),()=>review(v,team,m)))
       main.append(card)
     }
-    main.append(el('small',tr('Encrypted deliveries','已交付密文','暗号化データの配信')+' · '+events.length))
+    main.append(el('small',tr('Encrypted deliveries','已交付密文','暗号化データの配信')+' · '+eventCount))
   }
 
   function invite(team,members) {

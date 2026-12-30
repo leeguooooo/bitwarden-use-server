@@ -120,10 +120,43 @@ export function teamClient(vault,getKey) {
     check(new Set(r.memberIds).size===r.memberIds.length)
     return ['team-resource-v1',orgId,r.id,r.version,r.vaultId,r.environment,[...r.memberIds].sort()]
   }
+  async function eventsPage({after=0,through,from,until}={}) {
+    const search=new URLSearchParams()
+    for(const [key,value] of Object.entries({after,through,from,until})) {
+      if(value===undefined)continue
+      check(Number.isSafeInteger(value) && value>=0)
+      search.set(key,String(value))
+    }
+    const page=await request('/events?'+search)
+    check(uuid.test(page.orgId) && Array.isArray(page.data) && page.data.length<=100)
+    check(Number.isSafeInteger(page.through) && page.through>=after && (through===undefined || through===page.through))
+    let last=after
+    for (const event of page.data) {
+      check(Number.isSafeInteger(event.seq) && event.seq>last && event.seq<=page.through)
+      check(uuid.test(event.memberId) && uuid.test(event.resourceId) && uuid.test(event.version) && Number.isSafeInteger(event.at))
+      last=event.seq
+    }
+    check(page.next===null || (page.data.length===100 && page.next===last))
+    return {orgId:page.orgId,through:page.through,next:page.next,data:page.data.map(
+      ({seq,memberId,resourceId,version,at})=>({seq,memberId,resourceId,version,at}))}
+  }
   return {
-    async overview() {
+    eventsPage,
+    async overview({history=true}={}) {
       const result=await request()
-      const {orgId,resources,events}=result
+      const {orgId,resources,events,eventCount=events.length,eventThrough}=result
+      if (history && eventCount > events.length) {
+        events.length=0
+        let after=0
+        do {
+          const page=await eventsPage({after,through:eventThrough})
+          check(page.orgId===orgId)
+          events.push(...page.data)
+          after=page.next
+          check(events.length<=eventCount)
+        } while (after!==null)
+        check(events.length===eventCount)
+      }
       check(uuid.test(orgId))
       const members=[]
       for (const m of result.members) {
@@ -132,7 +165,7 @@ export function teamClient(vault,getKey) {
         members.push({id,kind,sponsorId,active,expiresAt,label})
       }
       getKey()
-      return {orgId,members,resources,events}
+      return {orgId,members,resources,events,eventCount,eventThrough}
     },
     async invite({label,kind='employee',sponsorId=null,expiresAt=null}) {
       validOrigin(vault.origin)

@@ -1,5 +1,5 @@
 export { VaultEvents } from './notifications.js'
-import { ownerTeam, memberTeam } from './teams.js'
+import { ownerTeam, memberTeam, teamEvents } from './teams.js'
 import { sharesRoute, claimShare } from './shares.js'
 import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
@@ -140,6 +140,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       Math.floor(Date.now() / 1000),
     )
   db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
+  if (p === '/v1/team/events' && m === 'GET') return teamEvents(db,u,searchParams)
   if (p === '/v1/team/preview') return teamAuditRoute(db, req, env)
   if (p === '/v1/team' || p.startsWith('/v1/team/')) {
     if (searchParams.size) throw 400

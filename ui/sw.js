@@ -1,5 +1,5 @@
 // Cache only the public application shell. Never cache API responses, redirects or user data.
-const version = 'keytomo-shell-v21'
+const version = 'keytomo-shell-v22'
 const files = [
   '/',
   '/style.css',
