@@ -1,46 +1,58 @@
-import {fixture} from './local.mjs'
-import {Vault} from '../ui/client.js'
+import { fixture } from './local.mjs'
+import { Vault } from '../ui/client.js'
 import assert from 'node:assert/strict'
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright-core')
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN})
-const {server,env,db}=fixture()
-await new Promise(r=>server.listen(0,'127.0.0.1',r))
-const host='http://127.0.0.1:'+server.address().port
-const v=new Vault(host)
-const email='test@example.org',pass='fixture-only-'+crypto.randomUUID()
-try{
-  const page=await browser.newPage()
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+const { server, env, db } = fixture()
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const host = 'http://127.0.0.1:' + server.address().port
+const v = new Vault(host)
+const email = 'test@example.org',
+  pass = 'fixture-only-' + crypto.randomUUID()
+try {
+  const page = await browser.newPage()
   page.setDefaultTimeout(6000)
-  page.on('pageerror',e=>console.error(e.message))
+  page.on('pageerror', (e) => console.error(e.message))
   await page.goto(host)
   await page.click('#mode')
-  await page.fill('#email',email)
-  await page.fill('#pass',pass)
-  await page.fill('#repeat',pass)
-  await page.fill('#code',env.SETUP)
+  await page.fill('#email', email)
+  await page.fill('#pass', pass)
+  await page.fill('#repeat', pass)
+  await page.fill('#code', env.SETUP)
   await page.click('#submit')
   await page.click('#add')
-  await page.fill('#name','Alpha')
-  await page.fill('#user','alice')
-  await page.fill('#uri','https://example.org')
+  await page.fill('#name', 'Alpha')
+  await page.fill('#user', 'alice')
+  await page.fill('#uri', 'https://example.org')
   await page.click('#gen')
   await page.click('#edit .primary')
   await page.click('.row')
-  await page.getByText('编辑',{exact:true}).click()
-  await page.fill('#name','Beta')
+  await page.getByText('编辑', { exact: true }).click()
+  await page.fill('#name', 'Beta')
   await page.click('#edit .primary')
   await page.waitForSelector('.row:has-text("Beta")')
-  await page.setInputFiles('#file',{name:'vault.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({items:[{type:1,name:'More',login:{username:'Bob',password:'secret'}}]}))})
+  await page.setInputFiles('#file', {
+    name: 'vault.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({ items: [{ type: 1, name: 'More', login: { username: 'Bob', password: 'secret' } }] }),
+    ),
+  })
   await page.click('#yes')
   await page.waitForSelector('.row:has-text("More")')
-  await page.setViewportSize({width:390,height:750})
-  await page.fill('#query','bob')
+  await page.setViewportSize({ width: 390, height: 750 })
+  await page.fill('#query', 'bob')
   await page.click('.row')
   await page.waitForSelector('article:has-text("More")')
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.click('#lock')
-  assert.equal(await page.locator('#rows').innerText(),'')
-  await v.unlock(email,pass)
-  assert.equal((await v.list()).length,2)
+  assert.equal(await page.locator('#rows').innerText(), '')
+  await v.unlock(email, pass)
+  assert.equal((await v.list()).length, 2)
   console.log('Chromium setup, generate, edit, import, mobile search, lock OK')
-}finally{await browser.close();await v.lock();server.close();db.close()}
+} finally {
+  await browser.close()
+  await v.lock()
+  server.close()
+  db.close()
+}

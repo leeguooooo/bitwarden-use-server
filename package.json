@@ -2,12 +2,16 @@
   "name": "bwu-next",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=24"},
-  "bin": {"bwu-next":"cli/bwu.mjs"},
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "bwu-next": "cli/bwu.mjs"
+  },
   "scripts": {
-    "test":"node --test --test-concurrency=1 test/*.test.mjs",
-    "dev":"node test/local.mjs",
-    "extension":"node scripts/extension.mjs",
-    "deploy":"node scripts/deploy.mjs"
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "dev": "node test/local.mjs",
+    "extension": "node scripts/extension.mjs",
+    "deploy": "node scripts/deploy.mjs"
   }
 }

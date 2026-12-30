@@ -1,44 +1,80 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>BWU · 私人密码库</title><link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
-</head>
-<body>
-<header><img src="mark.svg" width="32" height="32" alt=""><strong>BWU</strong><small>个人密码库</small><button id="lock" hidden>锁定</button></header>
-<main>
-<form id="auth" class="sheet" autocomplete="off">
-  <small>BWU &nbsp; / &nbsp; PREVIEW</small>
-  <h1 id="title">解锁密码库</h1>
-  <p>开发预览 · 请只使用测试数据</p>
-  <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev"></label>
-  <label>邮箱<input id="email" type="email" required autocomplete="username"></label>
-  <label>主密码<input id="pass" type="password" required autocomplete="current-password"></label>
-  <div id="setupFields" hidden>
-    <label>确认主密码<input id="repeat" type="password" autocomplete="new-password"></label>
-    <label>一次性初始化码<input id="code" type="password"></label>
-    <p>请保存主密码。丢失后无法从服务器找回。</p>
-  </div>
-  <button class="primary" id="submit">解锁</button>
-  <button type="button" id="mode">创建新密码库</button>
-</form>
-<section id="vault" hidden>
-  <div class="bar"><input type="search" id="query" placeholder="搜索名称、账号或网址  ⌘ K" aria-label="搜索"><button class="primary" id="add">＋ 新建</button></div>
-  <div class="bar sub"><small id="count"></small><button id="connect">连接设备</button><button id="refresh">同步</button><button id="import">导入</button><input id="file" type="file" accept=".json" hidden></div>
-  <div class="split"><nav id="rows"></nav><article id="detail"></article></div>
-</section>
-</main>
-<dialog id="editor"><form id="edit">
-<h2>登录信息</h2>
-<label>名称<input id="name" required maxlength="180"></label>
-<label>网址<input type="url" id="uri" placeholder="https://"></label>
-<label>账号<input id="user" autocomplete="off"></label>
-<label>密码<span class="bar"><input id="secret" type="password" autocomplete="new-password"><button type="button" id="gen">生成</button></span></label>
-<label>备注<textarea id="notes" rows="3"></textarea></label>
-<div class="bar"><button type="button" id="cancel">取消</button><button class="primary">保存</button></div>
-</form></dialog>
-<dialog id="confirm"><h2 id="prompt"></h2><p id="explain"></p>
-<label id="mapLabel" hidden><input type="checkbox" id="folders"> 用加密自定义字段保留文件夹路径</label><div class="bar"><button id="no">取消</button><button id="yes" class="primary">确认</button></div></dialog>
-<output id="message" role="status" hidden></output>
-<script type="module" src="app.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>BWU · 私人密码库</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="mark.svg" />
+  </head>
+  <body>
+    <header>
+      <img src="mark.svg" width="32" height="32" alt="" /><strong>BWU</strong><small>个人密码库</small
+      ><button id="lock" hidden>锁定</button>
+    </header>
+    <main>
+      <form id="auth" class="sheet" autocomplete="off">
+        <small>BWU &nbsp; / &nbsp; PREVIEW</small>
+        <h1 id="title">解锁密码库</h1>
+        <p>开发预览 · 请只使用测试数据</p>
+        <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev" /></label>
+        <label>邮箱<input id="email" type="email" required autocomplete="username" /></label>
+        <label>主密码<input id="pass" type="password" required autocomplete="current-password" /></label>
+        <div id="setupFields" hidden>
+          <label>确认主密码<input id="repeat" type="password" autocomplete="new-password" /></label>
+          <label>一次性初始化码<input id="code" type="password" /></label>
+          <p>请保存主密码。丢失后无法从服务器找回。</p>
+        </div>
+        <button class="primary" id="submit">解锁</button>
+        <button type="button" id="mode">创建新密码库</button>
+      </form>
+      <section id="vault" hidden>
+        <div class="bar">
+          <input type="search" id="query" placeholder="搜索名称、账号或网址  ⌘ K" aria-label="搜索" /><button
+            class="primary"
+            id="add"
+          >
+            ＋ 新建
+          </button>
+        </div>
+        <div class="bar sub">
+          <small id="count"></small><button id="connect">连接设备</button><button id="refresh">同步</button
+          ><button id="import">导入</button><input id="file" type="file" accept=".json" hidden />
+        </div>
+        <div class="split">
+          <nav id="rows"></nav>
+          <article id="detail"></article>
+        </div>
+      </section>
+    </main>
+    <dialog id="editor">
+      <form id="edit">
+        <h2>登录信息</h2>
+        <label>名称<input id="name" required maxlength="180" /></label>
+        <label>网址<input type="url" id="uri" placeholder="https://" /></label>
+        <label>账号<input id="user" autocomplete="off" /></label>
+        <label
+          >密码<span class="bar"
+            ><input id="secret" type="password" autocomplete="new-password" /><button type="button" id="gen">
+              生成
+            </button></span
+          ></label
+        >
+        <label>备注<textarea id="notes" rows="3"></textarea></label>
+        <div class="bar">
+          <button type="button" id="cancel">取消</button><button class="primary">保存</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <h2 id="prompt"></h2>
+      <p id="explain"></p>
+      <label id="mapLabel" hidden
+        ><input type="checkbox" id="folders" /> 用加密自定义字段保留文件夹路径</label
+      >
+      <div class="bar"><button id="no">取消</button><button id="yes" class="primary">确认</button></div>
+    </dialog>
+    <output id="message" role="status" hidden></output>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,38 +1,65 @@
-import {DatabaseSync} from 'node:sqlite'
-import {createServer} from 'node:http'
-import {readFileSync} from 'node:fs'
-import {randomBytes} from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import worker from '../worker/index.js'
-export function fixture(){
-  const db=new DatabaseSync(':memory:')
-  db.exec(readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8'))
-  function prepare(sql,...args){
-    const stmt=db.prepare(sql)
-    return {bind:(...params)=>prepare(sql,...params),first:()=>stmt.get(...args)||null,
-      run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})}
+export function fixture() {
+  const db = new DatabaseSync(':memory:')
+  db.exec(readFileSync(new URL('../worker/schema.sql', import.meta.url), 'utf8'))
+  function prepare(sql, ...args) {
+    const stmt = db.prepare(sql)
+    return {
+      bind: (...params) => prepare(sql, ...params),
+      first: () => stmt.get(...args) || null,
+      run: () => ({ meta: stmt.run(...args) }),
+      all: () => ({ results: stmt.all(...args) }),
+    }
   }
-  const env={PEPPER:randomBytes(32).toString('hex'),SETUP:randomBytes(24).toString('hex'),DB:{prepare}}
-  const server=createServer(async(req,res)=>{
-    const path=req.url.split('?')[0]
-    if(!/^\/(api|identity|v1)\//.test(path)){
-      const file=path==='/'?'/index.html':path
-      if(!/^\/[a-z]+\.(js|html|css|svg)$/.test(file)){res.writeHead(404);res.end();return}
-      try{
-        const data=readFileSync(new URL('../ui'+file,import.meta.url))
-        res.setHeader('Content-Type',({'js':'text/javascript',html:'text/html',css:'text/css',svg:'image/svg+xml'})[file.split('.')[1]])
+  const env = {
+    PEPPER: randomBytes(32).toString('hex'),
+    SETUP: randomBytes(24).toString('hex'),
+    DB: { prepare },
+  }
+  const server = createServer(async (req, res) => {
+    const path = req.url.split('?')[0]
+    if (!/^\/(api|identity|v1)\//.test(path)) {
+      const file = path === '/' ? '/index.html' : path
+      if (!/^\/[a-z]+\.(js|html|css|svg)$/.test(file)) {
+        res.writeHead(404)
+        res.end()
+        return
+      }
+      try {
+        const data = readFileSync(new URL('../ui' + file, import.meta.url))
+        res.setHeader(
+          'Content-Type',
+          { js: 'text/javascript', html: 'text/html', css: 'text/css', svg: 'image/svg+xml' }[
+            file.split('.')[1]
+          ],
+        )
         res.end(data)
-      }catch{res.writeHead(404);res.end()}
+      } catch {
+        res.writeHead(404)
+        res.end()
+      }
       return
     }
-    const request=new Request('http://127.0.0.1:'+server.address().port+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?null:req,duplex:'half'})
-    const reply=await worker.fetch(request,env)
-    if(process.env.TRACE)console.error(req.method,path,reply.status)
-    res.writeHead(reply.status,Object.fromEntries(reply.headers))
+    const request = new Request('http://127.0.0.1:' + server.address().port + req.url, {
+      method: req.method,
+      headers: req.headers,
+      body: ['GET', 'HEAD'].includes(req.method) ? null : req,
+      duplex: 'half',
+    })
+    const reply = await worker.fetch(request, env)
+    if (process.env.TRACE) console.error(req.method, path, reply.status)
+    res.writeHead(reply.status, Object.fromEntries(reply.headers))
     res.end(Buffer.from(await reply.arrayBuffer()))
   })
-  return {db,env,server}
+  return { db, env, server }
 }
-if(import.meta.main){
-  const {server,env}=fixture()
-  server.listen(0,'127.0.0.1',()=>console.log('Temporary test vault: http://127.0.0.1:'+server.address().port,'setup:',env.SETUP))
+if (import.meta.main) {
+  const { server, env } = fixture()
+  server.listen(0, '127.0.0.1', () =>
+    console.log('Temporary test vault: http://127.0.0.1:' + server.address().port, 'setup:', env.SETUP),
+  )
 }
