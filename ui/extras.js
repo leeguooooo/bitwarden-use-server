@@ -61,7 +61,31 @@ const translations = () => ({
 })
 let labels = translations()
 
-export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDeletion }) {
+const recoveryKinds = new Map([
+  ['enabled', 'recoveryEnabled'], ['replaced', 'recoveryReplaced'], ['revoked', 'recoveryRevoked'],
+  ['authorized', 'recoveryAuthorized'], ['recovered', 'recoveryRecovered'], ['invalidated', 'recoveryInvalidated'],
+])
+const deliveries = new Map([
+  ['unconfigured', 'recoveryUnconfigured'], ['pending', 'recoveryPending'],
+  ['delivered', 'recoveryDelivered'], ['failed', 'recoveryFailed'],
+])
+// Never accept copy, markup, labels or URLs from the service. Unknown payloads
+// are not equivalent to an empty activity history.
+function recoveryRows(value) {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length > 50) return null
+  const ids = new Set(), rows = []
+  for (const row of value) {
+    if (!row || typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id) || ids.has(row.id) ||
+        !Number.isSafeInteger(row.at) || row.at < 0 || row.at > 8640000000000000 ||
+        !recoveryKinds.has(row.kind) || !deliveries.has(row.delivery)) return null
+    ids.add(row.id)
+    rows.push({ kind: recoveryKinds.get(row.kind), at: row.at, delivery: deliveries.get(row.delivery) })
+  }
+  return rows
+}
+
+export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDeletion, recoveryPreview }) {
   const $ = (id) => document.getElementById(id)
   const panel = element('dialog', null, { id: 'vaultTools' })
   document.body.append(panel)
@@ -141,19 +165,81 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(card)
     }
   }
+  let alertRead = 0, alerts
+  const renderedAlerts = new WeakMap()
+  function showRecovery() {
+    const latest = alerts?.[0]
+    const message = latest ? t('recoveryLatest', {
+      event: t(latest.kind), time: new Date(latest.at).toLocaleString(locale),
+    }) : alerts === null ? t('recoveryUnavailable') : ''
+    if ($('recoveryLatest').textContent !== message) $('recoveryLatest').textContent = message
+    $('recoveryNotice').hidden = !message
+    const box = panel.querySelector('#recoveryEvents')
+    if (!box) return
+    const signature = JSON.stringify([locale, alerts === undefined ? false : alerts])
+    if (renderedAlerts.get(box) === signature) return
+    renderedAlerts.set(box, signature)
+    box.hidden = alerts === undefined
+    box.replaceChildren()
+    if (box.hidden) return
+    box.append(element('h3',t('recoveryEvents'),{id:'recoveryHeading'}))
+    if (alerts === null) return box.append(element('p',t('recoveryUnavailable')))
+    if (!alerts.length) return box.append(element('p',t('recoveryNoEvents')))
+    box.append(element('p',t('recoveryCheck')),element('p',t('recoveryDeliveryNote')))
+    const list = element('ol',null,{tabIndex:0})
+    list.setAttribute('aria-labelledby','recoveryHeading')
+    for (const event of alerts) {
+      const row = element('li'), date = new Date(event.at)
+      row.append(element('strong',t(event.kind)),
+        element('time',date.toLocaleString(locale),{dateTime:date.toISOString()}),
+        element('small',t(event.delivery),{className:event.delivery === 'recoveryFailed' ? 'deliveryFailed' : ''}))
+      list.append(row)
+    }
+    box.append(list)
+  }
+  function clearRecovery() {
+    alertRead++
+    alerts = undefined
+    showRecovery()
+  }
+  function acceptRecovery(v, read, status) {
+    if (read !== alertRead || getVault() !== v || !recoveryPreview(v)) return
+    alerts = recoveryRows(status?.recoveryAlerts)
+    showRecovery()
+  }
+  async function checkRecovery(v) {
+    if (getVault() !== v || !recoveryPreview(v) || navigator.onLine === false) return
+    const read = ++alertRead
+    try {
+      acceptRecovery(v, read, await v.security())
+    } catch {
+      // Optional on the drill server. A failed background read cannot prevent unlock.
+      if (alerts !== undefined) acceptRecovery(v, read, {recoveryAlerts:null})
+    }
+  }
+  $('recoveryReview').onclick = guard(() => {
+    if (recoveryPreview(getVault())) return security()
+  })
   async function security() {
     const { main, v, live } = view(labels.account)
+    const read = ++alertRead
     const status = await v.security()
     if (!live()) return
+    const count = n => Number.isSafeInteger(n) && n >= 0 ? n : '—'
+    if (recoveryPreview(v)) {
+      main.append(element('section',null,{id:'recoveryEvents',hidden:true}))
+      if (read === alertRead) acceptRecovery(v, read, status)
+      else showRecovery()
+    }
     main.append(
       element(
         'p',
         [
-          text('在线会话', 'Sessions', 'セッション') + ' ' + status.sessions,
+          text('在线会话', 'Sessions', 'セッション') + ' ' + count(status.sessions),
           status.twoFactorEnabled
             ? text('剩余恢复码', 'Remaining recovery codes', '残りの復旧コード') +
               ' ' +
-              status.recoveryCodesRemaining
+              count(status.recoveryCodesRemaining)
             : text('尚未开启两步验证', 'Two-step login is off', '二段階認証は無効です'),
         ].join(' · '),
       ),
@@ -612,7 +698,12 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
   })
   return {
     clear,
-    languageChanged: translate,
+    checkRecovery,
+    clearRecovery,
+    languageChanged() {
+      translate()
+      showRecovery()
+    },
     detail(item) {
       labels = translations()
       if (!getVault()?.offline)

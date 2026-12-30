@@ -107,6 +107,11 @@ export async function useRecovery(db,pepper,origin,action,b) {
         WHERE id=? AND stamp=? AND EXISTS(SELECT 1 FROM mfa)
         AND EXISTS(SELECT 1 FROM owner_recovery WHERE ${scope} AND approval=? AND approval_until>max(?,unixepoch()))`,
       verifier,b.key,stamp,new Date().toISOString(),row.id,row.stamp,...args,b.approval,now()),
+    // The credential trigger has just retired this kit. Label that one
+    // notice before commit, guarded by the fresh stamp from this operation.
+    db(`UPDATE recovery_alerts SET kind='recovered' WHERE kind='invalidated'
+        AND seq=(SELECT MAX(seq) FROM recovery_alerts WHERE owner_id=?)
+        AND EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)`,row.id,row.id,stamp),
     ...revokeExternal(db,row.id,stamp),
   ])
   if (!owner.meta.changes) throw 409

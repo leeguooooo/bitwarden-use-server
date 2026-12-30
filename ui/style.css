@@ -767,9 +767,12 @@ kbd {
   min-height: 44px;
   padding-inline: 16px 20px;
 }
-#network {
+#vaultNotices {
   grid-row: 2;
   grid-column: 2/-1;
+  min-width: 0;
+}
+#network {
   margin: 0;
   padding: 9px 24px;
   background: var(--butter);
@@ -1493,9 +1496,11 @@ output {
     gap: 8px;
     white-space: nowrap;
   }
-  #network {
+  #vaultNotices {
     grid-row: 4;
     grid-column: 1/-1;
+  }
+  #network {
     padding: 8px 16px;
   }
   .list {
@@ -1557,7 +1562,7 @@ output {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: calc(54px + var(--safe)) auto auto minmax(0, 1fr) auto;
   }
-  #network {
+  #vaultNotices {
     grid-row: 3;
   }
   .list,
@@ -1928,3 +1933,31 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
   overflow-wrap: anywhere;
 }
 #draftRows section:focus-within { outline: 2px solid var(--line); outline-offset: 3px; }
+
+
+/* Loopback recovery drill. Keep the vault usable while a notice is visible. */
+#recoveryNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 14px;
+}
+#recoveryLatest { min-width: 0; overflow-wrap: anywhere; }
+#recoveryReview { flex: none; min-height: 40px; color: var(--violet); background: white; }
+#recoveryEvents {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--mist);
+}
+#recoveryEvents h3 { margin: 0; font-size: 16px; }
+#recoveryEvents p { margin: 6px 0; font-size: 14px; }
+#recoveryEvents ol { max-height: 12rem; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+#recoveryEvents li { padding-block: 8px; border-top: 1px solid var(--line); }
+#recoveryEvents time, #recoveryEvents small { display: block; font-size: 13px; color: var(--dim); }
+#recoveryEvents .deliveryFailed { color: #9e1d2d; font-weight: 600; }

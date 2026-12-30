@@ -5,6 +5,7 @@ import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
+import { recoveryPreview, recoveryAlerts, kickRecoveryAlerts, drainRecoveryAlerts } from './recovery-alerts.js'
 import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
@@ -76,8 +77,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (!env.PEPPER || env.PEPPER.length < 40) throw 503
   const recovery = p.match(/^\/v1\/recovery\/(status|enroll|revoke|challenge|authorize|complete)$/)?.[1]
   if (p.startsWith('/v1/recovery/')) {
-    if (!recovery || env.KEYTOMO_RECOVERY_PREVIEW !== '1' ||
-        !/^http:\/\/127\.0\.0\.1(?::[0-9]+)?$/.test(origin) || req.headers.has('origin') ||
+    if (!recovery || !recoveryPreview(env,origin) || req.headers.has('origin') ||
         searchParams.size || m!==(recovery==='status' ? 'GET' : 'POST')) throw 404
     if (m==='POST' && req.headers.get('content-type')!=='application/json') throw 400
   }
@@ -93,6 +93,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     if (req.headers.has('authorization')) throw 400
     const input=JSON.parse(await body(req,4096))
     const result=await useRecovery(db,env.PEPPER,origin,recovery,input)
+    if (recovery!=='challenge') await kickRecoveryAlerts(env,ctx)
     if (recovery==='complete') await notifyChange(env,ctx,input.ownerId)
     return result
   }
@@ -167,8 +168,10 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
   if (recovery) {
     try {
-      return await manageRecovery(db,env.PEPPER,u,origin,access,recovery,
+      const result = await manageRecovery(db,env.PEPPER,u,origin,access,recovery,
         m==='POST' ? JSON.parse(await body(req,4096)) : null)
+      if (m==='POST') await kickRecoveryAlerts(env,ctx)
+      return result
     } catch (error) {
       if (error===401) throw 403
       throw error
@@ -186,7 +189,14 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     else if (await body(req,0)) throw 400
     return ownerTeam(db,u,m,p,input,req.headers.get('if-match'))
   }
-  if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
+  if (m === 'GET' && p === '/v1/security') {
+    const status=await securityStatus(db,u)
+    if (recoveryPreview(env,origin)) {
+      await kickRecoveryAlerts(env,ctx)
+      status.recoveryAlerts=await recoveryAlerts(db,env,u)
+    }
+    return status
+  }
   const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
   if (socket) {
     if (!env.EVENTS) throw 404
@@ -204,7 +214,9 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (m === 'POST' && security) {
     // The session is valid, but re-authentication for this specific operation can fail.
     try {
-      return await changed(updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req))))
+      const result=await changed(updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req))))
+      if (recoveryPreview(env,origin)) await kickRecoveryAlerts(env,ctx)
+      return result
     } catch (error) {
       if (error === 401) throw 403
       throw error
@@ -297,6 +309,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   throw 404
 }
 export default {
+  async scheduled(_event, env) { await drainRecoveryAlerts(env) },
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
     const headers = {

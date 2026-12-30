@@ -299,7 +299,13 @@
           ></button>
           <button id="add" class="primary" data-icon="plus"><span data-i18n="add">新建</span></button>
         </header>
-        <p id="network" hidden></p>
+        <div id="vaultNotices">
+          <p id="network" hidden></p>
+          <div id="recoveryNotice" hidden>
+            <span id="recoveryLatest" role="status" aria-atomic="true"></span>
+            <button id="recoveryReview" type="button" aria-haspopup="dialog" data-i18n="recoveryReview"></button>
+          </div>
+        </div>
         <div class="split">
           <section class="list">
             <div class="heading">

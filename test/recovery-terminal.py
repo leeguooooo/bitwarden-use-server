@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory() as temp:
         profile.touch(mode=0o600)
         profile.write_text(json.dumps(config))
         drive(['status'], [('Master password',new),('Authenticator or one-time',None)], 'Vault recovery off')
+        drive(['alerts'], [('Master password',new),('Authenticator or one-time',None)], 'Vault recovery completed')
         print('One-use recovery file, interactive consent, hidden inputs, MFA and original vault verified')
     finally:
         server.stdin.close()

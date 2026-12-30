@@ -246,6 +246,7 @@ try {
       await assert.rejects(restoreRecovery(replacement,email,after,saved,otp),e=>e.httpStatus===500)
       assert.equal((await owner.list()).length,1)
       assert.ok((await recoveryStatus(owner)).enabled)
+      assert.deepEqual((await owner.security()).recoveryAlerts.map(x=>x.kind),['authorized','enabled'])
       assert.equal((await owner.request('/v1/shares')).data.length,1)
       await owner.request('/v1/shares/'+temporary.id,'DELETE')
       console.log('Local D1 rolled back credential replacement, session invalidation and kit consumption')
@@ -272,6 +273,9 @@ try {
       await replacement.unlock(email,after,await otp())
       const current=await recoveryStatus(replacement)
       assert.ok(current.twoFactorEnabled && !current.enabled)
+      assert.deepEqual((await replacement.security()).recoveryAlerts.map(x=>x.kind),
+        ['recovered','authorized','authorized','enabled'])
+      console.log('D1 recovery alerts match committed operations and the earlier rollback')
       const [copied]=await replacement.list()
       assert.ok(copied.id===row.id && copied.notes===row.notes && copied.key===row.key)
       console.log('Local D1 verified recovery, old session retirement, MFA and unchanged item key')

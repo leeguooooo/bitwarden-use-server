@@ -16,7 +16,7 @@ const validPath = path => typeof path === 'string' && !!path.trim() && !unsafe.t
 
 export function recoveryArgs(args) {
   return Array.isArray(args) && (
-    (args.length === 1 && ['status','revoke'].includes(args[0])) ||
+    (args.length === 1 && ['status','alerts','revoke'].includes(args[0])) ||
     (args.length === 2 && ['enable','restore','check'].includes(args[0]) && validPath(args[1])) ||
     (args.length === 3 && args[0]==='restore' && validPath(args[1]) && args[2]==='--new-device')
   )
@@ -127,6 +127,40 @@ function configured(profile) {
   }
 }
 
+const alertKinds = {
+  enabled: 'alertEnabled', replaced: 'alertReplaced', revoked: 'alertRevoked',
+  authorized: 'alertAuthorized', recovered: 'alertRecovered', invalidated: 'alertInvalidated',
+}
+const deliveries = {
+  unconfigured: 'alertUnconfigured', pending: 'alertPending', delivered: 'alertDelivered', failed: 'alertFailed',
+}
+
+function formatAlerts(info, t) {
+  check(info && typeof info === 'object' && !Array.isArray(info))
+  if (!Object.hasOwn(info,'recoveryAlerts')) return t('alertsUnavailable')
+  const alerts = info.recoveryAlerts
+  check(Array.isArray(alerts) && alerts.length <= 50)
+  if (!alerts.length) return t('alertsEmpty')
+  // Validate the entire newest-first response before formatting anything.
+  // IDs are solely for detecting duplicates and never leave this function.
+  const seen = new Set()
+  let previous = Infinity
+  for (const row of alerts) {
+    check(row && typeof row === 'object' && !Array.isArray(row) && Object.keys(row).length === 4 &&
+      ['id','kind','at','delivery'].every(key => Object.hasOwn(row,key)))
+    const { id, kind, at, delivery } = row
+    check(typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) && !seen.has(id))
+    check(typeof kind === 'string' && Object.hasOwn(alertKinds,kind))
+    check(typeof delivery === 'string' && Object.hasOwn(deliveries,delivery))
+    check(Number.isSafeInteger(at) && at >= 0 && at <= 253402300799999 && at <= previous)
+    previous = at
+    seen.add(id)
+  }
+  const rows = alerts.map(({kind,at,delivery}) =>
+    [new Date(at).toISOString(),t(alertKinds[kind]),t(deliveries[delivery])].join(' · '))
+  return [t('alertsTitle'),...rows,t('alertsReceipt'),t('alertsReview')].join('\n')
+}
+
 export async function recoveryCommand(args, { profile, ask, t, protocol, createVault = origin => new Vault(origin,null) }) {
   class LocalError extends CliError {}
   const fail = key => { throw new LocalError(t(key)) }
@@ -196,6 +230,10 @@ export async function recoveryCommand(args, { profile, ask, t, protocol, createV
       currentCode = (await ask(label,true)).trim()
       return currentCode
     },t)
+    if (command === 'alerts') {
+      errorKey = 'alertsFailed'
+      return formatAlerts(await vault.security(),t)
+    }
     if (command === 'check') {
       errorKey = 'recoveryFile'
       material = readPrivate(path,original)

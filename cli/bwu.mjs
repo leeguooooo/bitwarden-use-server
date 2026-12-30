@@ -169,7 +169,7 @@ function help() {
     '  server status | server doctor | server upgrade | server backup <JSON> | server restore <JSON>',
   )
   if (process.env.KEYTOMO_RECOVERY_PREVIEW === '1') {
-    console.log('  recovery status | recovery enable <FILE> | recovery check <FILE> | recovery revoke | recovery restore <FILE> [--new-device]')
+    console.log('  recovery status | recovery alerts | recovery enable <FILE> | recovery check <FILE> | recovery revoke | recovery restore <FILE> [--new-device]')
     console.log(t('recoveryLocal'))
   }
   console.log(t('notice'))

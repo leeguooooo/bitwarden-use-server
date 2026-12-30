@@ -381,3 +381,40 @@ CREATE TRIGGER IF NOT EXISTS owner_recovery_retire
  BEGIN
  DELETE FROM owner_recovery WHERE owner_id=OLD.id;
 END;
+
+-- Device-independent, owner-scoped recovery notices. No vault material,
+-- challenge data, email, IP, links, device labels or message text.
+CREATE TABLE IF NOT EXISTS recovery_alerts (
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ event_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16))))
+   CHECK(length(event_id)=32 AND event_id NOT GLOB '*[^a-f0-9]*'),
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL CHECK(kind IN ('enabled','replaced','revoked','authorized','recovered','invalidated')),
+ occurred_at INTEGER NOT NULL DEFAULT (unixepoch()*1000),
+ attempts INTEGER NOT NULL DEFAULT 0,
+ next_attempt INTEGER NOT NULL DEFAULT 0,
+ lease TEXT,
+ delivered_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS recovery_alert_owner ON recovery_alerts(owner_id,seq);
+CREATE INDEX IF NOT EXISTS recovery_alert_due ON recovery_alerts(owner_id,delivered_at,next_attempt);
+CREATE TRIGGER IF NOT EXISTS recovery_alert_enabled AFTER INSERT ON owner_recovery BEGIN
+ INSERT INTO recovery_alerts(owner_id,kind) VALUES(NEW.owner_id,'enabled');
+END;
+CREATE TRIGGER IF NOT EXISTS recovery_alert_replaced AFTER UPDATE OF generation ON owner_recovery
+ WHEN OLD.generation<>NEW.generation BEGIN
+ INSERT INTO recovery_alerts(owner_id,kind) VALUES(NEW.owner_id,'replaced');
+END;
+CREATE TRIGGER IF NOT EXISTS recovery_alert_authorized AFTER UPDATE OF approval ON owner_recovery
+ WHEN NEW.approval IS NOT NULL AND NEW.approval IS NOT OLD.approval BEGIN
+ INSERT INTO recovery_alerts(owner_id,kind) VALUES(NEW.owner_id,'authorized');
+END;
+CREATE TRIGGER IF NOT EXISTS recovery_alert_revoked AFTER DELETE ON owner_recovery BEGIN
+ INSERT INTO recovery_alerts(owner_id,kind)
+ SELECT id,CASE WHEN stamp=OLD.stamp THEN 'revoked' ELSE 'invalidated' END
+ FROM owner WHERE id=OLD.owner_id;
+END;
+CREATE TRIGGER IF NOT EXISTS recovery_alert_retention AFTER INSERT ON recovery_alerts BEGIN
+ DELETE FROM recovery_alerts WHERE owner_id=NEW.owner_id AND seq<=(
+   SELECT seq FROM recovery_alerts WHERE owner_id=NEW.owner_id ORDER BY seq DESC LIMIT 1 OFFSET 250);
+END;

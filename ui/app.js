@@ -192,12 +192,14 @@ function resetTimer() {
   clearTimeout(timer)
   if (vault) timer = setTimeout(() => lock(true), 120000)
 }
-let sessionCheck
+let sessionCheck, sessionEpoch = 0
 function lock(automatic = false) {
   clearTags()
   clearDraftView()
   clearLargeType()
   clearTimeout(sessionCheck)
+  sessionEpoch++
+  extras.clearRecovery()
   $('folderFilter').replaceChildren()
   $('folderFilter').hidden = true
   $('extraFields').replaceChildren()
@@ -402,7 +404,8 @@ $('resume').onclick = guard(async () => {
   await enter()
 })
 async function enter() {
-  const active = vault
+  const active = vault, epoch = ++sessionEpoch
+  const live = () => vault === active && epoch === sessionEpoch && !document.hidden
   active.onSessionEnded = () => {
     if (vault !== active && paused !== active) return
     lock()
@@ -410,13 +413,16 @@ async function enter() {
   }
   if (!active.offline && active.request) {
     const check = async () => {
-      if (vault !== active || document.hidden) return
+      if (!live()) return
       try {
         await active.request('/api/accounts/revision-date')
       } catch {
         // A transport outage alone is not evidence of revocation. HTTP 401 locks above.
       }
-      if (vault === active) sessionCheck = setTimeout(check, 60000)
+      if (live()) {
+        void extras.checkRecovery(active)
+        sessionCheck = setTimeout(check, 60000)
+      }
     }
     sessionCheck = setTimeout(check, 60000)
   }
@@ -426,6 +432,7 @@ async function enter() {
   for (const id of ['import', 'organizeTags', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
   if (!matchMedia('(max-width:680px)').matches) $('query').focus()
   await refresh()
+  if (live()) void extras.checkRecovery(active)
 }
 async function refresh() {
   const v = vault
@@ -1678,4 +1685,11 @@ function afterDeletion(v) {
   creating = web
   renderMode()
 }
-const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock: lockTogether, say, guard, ask, afterDeletion })
+function recoveryPreview(v) {
+  if (!v || v.offline || (!web && !extension) || !/^http:\/\/127\.0\.0\.1(?::[1-9]\d{0,4})?$/.test(v.origin))
+    return false
+  // Reject equivalent URL spellings (including numeric aliases) in the popup.
+  const entered = $('server').value.trim()
+  return entered === v.origin || entered === v.origin + '/'
+}
+const extras = setupExtras({ recoveryPreview, getVault: () => vault, getItems: () => items, refresh, lock: lockTogether, say, guard, ask, afterDeletion })

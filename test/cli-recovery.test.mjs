@@ -337,3 +337,89 @@ local('failed verification before commit does not advise using an unsubmitted pa
   }
   await assert.rejects(run(['restore',file],restore),/No password change was submitted/)
 })
+
+const kinds = ['enabled','replaced','revoked','authorized','recovered','invalidated']
+const deliveries = ['unconfigured','pending','delivered','failed']
+const sampleAlert = index => ({
+  id: (index + 1).toString(16).padStart(32,'f'),
+  kind: kinds[index % kinds.length],
+  delivery: deliveries[index % deliveries.length],
+  at: Date.UTC(2026,0,1) - index * 1000,
+})
+
+local('alerts require the same preview gate, loopback profile and online login', async t=>{
+  const {run,vault,calls,prompts,configure}=setup(t)
+  vault.security=async()=>{calls.push('security');return {recoveryAlerts:[]}}
+  for (const extra of ['--new-device','--json','untrusted-raw']) {
+    assert.equal(recoveryArgs(['alerts',extra]),false)
+    await assert.rejects(run(['alerts',extra]),/Invalid arguments/)
+  }
+  process.env[drill]='0'
+  await assert.rejects(run(['alerts']),/local drill/)
+  process.env[drill]='1'
+  configure('https://remote.invalid')
+  await assert.rejects(run(['alerts']),/local drill/)
+  assert.deepEqual(calls,[])
+  assert.deepEqual(prompts,[])
+  configure()
+  await run(['alerts'],[pass,loginCode])
+  assert.deepEqual(calls,['client','unlock','mfa','security','lock'])
+  assert.deepEqual(prompts,[translator('en')('master'),translator('en')('otp')])
+})
+
+local('all six alert kinds and four delivery states use localized text, UTC and no internal IDs', async t=>{
+  const {run,vault}=setup(t)
+  const recoveryAlerts=Array.from({length:50},(_,i)=>sampleAlert(i))
+  recoveryAlerts[1].at=recoveryAlerts[0].at
+  vault.security=async()=>({recoveryAlerts,unrelated:content})
+  const kindKeys = ['alertEnabled','alertReplaced','alertRevoked','alertAuthorized','alertRecovered','alertInvalidated']
+  const deliveryKeys = ['alertUnconfigured','alertPending','alertDelivered','alertFailed']
+  for (const lang of ['en','ja','zh']) {
+    const tr=translator(lang)
+    const text=await run(['alerts'],[pass,loginCode],lang)
+    const lines=text.split('\n')
+    assert.equal(lines.length,53)
+    assert.equal(lines[0],tr('alertsTitle'))
+    recoveryAlerts.forEach(({id,at},i)=>{
+      assert.ok(!text.includes(id))
+      assert.equal(lines[i+1], [new Date(at).toISOString(),tr(kindKeys[i%6]),tr(deliveryKeys[i%4])].join(' · '))
+    })
+    assert.equal(lines.at(-2),tr('alertsReceipt'))
+    assert.equal(lines.at(-1),tr('alertsReview'))
+    assert.ok(lines.at(-1).includes('reset-access'))
+  }
+})
+
+local('alert history absent, empty and receiver unconfigured are distinct outcomes', async t=>{
+  const {run,vault}=setup(t)
+  const tr=translator('en')
+  vault.security=async()=>({twoFactorEnabled:true})
+  assert.equal(await run(['alerts'],[pass,loginCode]),tr('alertsUnavailable'))
+  vault.security=async()=>({recoveryAlerts:[]})
+  assert.equal(await run(['alerts'],[pass,loginCode]),tr('alertsEmpty'))
+  vault.security=async()=>({recoveryAlerts:[sampleAlert(0)]})
+  assert.ok((await run(['alerts'],[pass,loginCode])).includes(tr('alertUnconfigured')))
+})
+
+local('reject an entire malformed alert page without emitting partial results or raw errors', async t=>{
+  const {run,vault}=setup(t)
+  const first=sampleAlert(0), second=sampleAlert(1)
+  const expected=translator('en')('alertsFailed')
+  for (const recoveryAlerts of [
+    null,{},content,[first,null],[first,[]],[first,first],Array.from({length:51},(_,i)=>sampleAlert(i)),
+    ...[
+      {id:'A'.repeat(32)},{id:'0'.repeat(31)},{id:null},{id:'untrusted-raw'},
+      {kind:'constructor'},{kind:'__proto__'},{kind:content},{kind:['enabled']},
+      {delivery:'pending\n'},{delivery:'toString'},{delivery:content},{delivery:['delivered']},
+      {at:-1},{at:3.5},{at:first.at+1},{at:Infinity},{at:Number.MAX_SAFE_INTEGER},
+      {at:'1700000000000'},{payload:content},
+    ].map(patch=>[first,{...second,...patch}]),
+  ]) {
+    vault.security=async()=>({recoveryAlerts})
+    await assert.rejects(run(['alerts'],[pass,loginCode]),e=>e.message===expected)
+  }
+  let requests=0
+  vault.security=async()=>{requests++;throw new CliError('untrusted-raw')}
+  await assert.rejects(run(['alerts'],[pass,loginCode]),e=>e.message===expected)
+  assert.equal(requests,1)
+})
