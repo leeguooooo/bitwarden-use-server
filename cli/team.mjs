@@ -9,6 +9,8 @@ const messages = {
   taskCounts: ['Tasks · grants / requests / starts authorized / uncertain', '任务 · 授权 / 申请 / 允许启动 / 结果未知', 'タスク · 許可 / 申請 / 起動許可 / 結果不明'],
   lastDispatch: ['Latest start authorization', '最近允许启动时间', '直近の起動許可'],
   taskCancelable: ['Can cancel with', '可取消', '取り消し可能'],
+  unresolvedTask: ['Unknown task outcome','任务结果未知','タスク結果不明'],
+  noDispatch: ['No start record','无启动许可记录','起動許可の記録なし'],
   taskClaimed: ['Already claimed. Check outcome', '已接手，请核对结果', '引き受け済み。結果を確認してください'],
 
   help: ['Team preview for synthetic data. Values are never printed.', '团队预览仅用于合成数据，变量值不会显示。', 'チームプレビューはテストデータ専用です。値は表示しません。'],
@@ -322,6 +324,10 @@ function review(member, snapshot, t, taskSummary) {
     if (usage) {
       console.log(t('taskCounts'),[usage.granted,usage.requested,usage.dispatched,usage.uncertain].join(' / '))
       if (usage.lastDispatchAt!==null) console.log(t('lastDispatch'),timestamp(usage.lastDispatchAt))
+      for (const job of usage.unresolved)
+        console.log(t('unresolvedTask'),job.id,job.action,job.vaultId,job.environment,
+          job.resourceId,job.version,timestamp(job.claimedAt),
+          job.dispatchAt===null?t('noDispatch'):timestamp(job.dispatchAt))
       for (const job of usage.active)
         console.log(job.state==='claimed' ? t('taskClaimed') : t('taskCancelable')+' · keytomo task cancel',
           job.id, '·', job.action, '·', job.resourceId, '·', timestamp(job.expiresAt))

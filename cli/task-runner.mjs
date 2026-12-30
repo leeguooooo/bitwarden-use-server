@@ -138,12 +138,12 @@ export async function approveTask(home,principal,vault,task,{ask,t,lang}) {
   // The claim serializes competing approvals. Never start after a missing
   // response, and never retry if the helper's result cannot be reported.
   const started=Date.now()
-  try { await submit('claim',{attemptId}) }
+  try { await submit('claim',{attemptId,protocol:'start-v1'}) }
   catch (error) {
     if ([401,403,404,409,428].includes(error.httpStatus) || error.code==='SESSION_ENDED') deny()
     unknown()
   }
-  let state='failed'
+  let state='stopped'
   try {
     await checkPolicy()
     requireValue(Date.now()-started<20000)
@@ -160,12 +160,15 @@ export async function approveTask(home,principal,vault,task,{ask,t,lang}) {
     const after=lstatSync(rule.executable,{bigint:true})
     requireValue(['dev','ino','ctimeNs','mtimeNs','size'].every(k=>before[k]===after[k]))
     requireValue(Date.now()-dispatch<5000 && task.expiresAt>Date.now())
+    state='failed'
     await deliver(rule.executable,rule.argv,payload,t)
     state='succeeded'
   } catch (error) {
     // The receipt remains unresolved and becomes unknown after 60 seconds.
     if (error?.uncertain || error?.message===t('taskUnknown')) unknown()
+    if (error?.notStarted) state='stopped'
   } finally { payload=null }
   try { await submit('finish',{attemptId,state}) } catch { unknown() }
+  if (state==='stopped') throw new CliError(t('taskStopped'))
   if (state!=='succeeded') throw new CliError(t('taskFailed'))
 }

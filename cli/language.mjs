@@ -221,6 +221,8 @@ const messages = {
     'Task change unconfirmed. Verify the task ID with keytomo task list. Do not retry automatically.',
     'タスクの変更を確認できません。keytomo task list でタスク ID を確認し、自動で再試行しないでください。',
   ],
+  taskNotStarted: ['未启动','Not started','未起動'],
+  taskStopped: ['程序未启动。请核对启动许可、有效期和本机规则。','The program did not start. Check authorization, expiry and the local policy.','未起動です。許可、期限、端末のルールを確認してください。'],
   taskDenied: [
     '任务未获授权或已失效。请核对任务状态、本机策略、成员和资源版本。',
     'Task not authorized or no longer valid. Check its status, local policy, member and resource version.',

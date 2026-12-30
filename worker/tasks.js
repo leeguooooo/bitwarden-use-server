@@ -3,7 +3,8 @@ import { digest } from './auth.js'
 const uuid = value => typeof value==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
 const clock = "(CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))"
 const fields = `t.id,t.member_id AS memberId,t.resource_id AS resourceId,t.version,
-  t.vault_id AS vaultId,t.environment,t.action,t.effective AS state,t.created_at AS createdAt,
+  t.vault_id AS vaultId,t.environment,t.action,
+  CASE WHEN t.effective='canceled' AND t.claimed_at IS NOT NULL THEN 'stopped' ELSE t.effective END AS state,t.created_at AS createdAt,
   t.expires_at AS expiresAt,t.requested_at AS requestedAt,t.claimed_at AS claimedAt,t.finished_at AS finishedAt`
 const order = "ORDER BY CASE WHEN t.effective IN ('ready','requested','claimed') THEN 0 ELSE 1 END,t.created_at DESC,t.id LIMIT 200"
 function exact(input,names) {
@@ -46,6 +47,19 @@ export async function memberTasksRoute(db,token,method,path,version) {
 }
 
 export async function ownerTasksRoute(db,u,method,path,version,input) {
+  const unresolved=path.match(/^\/v1\/team\/tasks\/review\/([^/]+)\/unknown(?:\/([^/]+))?$/)
+  if (unresolved && method==='GET') {
+    const [,memberId,after]=unresolved
+    if (!uuid(memberId) || (after && !uuid(after))) throw 400
+    const {results}=await db.read(`SELECT t.id,t.resource_id AS resourceId,t.member_id AS memberId,
+        t.version,t.vault_id AS vaultId,t.environment,t.action,t.claimed_at AS claimedAt,s.started_at AS dispatchAt
+      FROM team_task_status t JOIN team_members m ON m.owner_id=t.owner_id AND t.member_id=m.id
+      LEFT JOIN team_task_starts s ON s.task_id=t.id
+      WHERE t.owner_id=? AND (m.id=? OR m.sponsor_id=?) AND t.effective='unknown' AND t.id>?
+      ORDER BY t.id LIMIT 101`,u.id,memberId,memberId,after || '').all()
+    const data=results.slice(0,100)
+    return {orgId:u.id,memberId,data,next:results.length>100 ? data.at(-1).id : null}
+  }
   const subject=path.match(/^\/v1\/team\/tasks\/review\/([^/]+)$/)?.[1]
   if (subject && method==='GET') {
     if (!uuid(subject)) throw 400
@@ -101,7 +115,9 @@ export async function ownerTasksRoute(db,u,method,path,version,input) {
     return commit(db.authorized(`UPDATE team_tasks SET state='canceled',finished_at=${clock}
       ${scope} IN ('ready','requested'))`,...args))
   }
-  exact(input,action==='finish' ? ['attemptId','state'] : ['attemptId'])
+  // A pre-start-check client must fail here, before it would run a helper.
+  if (action==='claim' && input?.protocol!=='start-v1') throw 428
+  exact(input,action==='finish' ? ['attemptId','state'] : action==='claim' ? ['attemptId','protocol'] : ['attemptId'])
   if (!uuid(input.attemptId)) throw 400
   if (action==='claim') {
     return commit(db.authorized(`UPDATE team_tasks SET state='claimed',claimed_at=${clock},attempt=?
@@ -118,9 +134,10 @@ export async function ownerTasksRoute(db,u,method,path,version,input) {
         AND NOT EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id)`,
       ...args,input.attemptId))
   }
-  if (!['succeeded','failed'].includes(input.state)) throw 400
+  if (!['succeeded','failed','stopped'].includes(input.state)) throw 400
+  const result=input.state==='stopped' ? 'canceled' : input.state
   return commit(db.authorized(`UPDATE team_tasks SET state=?,finished_at=${clock},attempt=NULL
     ${scope}='claimed') AND attempt=?
-    AND (?='failed' OR EXISTS(SELECT 1 FROM team_task_starts WHERE task_id=team_tasks.id))`,
-    input.state,...args,input.attemptId,input.state))
+    AND (?='stopped' OR EXISTS(SELECT 1 FROM team_task_starts WHERE task_id=team_tasks.id))`,
+    result,...args,input.attemptId,input.state))
 }

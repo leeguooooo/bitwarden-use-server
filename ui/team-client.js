@@ -78,7 +78,7 @@ export async function memberResources(origin,credentials) {
 }
 // Task requests carry only an opaque ID and the reviewed version. A task is
 // never a resource read. Keep the server response strictly metadata-only.
-const taskStates = new Set(['ready','requested','claimed','succeeded','failed','canceled','expired','invalid','unknown'])
+const taskStates = new Set(['ready','requested','claimed','succeeded','failed','stopped','canceled','expired','invalid','unknown'])
 const taskFields = ['id','memberId','resourceId','version','vaultId','environment','action','state',
   'createdAt','expiresAt','requestedAt','claimedAt','finishedAt']
 const taskTime = value => Number.isSafeInteger(value) && value >= 0 && value <= 253402300799999
@@ -359,7 +359,7 @@ export function teamClient(vault,getKey) {
       const out=await request('/tasks/review/'+memberId)
       check(out.orgId===snapshot.orgId && out.memberId===memberId && Array.isArray(out.rows) && out.rows.length===ids.size)
       const taskIds=new Set()
-      return out.rows.map(row=>{
+      const rows=out.rows.map(row=>{
         check(ids.delete(row.memberId) && Object.keys(row).length===7)
         const {granted,requested,dispatched,uncertain,lastDispatchAt,active}=row
         check([granted,requested,dispatched,uncertain].every(n=>Number.isSafeInteger(n) && n>=0))
@@ -374,8 +374,29 @@ export function teamClient(vault,getKey) {
           taskIds.add(task.id)
         }
         check(taskIds.size<=100)
-        return row
+        return {...row,unresolved:[]}
       })
+      const byId=new Map(rows.map(row=>[row.memberId,row]))
+      let remaining=rows.reduce((n,row)=>n+row.uncertain,0),cursor=''
+      while (remaining>0) {
+        const page=await request('/tasks/review/'+memberId+'/unknown'+(cursor?'/'+cursor:''))
+        check(page.orgId===out.orgId && page.memberId===memberId && Object.keys(page).length===4 &&
+          Array.isArray(page.data) && page.data.length>0 && page.data.length<=Math.min(remaining,100))
+        for (const task of page.data) {
+          const person=byId.get(task.memberId)
+          check(person && person.unresolved.length<person.uncertain && Object.keys(task).length===9 &&
+            isId(task.id) && task.id>cursor && !taskIds.has(task.id) && validResource({...task,id:task.resourceId}) &&
+            isId(task.resourceId) && isId(task.version) && typeof task.vaultId==='string' &&
+            typeof task.environment==='string' && typeof task.action==='string' &&
+            /^[a-z][a-z0-9-]{0,47}$/.test(task.action) && taskTime(task.claimedAt) &&
+            (task.dispatchAt===null || (taskTime(task.dispatchAt) && task.dispatchAt>=task.claimedAt)))
+          cursor=task.id
+          person.unresolved.push(task)
+          remaining--
+        }
+        check(remaining ? page.next===cursor : page.next===null)
+      }
+      return rows
     },
     eventsPage: options => auditPage(false,options),
     changesPage: options => auditPage(true,options),

@@ -131,7 +131,7 @@ try {
   assert.equal(writes,2)
   const second=await grant()
   await requestMemberTask(origin,requester,second)
-  await owner.request(root+'/'+second.id+'/claim','POST',{attemptId:crypto.randomUUID()},{'if-match':second.version})
+  await owner.request(root+'/'+second.id+'/claim','POST',{protocol:'start-v1',attemptId:crypto.randomUUID()},{'if-match':second.version})
   await click('Refresh tasks')
   await tools.locator('.ownerTaskState').filter({hasText:'Claimed'}).waitFor()
   assert.equal(await tools.getByRole('button',{name:'Cancel task'}).count(),0)

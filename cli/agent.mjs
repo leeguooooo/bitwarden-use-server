@@ -102,7 +102,7 @@ export async function deliver(path, args, secret, t) {
     })
     await waitForDelivery(child,data)
   } catch (error) {
-    throw Object.assign(new CliError(t('agentFailed')), {uncertain: error?.uncertain===true})
+    throw Object.assign(new CliError(t('agentFailed')), {uncertain: error?.uncertain===true,notStarted:error?.spawned!==true})
   } finally {
     data.fill(0)
   }
@@ -126,7 +126,7 @@ export function waitForDelivery(child,data) {
     child.once('close',(status,signal)=>{
       if (status===0 && sent && !broken && !signal) return resolve()
       const uncertain=spawned && (broken || !sent || !!signal || status==null)
-      reject(Object.assign(Error('Helper closed'),{uncertain}))
+      reject(Object.assign(Error('Helper closed'),{uncertain,spawned}))
     })
     try {
       child.stdin.end(data,error=>{

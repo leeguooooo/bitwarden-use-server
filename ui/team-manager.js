@@ -13,6 +13,7 @@ const taskState = () => ({
   requested:tr('Awaiting approval','等待批准','承認待ち'),
   claimed:tr('Claimed','已接手','引き受け済み'),
   succeeded:tr('Succeeded','已成功','成功'),
+  stopped:tr('Not started','未启动','未起動'),
   failed:tr('Failed','已失败','失敗'),
   canceled:tr('Canceled','已取消','キャンセル済み'),
   expired:tr('Expired','已过期','期限切れ'),
@@ -52,9 +53,9 @@ function taskSnapshot(snapshot, result) {
       requireTask(timestamp(value) && value>=previous)
       previous=value
     }
-    const claimed=['claimed','unknown','succeeded','failed'].includes(row.state)
+    const claimed=['claimed','unknown','succeeded','failed','stopped'].includes(row.state)
     requireTask((row.claimedAt!==null)===claimed &&
-      (row.finishedAt!==null)===['succeeded','failed','canceled'].includes(row.state))
+      (row.finishedAt!==null)===['succeeded','failed','canceled','stopped'].includes(row.state))
     if (row.state==='ready') requireTask(row.requestedAt===null)
     if (row.state==='requested' || claimed) requireTask(row.requestedAt!==null)
     if (row.requestedAt!==null) requireTask(row.requestedAt<row.expiresAt)
@@ -554,6 +555,16 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
         line(tr('Outcome unknown','结果未知','結果不明'),row.uncertain)
         if (row.lastDispatchAt!==null)
           line(tr('Latest start authorization','最近允许启动时间','直近の起動許可'),new Date(row.lastDispatchAt).toLocaleString(locale))
+        for(const job of row.unresolved) {
+          const info=el('details')
+          info.append(el('summary',job.action+' · '+job.vaultId+' / '+job.environment))
+          info.append(el('small',job.id),el('small',job.resourceId+' · '+job.version))
+          info.append(el('small',new Date(job.claimedAt).toLocaleString(locale)))
+          info.append(el('small',job.dispatchAt===null
+            ? tr('No start record. Check the executor.','没有启动许可记录，请核对执行器。','起動許可の記録なし。実行環境を確認してください。')
+            : tr('Start authorized','允许启动','起動許可')+' · '+new Date(job.dispatchAt).toLocaleString(locale)))
+          box.append(info)
+        }
         for(const task of row.active)
           line(taskState()[task.state],task.action+' · '+task.id)
         activity.append(box)

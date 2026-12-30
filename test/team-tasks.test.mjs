@@ -57,7 +57,9 @@ test('request-only grants never create an envelope or disclose values and cannot
   const reply=await Promise.allSettled([request(id),request(id)])
   assert.equal(reply.filter(x=>x.status==='fulfilled').length,1)
   const attemptId=randomUUID()
-  const claims=await Promise.allSettled([post(id,'claim',{attemptId}),post(id,'claim',{attemptId})])
+  await assert.rejects(post(id,'claim',{attemptId}),e=>e.httpStatus===428)
+  assert.equal((await find(id)).state,'requested')
+  const claims=await Promise.allSettled([post(id,'claim',{attemptId,protocol:'start-v1'}),post(id,'claim',{attemptId,protocol:'start-v1'})])
   assert.equal(claims.filter(x=>x.status==='fulfilled').length,1)
   assert.equal((await find(id)).state,'claimed')
   await assert.rejects(post(id,'cancel'))
@@ -76,7 +78,7 @@ test('request-only grants never create an envelope or disclose values and cannot
 
 test('cancellation, timeouts, changed versions and revoked sponsors stop a pending operation',async t=>{
   const {owner,team,db,a,b,resource,grant,find,post,request,list}=await setup(t)
-  const claim=id=>post(id,'claim',{attemptId:randomUUID()})
+  const claim=id=>post(id,'claim',{attemptId:randomUUID(),protocol:'start-v1'})
   const canceled=await grant()
   await request(canceled)
   await post(canceled,'cancel')
@@ -105,7 +107,7 @@ test('cancellation, timeouts, changed versions and revoked sponsors stop a pendi
   await request(last)
   await team.revoke(a.memberId)
   await assert.rejects(list())
-  await assert.rejects(owner.request(root+'/'+last+'/claim','POST',{attemptId:randomUUID()},{'if-match':updated.version}))
+  await assert.rejects(owner.request(root+'/'+last+'/claim','POST',{protocol:'start-v1',attemptId:randomUUID()},{'if-match':updated.version}))
   assert.equal((await owner.request(root)).tasks.find(task=>task.id===last).state,'invalid')
 })
 
@@ -222,7 +224,7 @@ test('a claimed request is stopped before dispatch when the sponsor leaves or th
   const attemptId=randomUUID()
   const first=await grant()
   await request(first)
-  await post(first,'claim',{attemptId})
+  await post(first,'claim',{attemptId,protocol:'start-v1'})
   await team.put({...resource,previous:resource,fields:[['DEMO_KEY','new']],memberIds:[]})
   await assert.rejects(post(first,'start',{attemptId}))
   const item=await team.put({vaultId:'sample',environment:'production',fields:[['DEMO_KEY','different']],memberIds:[]})
@@ -230,7 +232,7 @@ test('a claimed request is stopped before dispatch when the sponsor leaves or th
   await request(second)
   assert.equal(db.prepare('SELECT member_id FROM team_tasks WHERE id=?').get(second).member_id,b.memberId)
   const tx=async operation=>owner.request(root+'/'+second+'/'+operation,'POST',{attemptId},{'if-match':item.version})
-  await tx('claim')
+  await owner.request(root+'/'+second+'/claim','POST',{attemptId,protocol:'start-v1'},{'if-match':item.version})
   await team.revoke(a.memberId)
   await assert.rejects(tx('start'))
   assert.equal(db.prepare('SELECT COUNT(*) n FROM team_task_starts').get().n,0)
@@ -241,7 +243,7 @@ test('a queued owner session expiring at the database cannot consume a task',asy
   const id=await grant()
   await request(id)
   db.function('unixepoch',()=>Math.floor(Date.now()/1000)+86400)
-  await assert.rejects(post(id,'claim',{attemptId:randomUUID()}))
+  await assert.rejects(post(id,'claim',{attemptId:randomUUID(),protocol:'start-v1'}))
   assert.equal(db.prepare('SELECT state FROM team_tasks WHERE id=?').get(id).state,'requested')
 })
 
@@ -269,7 +271,7 @@ test('departure review includes sponsored tasks outside the first page and disti
   const id=await grant()
   const attemptId=randomUUID()
   await request(id)
-  await post(id,'claim',{attemptId})
+  await post(id,'claim',{attemptId,protocol:'start-v1'})
   await post(id,'start',{attemptId})
   await post(id,'finish',{attemptId,state:'succeeded'})
   for(let i=0;i<205;i++) db.prepare(`INSERT INTO team_tasks
@@ -292,4 +294,58 @@ test('departure review includes sponsored tasks outside the first page and disti
   const after=await team.taskReview(a.memberId,snapshot.members)
   assert.equal(after.find(row=>row.memberId===b.memberId).active.length,0)
   await assert.rejects(team.taskReview(a.memberId,snapshot.members.filter(m=>m.id===a.memberId)))
+})
+
+test('departure review resolves all unknown outcomes across pages, not just the latest 200 grants',async t=>{
+  const {team,owner,db,a,b,resource}=await setup(t)
+  const {members}=await team.overview()
+  const timestamp=Date.now()-120000
+  const ids=[]
+  for (let i=0;i<211;i++) {
+    const id=randomUUID()
+    ids.push(id)
+    db.prepare(`INSERT INTO team_tasks
+      (id,owner_id,member_id,resource_id,version,vault_id,environment,action,state,
+      created_at,expires_at,requested_at,claimed_at,attempt)
+      VALUES(?,?,?,?,?,'sample','staging','check-status','claimed',?,?,?,?,?)`)
+      .run(id,a.orgId,b.memberId,resource.id,resource.version,timestamp,timestamp+60000,timestamp,timestamp,randomUUID())
+    if (i===0) db.prepare('INSERT INTO team_task_starts VALUES(?,?)').run(id,timestamp)
+  }
+  const result=await team.taskReview(a.memberId,members)
+  const guest=result.find(row=>row.memberId===b.memberId)
+  assert.equal(guest.uncertain,211)
+  assert.equal(guest.dispatched,1)
+  assert.deepEqual(guest.unresolved.map(row=>row.id),ids.slice().sort())
+  assert.equal(guest.unresolved.find(row=>row.id===ids[0]).dispatchAt,timestamp)
+  const send=owner.request.bind(owner)
+  owner.request=async (...args)=>{
+    const page=await send(...args)
+    if(args[0].endsWith('/unknown')) page.next=null
+    return page
+  }
+  await assert.rejects(team.taskReview(a.memberId,members))
+})
+
+test('revoke after claim blocks start and records not-started rather than a program failure', {skip:!posix},async t=>{
+  const {owner,email,origin,grant,request,find,team,a,b}=await setup(t)
+  const {bindTask}=await import('../cli/task-runner.mjs')
+  const home=realpathSync(mkdtempSync(join(tmpdir(),'kt-final-')))
+  t.after(()=>rmSync(home,{recursive:true,force:true}))
+  const principal={origin,email}
+  writeFileSync(join(home,'profile.json'),JSON.stringify(principal),{mode:0o600})
+  const id=await grant()
+  await request(id)
+  const task={...await find(id),orgId:b.orgId}
+  const answers=['DEMO_KEY','bind']
+  await bindTask(home,principal,owner,task,[realpathSync('/bin/cat')],{ask:async()=>answers.shift(),t:tr})
+  const send=owner.request.bind(owner)
+  owner.request=async(...args)=>{
+    const reply=await send(...args)
+    if (args[0].endsWith('/claim')) await team.revoke(a.memberId)
+    return reply
+  }
+  await assert.rejects(approveTask(home,principal,owner,task,{
+    ask:async msg=>msg.match(/Enter ([0-9a-f]{8}) to confirm/)[1],t:tr,lang:'en'
+  }),err=>err.message===tr('taskStopped'))
+  assert.equal((await send(root)).tasks[0].state,'stopped')
 })

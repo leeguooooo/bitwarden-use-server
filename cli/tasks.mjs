@@ -13,7 +13,7 @@ const exact = (row, keys) => row && typeof row === 'object' && !Array.isArray(ro
   Object.keys(row).length === keys.length && keys.every(key => Object.hasOwn(row,key))
 const states = {
   ready:'taskReady', requested:'taskRequested', claimed:'taskClaimed', succeeded:'taskSucceeded',
-  failed:'taskFailure', canceled:'taskCanceled', expired:'taskExpired', invalid:'taskInvalid', unknown:'taskUncertain',
+  stopped:'taskNotStarted',failed:'taskFailure', canceled:'taskCanceled', expired:'taskExpired', invalid:'taskInvalid', unknown:'taskUncertain',
 }
 const taskKeys = [
   'id','memberId','resourceId','version','vaultId','environment','action','state',
@@ -56,8 +56,8 @@ function checkedTasks(result) {
     }
     // A request can expire or be invalidated before the owner claims it.
     // A claimed program may finish after the original grant expires.
-    const claimed = ['claimed','unknown','succeeded','failed'].includes(row.state)
-    const finished = ['succeeded','failed','canceled'].includes(row.state)
+    const claimed = ['claimed','unknown','succeeded','failed','stopped'].includes(row.state)
+    const finished = ['succeeded','failed','canceled','stopped'].includes(row.state)
     check((row.claimedAt !== null) === claimed && (row.finishedAt !== null) === finished)
     if (row.state === 'ready') check(row.requestedAt === null)
     if (row.state === 'requested' || claimed) check(row.requestedAt !== null)
@@ -195,7 +195,7 @@ export async function taskCommand(args, vault, {home,principal,ask,t,lang,approv
     const result = await approve(home,{origin:principal.origin,email:principal.email},vault,task,{ask,t,lang})
     check(result === undefined)
   } catch (error) {
-    if (error instanceof CliError && ['taskDenied','taskFailed','taskUnknown','cancel']
+    if (error instanceof CliError && ['taskDenied','taskFailed','taskStopped','taskUnknown','cancel']
       .some(key => t(key) === error.message)) throw error
     throw new CliError(t('taskUnknown'))
   }
