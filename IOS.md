@@ -12,6 +12,16 @@ node test/ios-native.mjs
 KEYTOMO_IOS_AUTOFILL=1 node scripts/native-package.mjs ios
 ```
 
+### 模拟器安装验收
+
+在有空闲容量的 macOS 测试机上运行，使用已解压的模拟器版 `KeyTomo.app`。请先核对发布包的 SHA-256。安装测试要求包含凭据提供扩展。命令默认依次创建临时 iPhone 和 iPad，逐个核对宿主、扩展标识、版本、平台和安装后二进制摘要。每台设备执行首次启动和重新启动，两次分别等待 10 秒并核对进程。测试结束只关闭和删除本次创建的设备。
+
+```sh
+python3 -B test/ios-installed.py ./KeyTomo.app
+```
+
+可用 `--family phone` 或 `--family tablet` 单独检查一类设备。测试不读取已有模拟器中的密码库，不会启用系统自动填充，不验证真实网站、真机生物识别或 TestFlight 分发。
+
 手动生成工程时，在 `tauri ios init` 和图标生成之后执行一次 `node scripts/ios-provider.mjs`，再构建。它修改新生成的 XcodeGen 工程，嵌入 KeyTomoAutoFill.appex，并为宿主和扩展添加 [AutoFill Credential Provider 权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.authentication-services.autofill-credential-provider)。已有定制工程不可直接套用，脚本遇到模板漂移会中止。生成目录仅供构建使用。
 
 构建面向 iPhone 的未签名 IPA 时，使用安装了 Xcode、XcodeGen、CocoaPods 和 Rust iOS 目标的 Mac。以下命令包含自动填充与设备通行密钥扩展。
