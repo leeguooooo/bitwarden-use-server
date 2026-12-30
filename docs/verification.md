@@ -19,6 +19,12 @@
 
 导出后导入同一版本的内存数据库，未回写云端。错误的 PEPPER 无法登录。使用匹配的部署材料后，核对 3 条活动记录、1 条归档、1 条回收站、1 个文件夹和 3 个附件的解密内容。旧会话、下载票据及通道记录均为零。这个候选版本还没有逐条版本记录。后续版本的历史恢复另见[本机演练](../BACKUP.md)。
 
+## 0.4.0 候选打包之后的回归
+
+- [多网址编辑](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52803203982)、[副本与附件](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52803855182)、[登录地址选择](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52804306064)分别通过对应提交的回归。
+- [95b7c36](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52805187570) 通过版本历史、客户端还原、临时放大显示和 D1 本地检查。[396f19d](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52805799025) 的 159 项自动化测试和集成流程通过。
+- 407db59 另用一次性 Cloudflare 部署验证分享页面与源文件一致、响应头禁止外部嵌套及发送来源信息。一次性链接的四个并发领取请求返回一次成功和三次 404。核对解密内容、提前撤销、版本还原和测试账户删除后，已回读确认临时 Worker、D1 与通知命名空间不存在。仅覆盖单个测试部署。
+
 ## 更早的预览验证
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。

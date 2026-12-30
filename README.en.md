@@ -20,6 +20,7 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## On the development branch
 
+- For logins and secure notes, open Folder and attachments → Create share link. Select fields, expiry and view limit. Anyone with the full link can read those fields. Revoking a link in Settings cannot recall copies.
 - Open Item versions under Folder and attachments. Tracking is off by default. When enabled it keeps up to 50 previous versions. Restoring fields preserves the current folder and files.
 - Alerts also flag matching items without files in the same folder and passwords that equal the username or repeat a single character. No automatic merging or deletion.
 - Move an item to Trash from its details or archive it under Folder and attachments. Restore from Settings within 30 days for Trash. Both locations are excluded from regular backups. Older clients and CLI `remove` still delete permanently.
