@@ -1,3 +1,6 @@
+#[cfg(target_os = "macos")]
+mod biometric;
+
 use tauri::{Url, WebviewWindowBuilder};
 
 // The WebView may fetch encrypted API data but may never display a server's HTML.
@@ -11,17 +14,24 @@ fn local_document(url: &Url) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.invoke_handler(tauri::generate_handler![biometric::biometric]);
+    builder
         .setup(|app| {
             let window = &app.config().app.windows[0];
-            WebviewWindowBuilder::from_config(app, window)?
+            let webview = WebviewWindowBuilder::from_config(app, window)?
                 .on_navigation(local_document)
-                .initialization_script(include_str!("guard.js"))
-                .build()?;
+                .initialization_script(include_str!("guard.js"));
+            #[cfg(target_os = "macos")]
+            let webview = webview.initialization_script(
+                "Object.defineProperty(window, '__KEYTUFT_MAC__', { value: true })",
+            );
+            webview.build()?;
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("BWU native shell failed to start");
+        .expect("Keytuft native shell failed to start");
 }
 
 #[cfg(test)]
