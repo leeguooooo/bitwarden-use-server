@@ -259,3 +259,9 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 [2ba2945](https://github.com/leeguooooo/bitwarden-use-server/tree/2ba2945c4a8732060bf23c213a7aa3d22ba4c389) 在隔离 macOS 工作区通过 308 项 Node 测试。另用本地 D1 模拟器验证事务回滚时不留下恢复完成记录，两份并发提交只有一次成功。重新登录后，记录包含两次动态码授权和一次完成。独立收件箱演练在新密码登录前已经收到提醒，重启后只显示三条原始事件。测试另覆盖重试、缺失的数据库触发器、已失效的套接字、换账号和丢失回执。接收端回执无法证明用户已经阅读，未向真实收件人发送消息。
 
 [c4b40d7](https://github.com/leeguooooo/bitwarden-use-server/tree/c4b40d7dbb723cdb710c703788fadca535b9658f) 通过 310 项 Node 测试，无跳过。另通过交互式终端和 Chrome 三语布局、编辑器、锁定、离线草稿、安全设置、个人库、分享、团队和模拟扩展弹窗回归。登录建议测试只允许合成库的回环网络请求，未出现对外 HTTP 请求。用本机模拟剪贴板验证必须点击才能复制，且复制结果为固定官方文档地址。未登录第三方网站检查真实账号状态。以上功能均未包含在 0.4.1 草稿中。
+
+### 环境变量的一次性操作 · 2026-12-31
+
+[5f66633](https://github.com/leeguooooo/bitwarden-use-server/tree/5f666334de97f04e8cd6953db320523017fb3959) 在本地 Worker 和 D1 模拟器验证了申请任务没有读取权限、并行接手只成功一次、启动只授权一次，以及读者组更新版本后原任务失效。该轮所有者页面的锁定测试未通过。修复了切换动态对话框时丢失共享状态元素的问题，补上锁定后元素仍然存在、没有残留内容的检查。
+
+[e3933cf](https://github.com/leeguooooo/bitwarden-use-server/tree/e3933cf320afd19af3719a44cec1afa51c489056) 在隔离 macOS 工作区通过 327 项 Node 测试。另用临时 HOME、真实伪终端和合成账号验证无个人库配置的成员申请、所有者拒绝与批准、只传选定字段和第二次执行被拒绝。Chrome 覆盖所有者管理和成员申请、撤权、延迟与丢失响应及锁定清空。回归另覆盖个人条目、登录、附件、备份恢复、原有授权助手与三语布局。仅使用测试程序验证数据流，未运行客户程序或修改真实环境。
