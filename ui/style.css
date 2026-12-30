@@ -1920,3 +1920,11 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .draftVersion strong, .draftVersion small { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .draftVersion small { color: var(--dim); margin-top: 10px; }
 .draftVersion pre { font-size: 14px; margin: 6px 0 0; }
+
+#editorPreserved, .draftHistoryChanged {
+  padding: 10px 12px;
+  border-inline-start: 3px solid currentColor;
+  background: var(--cream);
+  overflow-wrap: anywhere;
+}
+#draftRows section:focus-within { outline: 2px solid var(--line); outline-offset: 3px; }

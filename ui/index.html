@@ -415,6 +415,7 @@
             <option value="4" data-i18n="identity"></option>
             <option value="5" data-i18n="sshKey"></option></select
         ></label>
+        <p id="editorPreserved" role="status" hidden></p>
         <label><span data-i18n="name">名称</span><input id="name" required maxlength="180" /></label>
         <fieldset id="loginFields">
           <button type="button" id="useCurrentSite" hidden dir="ltr"></button>
@@ -518,9 +519,9 @@
         </div>
       </form>
     </dialog>
-    <dialog id="draftDialog" aria-labelledby="draftTitle">
+    <dialog id="draftDialog" aria-labelledby="draftTitle" aria-describedby="draftReviewHint">
       <h2 id="draftTitle" data-i18n="draftTitle"></h2>
-      <p data-i18n="draftHint"></p>
+      <p id="draftReviewHint" data-i18n="draftHint"></p>
       <div id="draftRows"></div>
       <button type="button" id="draftClose" data-i18n="close"></button>
     </dialog>
@@ -560,7 +561,7 @@
       <button id="tagClose" data-i18n="cancel"></button>
       <button id="tagApply" class="primary" data-i18n="tagApply"></button>
     </dialog>
-    <dialog id="confirm" aria-labelledby="prompt">
+    <dialog id="confirm" aria-labelledby="prompt" aria-describedby="explain">
       <h2 id="prompt"></h2>
       <div id="importReport" hidden>
         <p><span data-i18n="migrationType"></span> · <strong id="importSource"></strong></p>

@@ -13,6 +13,8 @@ import { clearLargeType, largeType } from './large-type.js'
 import { siteEditor, currentSite, siteModeLabel } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
+  $('editorPreserved').hidden = true
+  $('editorPreserved').textContent = ''
   resetGenerated()
   $('historyRows').replaceChildren()
   $('history').open = false
@@ -502,7 +504,14 @@ function draftVersion(label, row, group) {
       if (meta?.kind === 'anchor') continue
       if (meta?.kind === 'section') line(t('fieldSection'),meta.value)
       else if (meta?.kind === 'related') line(t('fieldRelated'),links.targets.get(meta.value)?.name || t('relatedMissing'))
-      else line(field.name || t('custom'),field.value)
+      else {
+        const kind = field.linkedId != null
+          ? t('draftLinkedField', { id: field.linkedId })
+          : Number.isInteger(field.type) && field.type >= 0 && field.type <= 2
+            ? t(['fieldText','fieldHidden','fieldBoolean'][field.type])
+            : t('draftFieldType', { type: field.type ?? '?' })
+        line((field.name || t('custom')) + ' · ' + kind, field.value)
+      }
     }
   } else if (data && typeof data === 'object') {
     for (const key of extraKeys[group] || []) {
@@ -512,7 +521,14 @@ function draftVersion(label, row, group) {
   if (block.childElementCount === 1) line('',null)
   return block
 }
-$('draftDialog').onclose = () => $('draftRows').replaceChildren()
+function historyChanged(before, after) {
+  const left = before.passwordHistory || [], right = after.passwordHistory || []
+  return left.length !== right.length || left.some((entry, i) =>
+    entry?.password !== right[i]?.password || entry?.lastUsedDate !== right[i]?.lastUsedDate)
+}
+$('draftDialog').onclose = () => {
+  if (!$('draftDialog').open) $('draftRows').replaceChildren()
+}
 $('draftClose').onclick = () => $('draftDialog').close()
 $('draftReview').onclick = guard(async () => {
   const v = vault
@@ -531,11 +547,17 @@ $('draftReview').onclick = guard(async () => {
   }
   if (!draftSummary.length) return
   const active = () => vault === v && $('draftDialog').open
-  for (const draft of draftSummary) {
+  $('draftRows').replaceChildren()
+  const concealAll = []
+  let view = 0
+  for (const [index, draft] of draftSummary.entries()) {
     const {id,version,status} = draft
     const current = items.find(item=>item.id===id)
     const section = el('section',null,'historyRow')
-    section.append(el('h3',draft.name),el('small',new Date(draft.at).toLocaleString(locale)))
+    const heading = el('h3',draft.name)
+    heading.id = 'draftName-' + index
+    section.setAttribute('aria-labelledby', heading.id)
+    section.append(heading,el('small',new Date(draft.at).toLocaleString(locale)))
     const labels = fields => fields.map(k=>t(k==='fields'?'custom':k)).join(' · ')
     section.append(el('p',t('draftChanges',{fields:labels(draft.fields)})))
     const choices = new Map()
@@ -544,6 +566,7 @@ $('draftReview').onclick = guard(async () => {
       if (!v.offline) for (const k of draft.blocked) {
         const label = el('label', labels([k]))
         const picker = el('select')
+        picker.setAttribute('aria-describedby', heading.id)
         picker.add(new Option(t('draftChoose'),''))
         picker.add(new Option(t('draftRemote'),'remote'))
         picker.add(new Option(t('draftLocal'),'local'))
@@ -555,24 +578,37 @@ $('draftReview').onclick = guard(async () => {
     if (status === 'missing') section.append(el('p',t('draftMissing')))
     const preview = el('div', null, 'draftValues')
     const revealLabel = t(v.offline || status==='missing' ? 'draftReveal' : 'draftCompare')
+    preview.id = 'draftValues-' + index
+    preview.hidden = true
+    function conceal() {
+      preview.replaceChildren()
+      preview.hidden = true
+      reveal.textContent = revealLabel
+      reveal.setAttribute('aria-expanded', 'false')
+    }
     const reveal = button(revealLabel, async event => {
       if (!active() || !event.isTrusted) return
-      if (preview.childElementCount) {
-        preview.replaceChildren()
-        reveal.textContent = revealLabel
-        return
-      }
+      if (!preview.hidden) return conceal()
+      const pending = view
       const values = await v.drafts().inspect(id,version)
-      if (!active() || !section.isConnected) return
+      if (!active() || !section.isConnected || pending !== view) return
+      const compare = !v.offline && status !== 'missing'
       for (const k of draft.fields) {
         preview.append(el('h4',labels([k])))
         const pair = el('div',null,'draftPair')
-        if (!v.offline && status!=='missing') pair.append(draftVersion('draftOnlineValue',current,k))
+        if (compare && k === 'login' && historyChanged(current, values))
+          preview.append(el('p', t('draftHistoryChanged'), 'draftHistoryChanged'))
+        if (compare) pair.append(draftVersion('draftOnlineValue',current,k))
         pair.append(draftVersion('draftLocalValue',values,k))
         preview.append(pair)
       }
+      preview.hidden = false
+      reveal.setAttribute('aria-expanded', 'true')
       reveal.textContent = t('draftHide')
     })
+    reveal.setAttribute('aria-controls', preview.id)
+    reveal.setAttribute('aria-expanded', 'false')
+    concealAll.push(conceal)
     section.append(reveal,preview)
     const action = (label, operation) => button(t(label), event => {
       if (!active() || !event.isTrusted) return
@@ -586,8 +622,8 @@ $('draftReview').onclick = guard(async () => {
         decision[k] = input.value
         notes.push(labels([k])+' · '+input.selectedOptions[0].text)
       }
-      preview.replaceChildren()
-      reveal.textContent = revealLabel
+      view++
+      for (const hide of concealAll) hide()
       ask(t(label),notes.join(' · '), async () => {
         if (!active() || !section.isConnected) return
         $('draftDialog').close()
@@ -600,6 +636,7 @@ $('draftReview').onclick = guard(async () => {
         decision=>v.drafts().apply(id,version,current.revisionDate,decision)))
     }
     section.append(action('draftDiscard',()=>v.drafts().discard(id,version)))
+    for (const control of section.querySelectorAll('button')) control.setAttribute('aria-describedby',heading.id)
     $('draftRows').append(section)
   }
   $('draftDialog').showModal()
@@ -1070,7 +1107,25 @@ const captions = {
   licenseNumber: 'license',
   keyFingerprint: 'fingerprint',
 }
-function renderFields() {
+// Input controls strip line breaks. Never save a browser-normalized value
+// over an imported credential just because another field was edited.
+function populate(field, original, label, preserved) {
+  const value = original ?? ''
+  field.value = value
+  field.readOnly = field.tagName === 'INPUT' && field.value !== value
+  if (field.readOnly) {
+    field.value = ''
+    field.setAttribute('aria-describedby', 'editorPreserved')
+    preserved.push(t(label))
+  } else field.removeAttribute('aria-describedby')
+}
+function edited(field, original) {
+  if (field.readOnly) return false
+  const value = original ?? ''
+  // Textareas display CRLF as LF. Retain the exact original if untouched.
+  return field.value !== (field.tagName === 'TEXTAREA' ? String(value).replace(/\r\n?/g, '\n') : value)
+}
+function renderFields(preserved = []) {
   const kind = itemKinds[Number($('kind').value)]
   $('newTemplate').hidden = !!editing || !!templateId || kind !== 'secureNote'
   $('loginFields').hidden = $('loginFields').disabled = kind !== 'login'
@@ -1083,14 +1138,14 @@ function renderFields() {
     field.autocomplete = 'off'
     field.spellcheck = false
     if (['number', 'code', 'ssn', 'passportNumber'].includes(key)) field.type = 'password'
-    field.value = editing?.[kind]?.[key] || ''
+    populate(field, editing?.[kind]?.[key], captions[key] || key, preserved)
     label.append(field)
     root.append(label)
   }
 }
-$('kind').onchange = renderFields
+$('kind').onchange = () => renderFields()
 $('applyTemplate').onclick = () => {
-  if (editing || templateId || $('kind').value !== '2') return
+  if (editing || templateId || $('kind').value !== '2' || $('edit').querySelector('.primary').disabled) return
   const existing = customEditor.read()
   if (!existing) return
   const id = $('templateKind').value
@@ -1119,6 +1174,7 @@ $('documentAttachment').onchange = () => {
   if (!$('name').value) $('name').value = Array.from(selected.name).slice(0,180).join('')
 }
 function edit(item, version) {
+  $('edit').querySelector('.primary').disabled = false
   editingDraft = version
   $('draftHint').hidden = !vault.offline
   $('genKeep').parentElement.hidden = vault.offline
@@ -1131,17 +1187,20 @@ function edit(item, version) {
   customEditor = fieldEditor($('customFields'), item?.fields, items, item?.id)
   $('kind').value = String(item?.type || 1)
   $('kind').disabled = !!item
-  renderFields()
-  $('name').value = item?.name || ''
+  const preserved = []
+  renderFields(preserved)
+  populate($('name'), item?.name, 'name', preserved)
   sites = siteEditor(item?.login?.uris)
   const origin = extension && !item && currentSite(activeTab)
   if (origin) {
     $('useCurrentSite').textContent = t('useSite', {origin})
     $('useCurrentSite').hidden = false
   }
-  $('user').value = item?.login?.username || ''
-  $('secret').value = item?.login?.password || ''
-  $('keepLabel').hidden = !item?.login?.password
+  populate($('user'), item?.login?.username, 'username', preserved)
+  populate($('secret'), item?.login?.password, 'password', preserved)
+  const keepPassword = $('secret').readOnly
+  $('generator').hidden = $('gen').hidden = keepPassword
+  $('keepLabel').hidden = keepPassword || !item?.login?.password
   for (const entry of item?.passwordHistory || []) {
     if (typeof entry?.password !== 'string' || !entry.password || /[\r\n]/.test(entry.password)) continue
     const date = new Date(entry.lastUsedDate)
@@ -1159,11 +1218,16 @@ function edit(item, version) {
       $('secret').focus()
     })
     toggle.type = use.type = 'button'
+    use.disabled = keepPassword
     row.append(el('small', stamp), secret, toggle, use)
     $('historyRows').append(row)
     $('history').hidden = false
   }
-  $('otp').value = item?.login?.totp || ''
+  populate($('otp'), item?.login?.totp, 'otp', preserved)
+  if (preserved.length) {
+    $('editorPreserved').textContent = t('editorPreserved', { fields: preserved.join(' · ') })
+    $('editorPreserved').hidden = false
+  }
   $('notes').value = item?.notes || ''
   $('editor').showModal()
 }
@@ -1191,7 +1255,7 @@ async function generatedAction(action, arg) {
   const active = vault, editor = customEditor, before = $('secret').value
   const view = ++generationView
   const valid = () => view === generationView && active && active === vault && editor === customEditor &&
-    $('editor').open && !$('loginFields').disabled
+    $('editor').open && !$('loginFields').disabled && !$('secret').readOnly
   if (!valid()) return
   $('genStatus').textContent = ''
   try {
@@ -1247,6 +1311,7 @@ $('genSymbols').onchange = () => {
   if ($('genExtended').disabled) $('genExtended').checked = false
 }
 $('gen').onclick = guard(async () => {
+  if ($('secret').readOnly) return
   const value = $('genLength').value
   const length = /^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0
   const mode = $('genMode').value
@@ -1268,6 +1333,7 @@ $('gen').onclick = guard(async () => {
 })
 $('cancel').onclick = () => $('editor').close()
 $('editor').onclose = () => {
+  if ($('editor').open) return
   clearCustomEditor()
   $('secret').type = 'password'
   $('generator').open = false
@@ -1279,27 +1345,43 @@ $('editor').onclose = () => {
   updateGeneratorMode()
   editing = null
 }
-$('edit').onsubmit = guard(async () => {
-  const currentVault = vault
+$('edit').onsubmit = async event => {
+  event.preventDefault()
+  const activeEditor = customEditor, activeSites = sites, currentVault = vault, version = editingDraft
+  const valid = () => currentVault === vault && activeEditor === customEditor &&
+    activeSites === sites && version === editingDraft && $('editor').open
+  const submit = $('edit').querySelector('.primary')
+  if (!currentVault || !activeEditor || !activeSites || !valid() || submit.disabled) return
+  submit.disabled = true
+  try {
+    await saveEditor(currentVault, activeEditor, activeSites, version, valid)
+  } catch (error) {
+    if (currentVault === vault && (valid() || !$('editor').open)) say(errorText(error))
+  } finally {
+    if (activeEditor === customEditor) submit.disabled = false
+  }
+}
+async function saveEditor(currentVault, activeEditor, activeSites, version, valid) {
   const type = editing?.type || Number($('kind').value)
   const folderId = $('folderFilter').value
   const item = structuredClone(editing || { type, folderId: folderId && folderId !== '-' ? folderId : null })
-  const fields = customEditor.read()
+  const fields = activeEditor.read()
   if (!fields) return
   if (fields.length || item.fields) item.fields = fields
-  item.name = $('name').value
-  item.notes = $('notes').value || null
+  if (edited($('name'), item.name)) item.name = $('name').value
+  if (edited($('notes'), item.notes)) item.notes = $('notes').value || null
+  let validateOtp
   if (type === 1) {
     item.login ??= {}
-    item.login.username = $('user').value
-    updateLoginPassword(item, $('secret').value, $('keepPrevious').checked)
-    if ($('otp').value !== (item.login.totp || '')) {
+    if (edited($('user'), item.login.username)) item.login.username = $('user').value
+    if (edited($('secret'), item.login.password))
+      updateLoginPassword(item, $('secret').value, $('keepPrevious').checked)
+    if (edited($('otp'), item.login.totp)) {
       item.login.totp = $('otp').value.trim() || null
-      if (item.login.totp) await totp(item.login.totp)
+      validateOtp = item.login.totp
     }
-    if (currentVault !== vault || !$('editor').open || !sites) return
     try {
-      const rules = sites.read()
+      const rules = activeSites.read()
       if (rules.length || item.login.uris) item.login.uris = rules
     } catch {
       say(t('siteInvalid'))
@@ -1310,7 +1392,7 @@ $('edit').onsubmit = guard(async () => {
     const kind = itemKinds[type]
     item[kind] ??= {}
     for (const field of $('extraFields').querySelectorAll('[data-property]'))
-      item[kind][field.dataset.property] = field.value || null
+      if (edited(field, item[kind][field.dataset.property])) item[kind][field.dataset.property] = field.value || null
   }
   const file = templateId === 'document' ? $('documentAttachment').files[0] : null
   if (file && !fields.some(f=>f.value?.trim())) {
@@ -1324,10 +1406,12 @@ $('edit').onsubmit = guard(async () => {
     try { Object.assign(item, buildTemplate(templateId, item)) }
     catch { say(t('templateInvalid')); return }
   }
-  if (!vault || currentVault !== vault || !$('editor').open) return
-  const activeEditor=customEditor
+  // Collect every control before yielding. An editor opened after Escape
+  // must not supply credentials, site rules or the version of another draft.
+  if (validateOtp) await totp(validateOtp)
+  if (!valid()) return
   if (currentVault.offline) {
-    await currentVault.drafts().stage(item,editingDraft)
+    await currentVault.drafts().stage(item,version)
   } else if (file) {
     if (file.size>1024*1024) return say(t('largeAttachment'))
     try {
@@ -1341,15 +1425,15 @@ $('edit').onsubmit = guard(async () => {
         } finally { expected.fill(0) }
       } finally { actual.fill(0) }
     } catch {
-      if (currentVault===vault && customEditor===activeEditor) say(t('checkDocument'))
+      if (valid()) say(t('checkDocument'))
       return
     }
   } else await currentVault.save(item)
-  if (currentVault!==vault || customEditor!==activeEditor) return
+  if (!valid()) return
   $('editor').close()
   await refresh()
   if (currentVault===vault && currentVault.offline) say(t('draftSaved'))
-})
+}
 $('import').onclick = () => {
   if (vault && !vault.offline) $('migration').showModal()
 }
