@@ -236,3 +236,9 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 [614e0f4 回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52830704204)通过 264 项 Node 测试。伪终端将 Apple 密码 CSV 和 1Password 1PUX 导出的合成条目关联，在不同密钥的新库中恢复，核对新的目标 ID，解除关联后重新读取目标。官方 Bitwarden CLI 编辑后保留分区、隐藏字段、关联目标和标识的顺序。浏览器测试覆盖来源反查、归档和回收站中的缺失提示、恢复后重新打开目标。
 
 [d82d4f6 的三引擎隔离测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52831934263)在关闭本机测试服务后验证保存和重开加密草稿、明文显示与清理、丢弃草稿和移除快照。未在真实网站使用账号。
+
+### 编辑器与多窗口回归 · 2026-12-31
+
+- [0137741](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52833278387) 通过 269 项 Node 测试和浏览器、CLI 综合验收。[三引擎测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52833295891)在 Linux 仅回环网络下运行。[Android 构建检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52832185523)在 6ee109e 验证自动填充组件依赖打包，未安装到真机。
+- 后续 GitHub Actions 因预算限制未启动。换用独立的 macOS 临时工作区和合成数据，按 [ae40976](https://github.com/leeguooooo/bitwarden-use-server/tree/ae4097619a96ad5953de425a17ac2ac373441135) 的提交内容运行。首次同步未包含 bin，补齐后 272 项 Node 测试全部通过，无跳过。两个伪终端脚本通过。Chrome 验证了多行凭据原值保留、等待动态码校验时关闭并切换编辑器、同长度历史变更提示、明文显隐、离线草稿重开和冲突确认。另验证了三语界面、条目关联、分享和团队授权。
+- [f35b868](https://github.com/leeguooooo/bitwarden-use-server/commit/f35b868c597a8c3ba8047fa250649e915abd8849) 仅修改测试程序。在 macOS 关闭临时站点并验证回环地址拒绝连接，三个引擎都能用新标签页加载、离线解锁、保存并重开草稿、移除快照。未关闭主机外网。另开 Playwright 断网模拟时，Chromium 通过，Firefox 返回 NS_ERROR_OFFLINE，WebKit 报内部导航错误。保留该项未通过的记录。没有以此代替 Safari 真机或安装包验收。
