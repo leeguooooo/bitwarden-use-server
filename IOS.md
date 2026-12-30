@@ -1,0 +1,31 @@
+# iOS 密码自动填充扩展
+
+这是可选的原生开发预览。使用 [AuthenticationServices 凭据提供扩展](https://developer.apple.com/documentation/authenticationservices/ascredentialproviderviewcontroller)，不使用系统剪贴板或跨应用共享偏好。默认构建不启用。不要用真实账号试验。
+
+## 构建与检查
+
+在已安装 [原生构建依赖](NATIVE.md) 和 XcodeGen 的 macOS 构建机上运行。脚本支持当前项目锁定的 Tauri CLI 2.13.1 模板。
+
+```sh
+node --test test/ios-provider.test.mjs
+node test/ios-native.mjs
+KEYTOMO_IOS_AUTOFILL=1 node scripts/native-package.mjs ios
+```
+
+手动生成工程时，在 `tauri ios init` 和图标生成之后执行一次 `node scripts/ios-provider.mjs`，再构建。它修改新生成的 XcodeGen 工程，嵌入 KeyTomoAutoFill.appex，并为宿主和扩展添加 [AutoFill Credential Provider 权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.authentication-services.autofill-credential-provider)。已有定制工程不可直接套用，脚本遇到模板漂移会中止。生成目录仅供构建使用。
+
+未签名模拟器包可用于检查构建结构。真机验收需要分别为宿主与扩展配置有效的开发团队、显式 App ID 和匹配此权限的描述文件。签名后应检查两个可执行文件实际携带的权限。不要提交签名材料。
+
+## 首次使用
+
+1. 先创建 KeyTomo 测试库。添加含 HTTPS 网址、账号和密码的登录项。网址应使用目标站点实际主机名。
+2. 在 iOS 设置的密码自动填充提供方列表中启用 KeyTomo。系统进入[配置界面](https://developer.apple.com/documentation/authenticationservices/ascredentialproviderviewcontroller/prepareinterfaceforextensionconfiguration())后，输入自己的 KeyTomo HTTPS 根地址，核对域名，点击信任。扩展不接受网页或其他应用提供的密码库地址。更换服务器时先关闭再重新启用提供方，核对配置界面。
+3. 在受支持的 HTTPS 网站上，从密码选择器打开 KeyTomo。核对上方的目标站点和密码库服务器，再输入邮箱、主密码及可选的验证码。主密码留在扩展进程，登录验证值只发给已确认的密码库服务。
+4. 从严格匹配的账号中选择一项，在系统扩展内再次确认网站和用户名。只有最后一步通过才会解密密码并通过 ASPasswordCredential 交还系统。取消、切后台和 90 秒超时都会取消请求。服务端注销采用尽力而为策略，网络中断时会话可能存活到过期。
+
+## 限制和待验项
+
+- 仅接受单个 URL 类型的服务标识。系统仅提供裸域名、应用 ID、多个标识或空列表时不填充。部分 Safari 和第三方应用场景可能因此不可用。不提供自动 QuickType、通行密钥、自动保存、验证码填充和离线解锁。
+- 目标和密码库地址仅接受标准 HTTPS 端口和 ASCII 域名。拒绝内网 IP、localhost、用户信息、国际化域名和重定向。仅对相同来源的记录提供填充。路径前缀规则收紧为完整 URL 匹配。正则、禁止匹配、重新验证、组织条目、缺少独立条目密钥或加密网址校验值的记录跳过。旧登录项请先在 KeyTomo 重新保存。
+- 扩展只把用户确认的服务器地址存入独立的本机钥匙串项目，不共享应用登录，不保存邮箱、主密码、会话令牌和解密密钥。每次调用都需要联网重新解锁。HTTPS 响应限 2 MiB，最多读取 2,000 条记录。大型密码库会拒绝处理。
+- 原生验证脚本用合成记录核对 JS 与 CommonCrypto 的登录验证值、解密、网址和校验规则。该测试不涉及真实钥匙串、系统选择器和实际网站。仍需在已签名设备上分别覆盖首次配置、取消、地址变更、错误服务器、两个同站账号、异站拒绝、验证码、切后台和最终系统交付。

@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { withProvider } from '../scripts/ios-provider.mjs'
+
+const project = `settingGroups:
+  app:
+    base:
+      PRODUCT_BUNDLE_IDENTIFIER: com.leeguooooo.bwupreview
+targets:
+  bwu-preview_iOS:
+    type: application
+    platform: iOS
+    info:
+      properties:
+        CFBundleShortVersionString: 0.3.0
+        CFBundleVersion: "29"
+    entitlements:
+      path: bwu-preview_iOS/bwu-preview_iOS.entitlements
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+    dependencies:
+      - sdk: Security.framework
+`
+
+test('AutoFill target inherits host version, embeds and grants both required entitlements only', () => {
+  const patched = withProvider(project)
+  assert.equal(
+    patched.match(/com\.apple\.developer\.authentication-services\.autofill-credential-provider: true/g)
+      ?.length,
+    2,
+  )
+  assert.match(patched, /target: KeyTomoAutoFill\n        embed: true/)
+  assert.match(patched, /CFBundleShortVersionString: "0.3.0"/)
+  assert.match(patched, /CFBundleVersion: "29"/)
+  assert.match(patched, /APPLICATION_EXTENSION_API_ONLY: YES/)
+  assert.match(patched, /NSExtensionPrincipalClass: KTCredentialProvider/)
+  assert.match(patched, /ASCredentialProviderExtensionShowsConfigurationUI: true/)
+  assert.doesNotMatch(patched, /application-groups|keychain-access-groups|AllowsArbitraryLoads/)
+  assert.throws(() => withProvider(patched))
+  assert.throws(() => withProvider(project.replace('bwupreview', 'another')))
+  assert.throws(() => withProvider(project.replace('    dependencies:', '    libraries:')))
+})
+
+test('AutoFill source has no silent completion or shared preference path', () => {
+  const read = (name) => readFileSync(new URL('../src-tauri/ios-provider/' + name, import.meta.url), 'utf8')
+  const ui = read('Provider.m'),
+    client = read('Vault.m')
+  assert.equal(ui.match(/completeRequestWithSelectedCredential/g)?.length, 1)
+  assert.match(ui, /ASCredentialServiceIdentifierTypeURL/)
+  assert.match(ui, /identifiers.count!=1/)
+  assert.match(
+    ui,
+    /UIAlertActionStyleDefault[\s\S]*approvedPassword[\s\S]*completeRequestWithSelectedCredential/,
+  )
+  assert.match(ui, /kSecAttrAccessibleWhenUnlockedThisDeviceOnly/)
+  assert.doesNotMatch(
+    ui + client,
+    /NSUserDefaults|UIPasteboard|NSLog|WKWebView|provideCredentialWithoutUserInteraction/,
+  )
+  assert.match(client, /ephemeralSessionConfiguration/)
+  assert.match(client, /willPerformHTTPRedirection[\s\S]*completionHandler\(nil\)/)
+  assert.match(client, /timingsafe_bcmp[\s\S]*CCCrypt\(kCCDecrypt/)
+})
