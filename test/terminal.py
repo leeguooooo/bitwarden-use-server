@@ -16,7 +16,8 @@ value = secrets.token_hex(10)
 def drive(args, pairs, expected):
     reader, writer = pty.openpty()
     transcript = b''
-    proc = subprocess.Popen(['node', 'cli/bwu.mjs', *args], stdin=writer,
+    command = [os.environ['TEST_KEYTOMO']] if 'TEST_KEYTOMO' in os.environ else ['node', 'cli/bwu.mjs']
+    proc = subprocess.Popen([*command, *args], stdin=writer,
                             stdout=writer, stderr=writer, env={**os.environ, 'HOME': home, 'KEYTOMO_LANG':'zh-CN'})
     os.close(writer)
     try:

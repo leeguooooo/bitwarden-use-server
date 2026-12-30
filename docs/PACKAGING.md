@@ -10,7 +10,7 @@
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.2.0-preview.1
+version=v0.2.2-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -25,7 +25,7 @@ sh install.sh "$version"
 公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。
 
 ```sh
-curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.2.0-preview.1/install.sh | sh -s -- v0.2.0-preview.1
+curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.2.2-preview.1/install.sh | sh -s -- v0.2.2-preview.1
 ```
 
 - 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
@@ -39,7 +39,7 @@ curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/
 
 ```sh
 python3 test/packaging.py
-python3 scripts/package.py --version v0.2.0-preview.1
+python3 scripts/package.py --version v0.2.2-preview.1
 (cd dist/release && shasum -a 256 -c SHA256SUMS)
 ```
 
@@ -49,3 +49,5 @@ python3 scripts/package.py --version v0.2.0-preview.1
 - 输出目录包含平台命令行包、keytomo-server.tar.gz、keytomo-extension.zip、install.sh、每份文件的 .sha256 和 SHA256SUMS。服务端源码包需要单独安装 Node，附有部署模板与静态页面，不包含账户状态。扩展压缩包根目录有 manifest.json。
 - 归档只读取允许的源码路径，固定条目顺序、时间、权限和归属。比较可重复构建时请使用同一提交、标签、Node、Python 和压缩库版本。分发前解包确认无本地配置和凭据，检查 RELEASE 中的提交号，再用每个目标操作系统实测。
 - GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用 contents:write 将文件上传到该提交对应的既有私有草稿。若目标不是草稿或提交不匹配会停止。工作流不会创建标签、发布版本、部署或上传应用商店。
+
+选择 artifact_only 时，候选包仅作为私有构建产物保留一天。在四种系统和架构上检查安装、兼容命令和临时库读写后，维护者核对提交号、SHA256SUMS 和各包摘要，再上传到对应的预发布草稿。

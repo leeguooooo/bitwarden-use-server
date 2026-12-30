@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag, e.g. v0.2.0-preview.1'
+        description: 'Version tag, e.g. v0.2.2-preview.1'
         required: true
         type: string
       artifact_only:
@@ -38,15 +38,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
-          gh release download v0.1.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
-          echo "0bfbda95272843677a5696c41c3a3a59e2528f7d910f165b8daefc902805691a  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
+          gh release download v0.2.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
+          echo "2fd0cae57ad09c84de5a614a45d5b33140b04e284286d6774c0f9302a1179d0d  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
       - name: Check hashes and upgrade the Linux CLI
         env:
           VERSION: ${{ inputs.version }}
         run: |
           (cd dist/release && sha256sum -c SHA256SUMS)
           export HOME="$RUNNER_TEMP/installer-home"
-          KEYTOMO_ASSET_DIR="$RUNNER_TEMP/previous" sh dist/release/install.sh v0.1.0-preview.1
+          KEYTOMO_ASSET_DIR="$RUNNER_TEMP/previous" sh dist/release/install.sh v0.2.0-preview.1
           root="$HOME/.local/share/keytomo/current"
           mkdir -p "$root/.local/cloud" "$HOME/.bwu-next"
           printf fixture > "$root/.local/cloud/deployment-marker"
@@ -84,3 +84,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: bash scripts/stage-release.sh dist/release/*
+
+  installed:
+    if: inputs.artifact_only
+    needs: package
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: keytomo-candidate
+          path: candidate
+      - name: Install matching binary and exercise it with a disposable vault
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          (cd candidate && shasum -a 256 -c SHA256SUMS)
+          export HOME="$RUNNER_TEMP/isolated"
+          export KEYTOMO_ASSET_DIR="$PWD/candidate"
+          sh candidate/install.sh "$VERSION"
+          root="$HOME/.local/share/keytomo/current"
+          test "$(sed -n '2p' "$root/RELEASE")" = "$GITHUB_SHA"
+          export PATH="$root/runtime:$PATH"
+          node -p 'process.platform + " " + process.arch'
+          for name in bwu keytuft keytomo; do
+            "$root/bin/$name" --lang ja help | grep -F 'attachment upload'
+          done
+          "$HOME/.local/bin/keytomo" help >/dev/null
+          TEST_KEYTOMO="$root/bin/keytomo" python3 test/terminal.py --account

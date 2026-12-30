@@ -22,7 +22,7 @@ Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.2.0-preview.1
+version=v0.2.2-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
