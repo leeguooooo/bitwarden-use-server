@@ -25,6 +25,10 @@ try {
     '<form method=post>' + inputs + '<button formaction="https://elsewhere.test">Send</button></form>',
     '<form method=post>' + inputs + '<input type=password></form>',
     '<input type=password autocomplete=new-password>',
+    '<input type=password autocomplete="new-password arbitrary">',
+    '<input autocomplete=username value="another"><input type=password autocomplete=current-password>',
+    '<input autocomplete=username maxlength=2><input type=password>',
+    '<input autocomplete=username><input type=password autocomplete=cc-csc>',
     '<div style="opacity:0">' + inputs + '</div>',
     '<form method=post><input oninput="this.form.action=\'https://elsewhere.test\'"><input type=password></form>',
   ]) {
@@ -41,6 +45,8 @@ try {
   assert.equal(await page.inputValue('input'),'')
   assert.equal(await step(userPage,'username'),true)
   assert.equal(await page.inputValue('input'),'alice')
+  assert.equal(await step('<input autocomplete="section-a username webauthn">','username'),true)
+  assert.equal(await step('<input autocomplete="new-password username">','username'),false)
   const otpPage='<form method=post><input autocomplete=one-time-code type=tel maxlength=6></form>'
   assert.equal(await step(otpPage,'otp'),true)
   assert.equal(await page.inputValue('input'),'012345')

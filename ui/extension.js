@@ -78,17 +78,22 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
         action.username || action.password) return false
     return ![...read('elements')].some((i) => i.hasAttribute('formaction') || i.hasAttribute('formmethod'))
   }
+  function purpose(input) {
+    const tokens = (input.getAttribute('autocomplete') || '').trim().toLowerCase().split(/\s+/)
+    if (tokens.length>1 && tokens[0].startsWith('section-')) tokens.shift()
+    if (tokens.length>1 && tokens.at(-1)==='webauthn') tokens.pop()
+    return tokens.length === 1 ? tokens[0] : 'ambiguous'
+  }
   if (!onPage() || !['login','password','username','otp'].includes(mode)) return false
   if (mode==='username' || mode==='otp') {
     const otp=mode==='otp'
     const wanted=otp?'one-time-code':'username'
     const allowed=otp?['text','tel','password']:['text','email']
     const targets=[...document.querySelectorAll('input')].filter(i=>
-      i.autocomplete.toLowerCase().split(/\s+/).includes(wanted) && visible(i))
+      purpose(i)===wanted && visible(i))
     if (targets.length!==1) return false
     const input=targets[0]
-    if (!allowed.includes(input.type) || !safeForm(input.form) ||
-        input.autocomplete.toLowerCase().split(/\s+/).some(k=>k!==wanted && !k.startsWith('section-'))) return false
+    if (!allowed.includes(input.type) || !safeForm(input.form)) return false
     if (probe) return mode
     const value=otp?secret:user
     if (typeof value!=='string' || !value || (input.maxLength>=0 && input.maxLength<value.length) ||
@@ -106,7 +111,7 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
     pwd.form === form &&
     pwd.type === 'password' &&
     visible(pwd) &&
-    !/new-password|one-time-code/.test(pwd.autocomplete) &&
+    ['', 'on', 'off', 'current-password'].includes(purpose(pwd)) &&
     safeForm(form)
   if (!valid()) return false
   const candidates = [...document.querySelectorAll('input')].filter(
@@ -114,9 +119,9 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
       i.form === form &&
       visible(i) &&
       ['text', 'email'].includes(i.type) &&
-      (!i.autocomplete || /^(on|off|username|email)$/.test(i.autocomplete)),
+      ['', 'on', 'off', 'username', 'email'].includes(purpose(i)),
   )
-  const names = candidates.filter((i) => i.autocomplete === 'username')
+  const names = candidates.filter((i) => purpose(i) === 'username')
   if (names.length > 1 || (!names.length && candidates.length > 1)) return false
   const login = names[0] || candidates[0]
   function set(i, value) {
@@ -126,7 +131,8 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
   if (probe) return login?'login':'password'
   if ((mode==='password' && login) || (mode==='login' && !login)) return false
   if (login && login.value && login.value!==user) return false
-  if (!secret || (pwd.maxLength>=0 && pwd.maxLength<secret.length)) return false
+  if (!secret || (pwd.maxLength>=0 && pwd.maxLength<secret.length) ||
+      (login && user && login.maxLength>=0 && login.maxLength<user.length)) return false
   if (login && user) set(login, user)
   if (!valid() || [...document.querySelectorAll('input[type=password]')].filter(visible).length!==1 ||
       (login && user && (!visible(login) || login.form !== form || login.value !== user)))

@@ -199,3 +199,7 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 - [账户与管理命令回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52703348506) 通过 65 项自动化测试。另用两个登录会话验证撤销后旧端同步会清空已解密内容。错误的当前密码不会使正常会话掉线。备份预览显示创建时间，导出前检查兼容客户端文件夹名称能否原样恢复。
 - [上一版 macOS 及 iOS 安装](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52702291036/job/163104371407) 检查了签名、公证、进程启动和模拟器内扩展包。[上一版 Android 安装](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52703351821) 使用支持 ARM64 的隔离模拟器，验证签名、安装和登录页可见。两项均只验证 0.1.0 预览，不能证明设备通行密钥可用。
 - 新版硬件验收还需具备强生物识别的 Android 14+ 设备，或有正式权限的 iOS 18+ 签名设备，并使用允许测试的关联应用和网站。不得使用生产凭据。
+
+### 开发分支的分步登录
+
+[af940d3 的隔离 Chrome 实测](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52820974750)安装扩展后，先检查未授权时无法访问合成页面，再用快捷键打开扩展取得临时权限。测试从扩展页调用填充函数，逐页核对账号、密码和动态码，并拒绝页面变化后的填充。未自动提交表单。此项未覆盖真实网站、逐次点击弹窗按钮或已送审的商店包。
