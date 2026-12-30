@@ -1,0 +1,158 @@
+// Run in a clean checkout on a build host. Only the specified commit enters the package.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  createReadStream,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  copyFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+function single(list, name) {
+  if (list.length !== 1) throw Error('Expected exactly one ' + name + ', found ' + list.length)
+  return list[0]
+}
+function replaceOnce(value, marker, replacement) {
+  if (value.split(marker).length !== 2) throw Error('Unexpected Tauri template: ' + marker)
+  return value.replace(marker, replacement)
+}
+export function protectAndroid(project) {
+  const base = join(project, 'app/src/main')
+  const activity = single(globSync('**/MainActivity.kt', { cwd: base }), 'MainActivity.kt')
+  const manifest = join(base, 'AndroidManifest.xml')
+  const source = join(base, activity)
+  const xml = replaceOnce(
+    readFileSync(manifest, 'utf8'),
+    '<application\n',
+    '<application\n        android:allowBackup="false"\n',
+  )
+  const secure = replaceOnce(
+    xml,
+    'android:usesCleartextTraffic="${usesCleartextTraffic}"',
+    'android:usesCleartextTraffic="false"',
+  )
+  const kotlin = replaceOnce(
+    readFileSync(source, 'utf8'),
+    'super.onCreate(savedInstanceState)',
+    'window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)\n    super.onCreate(savedInstanceState)',
+  )
+  writeFileSync(manifest, secure)
+  writeFileSync(source, kotlin)
+}
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const targets = {
+  macos: 'aarch64-apple-darwin',
+  ios: 'aarch64-apple-ios-sim',
+  android: 'aarch64-linux-android',
+}
+export async function pack(platform) {
+  if (!Object.hasOwn(targets, platform)) throw Error('Choose macos, ios or android')
+  const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+  const dirty = execFileSync(
+    'git',
+    ['status', '--porcelain', '--', 'ui', 'package.json', 'src-tauri', 'scripts/native-package.mjs'],
+    { cwd: root, encoding: 'utf8' },
+  )
+  if (dirty) throw Error('Commit all native input changes before packaging')
+  const tmp = mkdtempSync(join(tmpdir(), 'keytomo-'))
+  const env = {
+    ...process.env,
+    CARGO_BUILD_JOBS: '1',
+    CI: 'true',
+    GRADLE_USER_HOME: join(tmp, '.gradle'),
+    ANDROID_USER_HOME: join(tmp, '.android'),
+    GRADLE_OPTS: '-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=1',
+  }
+  for (const k of Object.keys(env)) {
+    if (/^(APPLE_|TAURI_SIGNING_|ANDROID_KEY|KEYSTORE_|CARGO_TARGET_DIR$)/.test(k)) delete env[k]
+  }
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd: tmp, env, stdio: 'inherit' })
+  const tauri = (...args) => run('npm', 'run', 'tauri', '--', ...args)
+  try {
+    run(
+      'git',
+      '-C',
+      root,
+      'archive',
+      '--format=tar',
+      '-o',
+      join(tmp, 'inputs.tar'),
+      rev,
+      'package.json',
+      'src-tauri',
+      'ui',
+    )
+    run('tar', 'xf', 'inputs.tar')
+    const config = JSON.parse(readFileSync(join(tmp, 'src-tauri/tauri.conf.json')))
+    const version = config.version
+    if (!/^\d+\.\d+\.\d+([.-][A-Za-z0-9.-]+)?$/.test(version)) throw Error('Unsupported version')
+    const lock = join(tmp, 'src-tauri/Cargo.lock')
+    const original = readFileSync(lock)
+    const destination = join(root, 'dist', 'native', platform, rev)
+    const name = 'KeyTomo-' + version + '-' + targets[platform] + '-unsigned'
+    run(
+      'cargo',
+      'metadata',
+      '--locked',
+      '--no-deps',
+      '--format-version',
+      '1',
+      '--manifest-path',
+      'src-tauri/Cargo.toml',
+    )
+    if (platform === 'android' && !(env.NDK_HOME && env.ANDROID_HOME && env.JAVA_HOME))
+      throw Error('Set JAVA_HOME, ANDROID_HOME and NDK_HOME')
+    if (platform !== 'macos') tauri(platform, 'init', '--ci', '--skip-targets-install')
+    tauri('icon', 'ui/mark.svg')
+    let file
+    if (platform === 'android') {
+      protectAndroid(join(tmp, 'src-tauri/gen/android'))
+      tauri('android', 'build', '--ci', '--target', 'aarch64', '--apk')
+      const apk = single(
+        globSync('src-tauri/gen/android/app/build/outputs/apk/**/*-unsigned.apk', { cwd: tmp }),
+        'unsigned release APK',
+      )
+      file = join(tmp, name + '.apk')
+      copyFileSync(join(tmp, apk), file)
+      run('unzip', '-tq', file)
+    } else {
+      let app
+      if (platform === 'ios') {
+        tauri('ios', 'build', '--ci', '--target', 'aarch64-sim', '--no-sign')
+        app = join(tmp, 'src-tauri/gen/apple/build/arm64-sim/KeyTomo.app')
+      } else {
+        tauri('build', '--ci', '--no-sign', '--bundles', 'app', '--target', targets.macos)
+        app = join(tmp, 'src-tauri/target', targets.macos, 'release/bundle/macos/KeyTomo.app')
+      }
+      const plist = join(app, platform === 'ios' ? 'Info.plist' : 'Contents/Info.plist')
+      run('plutil', '-lint', plist)
+      const executable = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleExecutable', plist], {
+        encoding: 'utf8',
+      }).trim()
+      if (!executable || basename(executable) !== executable) throw Error('Invalid app executable')
+      run('lipo', '-verify_arch', 'arm64', join(app, platform === 'ios' ? '' : 'Contents/MacOS', executable))
+      file = join(tmp, name + '.tar.gz')
+      run('tar', 'czf', file, '-C', dirname(app), basename(app))
+    }
+    if (!original.equals(readFileSync(lock))) throw Error('Build modified Cargo.lock')
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(file)) hash.update(chunk)
+    mkdirSync(destination, { recursive: true })
+    const artifact = join(destination, basename(file))
+    copyFileSync(file, artifact)
+    writeFileSync(artifact + '.sha256', hash.digest('hex') + '  ' + basename(file) + '\n')
+    writeFileSync(join(destination, 'revision.txt'), rev + '\n')
+    console.log('Unsigned development artifact:', artifact)
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+if (import.meta.main) await pack(process.argv[2])

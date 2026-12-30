@@ -2,7 +2,21 @@
 
 macOS、iOS 和 Android 共用一个 Tauri 2 工程。窗口加载打包时的 `ui/`，用户填写的 HTTPS 域名只提供 API。三端使用独立的预览应用标识 `com.leeguooooo.bwupreview`。将来切换正式标识时需要重新配置连接。
 
-## 构建
+## 未签名开发包
+
+先提交所有要打包的文件。以下入口在临时目录展开当前提交，只取 package.json、ui 和 src-tauri，重新生成图标和移动工程，不使用已有开发者配置。每次仅构建一个目标，Cargo 和 Gradle 并发均为 1。产物在 `dist/native/<目标>/<提交>/`，包含包、SHA-256 摘要和 revision.txt。脚本核对锁文件，Android 检查 APK 可读性，Apple 检查 Info.plist 和 arm64 架构。
+
+| 目标 | 命令 | 产物 |
+| --- | --- | --- |
+| macOS 13+ Apple Silicon | `node scripts/native-package.mjs macos` | 无发行签名的 .app 归档 |
+| iOS 16+ Apple Silicon 模拟器 | `node scripts/native-package.mjs ios` | 模拟器 .app 归档，不可装到真机 |
+| Android 9+ arm64 | `node scripts/native-package.mjs android` | 未签名 release APK，安装前需授权签名 |
+
+本地预检包括 `rustup target list --installed` 和下文各端依赖。CI 采用 Rust 1.101.0、Node.js 24.22.1 和 Tauri CLI 2.13.1。Android 使用 JDK 17、SDK 37、NDK 28.2.13676358，需先由有权人员处理 SDK 许可。无需在本项目设置签名环境变量。脚本只清理自己的临时目录。
+
+GitHub Actions 中手动运行 `KeyTomo unsigned native preview`，三个隔离作业分别打包。工作流只上传保留 7 天的测试产物，不修改 Release。请在产物目录用 `shasum -a 256 -c *.sha256` 核对传输完整性。正式分发还需经过签名、平台验证和独立安全评审。
+
+## 开发工具链
 
 在仓库根目录执行。仅在有余量的构建机上安装工具链和编译。需要 Node.js 24+、Rust 1.92+ 和 [Tauri 平台依赖](https://v2.tauri.app/start/prerequisites/)。下面的命令固定 Tauri CLI 和 Rust 直接依赖的版本。已提交 `src-tauri/Cargo.lock`，升级时需复核依赖变化。
 
@@ -38,14 +52,18 @@ npx --yes @tauri-apps/cli@2.13.1 ios build --debug --target aarch64-sim --no-sig
 
 ### Android 9+
 
-安装 Android Studio、Android SDK、NDK、JDK 17 和当前 Android System WebView。设置 `JAVA_HOME`、`ANDROID_HOME` 和 `NDK_HOME`，确保 Android SDK licenses 已完成确认。以下命令构建 arm64 调试 APK。
+安装 Android Studio、Android SDK、NDK、JDK 17 和当前 Android System WebView。设置 `JAVA_HOME`、`ANDROID_HOME` 和 `NDK_HOME`，确保 Android SDK licenses 已完成确认。以下命令构建带隐私保护的未签名 arm64 APK，避免直接分发 Android Studio 默认调试包。
 
 ```sh
 rustup target add aarch64-linux-android
-npx --yes @tauri-apps/cli@2.13.1 android init --ci
-npx --yes @tauri-apps/cli@2.13.1 icon ui/mark.svg
-npx --yes @tauri-apps/cli@2.13.1 android build --debug --target aarch64 --apk
+node scripts/native-package.mjs android
 ```
+
+## 后台隐私
+
+- macOS 和 iOS 在失去活动状态时通过原生视图遮住 WKWebView。macOS 的短暂失焦不会直接调用锁定，避免中断 Touch ID 授权。iOS 真正进入后台时要求前端锁定，再次激活后重新检查，锁定失败保留遮罩并尝试一次重载。应用切换预览、外接显示与系统录屏仍需实际设备验证。
+- Android 打包脚本在创建 WebView 前启用 [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities)，同时关闭系统备份和明文 HTTP。修改的是临时生成工程。Tauri 模板不匹配时停止打包，不能依赖直接执行 Tauri 的默认生成工程包含这些保护。
+- macOS / iOS 的自动填充扩展需要独立的 Credential Provider target、共享钥匙串权限、签名和真机验证。Android 还需要 AutofillService 或 Credential Provider、推送前的来源校验和系统授权。当前尚未提供这些扩展。请勿将 WebView 中的普通表单或浏览器扩展验收等同于系统级填充。
 
 ## macOS Touch ID 快速解锁
 
@@ -59,6 +77,6 @@ npx --yes @tauri-apps/cli@2.13.1 android build --debug --target aarch64 --apk
 ## 安全边界和验收
 
 - 壳层禁用开发者工具和新窗口，不授权前端调用本机文件、命令行或其他原生插件。主窗口限制在打包的入口页。CSP 允许用户填写任意 HTTPS API，输入主密码前请核对服务器归属。详见 [Tauri CSP](https://v2.tauri.app/security/csp/)。
-- 仅用测试数据。客户端会保存服务地址和邮箱。剪贴板由操作系统管理。移动端尚无生物识别解锁。三端均未接入系统级自动填充提供程序或任务切换预览遮罩。离线快照需在各平台独立验证。
+- 仅用测试数据。客户端会保存服务地址和邮箱。剪贴板由操作系统管理。移动端尚无生物识别解锁。三端均未接入系统级自动填充提供程序。离线快照需在各平台独立验证。
 - 各端分别测试启动、证书校验、登录、新建和编辑、导入文件选择、切后台后的锁定、超时、清空详情和重新登录。用另一台设备同步同一条测试记录，验证真实读写。若 WebView 缺少 Web Crypto 或对话框支持，应在输入前显示更新提示。
-- macOS 原生库已编译并通过导航限制单测。iOS 已生成未签名的 arm64 模拟器包。签名、Android 编译、系统剪贴板、真机后台切换和实际 API 连接仍需分别验收。
+- 先前版本 macOS 原生库通过导航限制单测，iOS 生成过 arm64 模拟器包。新隐私实现和工作流需要重新构建。签名、Android 编译、系统剪贴板、真机后台切换和实际 API 连接仍需分别验收。

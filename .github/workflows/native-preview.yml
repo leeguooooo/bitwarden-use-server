@@ -1,0 +1,61 @@
+name: KeyTomo unsigned native preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos
+            host: macos-15
+            target: aarch64-apple-darwin
+          - platform: ios
+            host: macos-15
+            target: aarch64-apple-ios-sim
+          - platform: android
+            host: ubuntu-24.04
+            target: aarch64-linux-android
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0
+      CARGO_BUILD_JOBS: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Pin Rust and prepare target
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "${{ matrix.target }}"
+          rustc --version
+          node --test --test-concurrency=1 test/native*.test.mjs test/biometric.test.mjs
+      - name: iOS prerequisites
+        if: matrix.platform == 'ios'
+        run: |
+          command -v xcodegen || brew install xcodegen
+          command -v pod || brew install cocoapods
+          xcodebuild -version
+      - name: Android prerequisites
+        if: matrix.platform == 'android'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Package isolated source snapshot
+        run: node scripts/native-package.mjs "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: keytomo-${{ matrix.platform }}-${{ github.sha }}-unsigned
+          path: dist/native/${{ matrix.platform }}/${{ github.sha }}/
+          retention-days: 7
+          if-no-files-found: error

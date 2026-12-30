@@ -37,12 +37,19 @@ static OSStatus createKey(void) {
 }
 
 // Called on a worker thread. A fresh context requires a new Touch ID prompt.
-int32_t keytuft_device_key(int32_t operation, unsigned char output[32]) {
+int32_t keytuft_device_key(int32_t operation, int32_t language, unsigned char output[32]) {
     @autoreleasepool {
         if (operation == 0) return removeKey();
         LAContext *context = [LAContext new];
         context.localizedFallbackTitle = @"";
-        context.localizedReason = @"验证 Touch ID 以解锁 KeyTomo 当前会话";
+        if (language == 0) {
+            NSString *preferred = NSLocale.preferredLanguages.firstObject;
+            if ([preferred hasPrefix:@"zh"]) language = 1;
+            if ([preferred hasPrefix:@"ja"]) language = 2;
+        }
+        context.localizedReason = language == 1 ? @"验证 Touch ID 以解锁 KeyTomo 当前会话" :
+            language == 2 ? @"Touch ID でキートモのロックを解除" :
+            @"Unlock this KeyTomo session with Touch ID";
         context.touchIDAuthenticationAllowableReuseDuration = 0;
         if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:NULL] ||
             context.biometryType != LABiometryTypeTouchID) return errSecNotAvailable;

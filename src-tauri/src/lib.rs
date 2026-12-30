@@ -3,6 +3,11 @@ mod biometric;
 
 use tauri::{Url, WebviewWindowBuilder};
 
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+extern "C" {
+    fn keytomo_install_privacy(web: *mut std::ffi::c_void);
+}
+
 // The WebView may fetch encrypted API data but may never display a server's HTML.
 fn local_document(url: &Url) -> bool {
     #[cfg(target_os = "android")]
@@ -27,7 +32,13 @@ pub fn run() {
             let webview = webview.initialization_script(
                 "Object.defineProperty(window, '__KEYTUFT_MAC__', { value: true })",
             );
-            webview.build()?;
+            let _window = webview.build()?;
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            _window.with_webview(|platform| {
+                // SAFETY: Tauri supplies a live WKWebView on the UI thread.
+                // The native observer keeps only a weak reference to the view.
+                unsafe { keytomo_install_privacy(platform.inner()) };
+            })?;
             Ok(())
         })
         .run(tauri::generate_context!())
