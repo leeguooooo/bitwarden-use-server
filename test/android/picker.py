@@ -30,7 +30,22 @@ else:
     print('Synthetic UI:', [n.get('text') for n in ui if n.get('text')][:16])
     raise RuntimeError('No verified app binding in picker')
 adb('shell','input','keyevent','BACK')
-time.sleep(1)
-fields=[n for n in snapshot(adb) if n.get('package')==package and n.get('class')=='android.widget.EditText']
-assert len(fields)==2 and all(n.get('text') in ('','Test username','Test password') for n in fields)
-print('Canceled without filling')
+# The system can offer a second autofill overlay when the picker closes.
+# Inspect the target window below it and require the test app's own witness.
+for _ in range(6):
+    time.sleep(1)
+    windows = snapshot(adb, windows=True)
+    target_nodes = [n for n in windows if n.get('package') == package]
+    values = {n.get('text') for n in target_nodes}
+    if 'Unexpected input observed' in values or 'Both test fields match' in values:
+        raise RuntimeError('Test app received data during cancellation')
+    fields = [n for n in target_nodes if n.get('class') == 'android.widget.EditText']
+    print('After cancellation: field count', len(fields), 'target witness',
+          'Both test fields untouched' in values)
+    if len(fields) != 2 or 'Both test fields untouched' not in values:
+        continue
+    assert all(n.get('text') in ('', 'Test username', 'Test password') for n in fields)
+    print('Canceled without filling')
+    break
+else:
+    raise RuntimeError('Cannot verify both original fields and cancellation witness')

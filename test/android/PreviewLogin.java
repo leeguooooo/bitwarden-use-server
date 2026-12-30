@@ -19,12 +19,16 @@ public class PreviewLogin extends Activity {
     EditText password = field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
     android.widget.TextView result = new android.widget.TextView(this);
     column.addView(result);
+    result.setText("Both test fields untouched");
     android.text.TextWatcher verifier = new android.text.TextWatcher() {
+      private boolean everReceivedInput;
       public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
       public void onTextChanged(CharSequence s,int start,int before,int count) {}
       public void afterTextChanged(android.text.Editable s) {
+        if (username.length() != 0 || password.length() != 0) everReceivedInput = true;
         result.setText("fixture".contentEquals(username.getText()) &&
-          "sample-only-764".contentEquals(password.getText()) ? "Both test fields match" : "");
+          "sample-only-764".contentEquals(password.getText()) ? "Both test fields match" :
+          everReceivedInput ? "Unexpected input observed" : "Both test fields untouched");
       }
     };
     username.addTextChangedListener(verifier);
