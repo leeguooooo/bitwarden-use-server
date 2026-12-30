@@ -50,6 +50,17 @@ Open the URL printed in your terminal. Enter a test email, a test master passwor
 
 Open another terminal in the same directory and run `./bin/keytomo setup`. The previous `./bin/keytuft` and `./bin/bwu` commands still work. Choose 1 to connect to this server. Choose 2 to deploy to a Cloudflare account you control with Wrangler. Choose 3 to configure an isolated profile for an existing installation of bitwarden-use. Option 3 leaves your data on the original service.
 
+## Attachments
+
+Use CLI 0.2.2 preview or this branch. Run `keytomo list` for the item ID. Use the attachment ID from the listing below. Downloads are plaintext and require a new private path. Deletion is permanent and requires typing `remove`. The official Bitwarden CLI requires Premium to download attachments.
+
+```sh
+keytomo attachment upload ITEM_ID ./sample.bin
+keytomo attachment list ITEM_ID
+keytomo attachment download ITEM_ID FILE_ID ./saved.bin
+keytomo attachment remove ITEM_ID FILE_ID
+```
+
 ## Work with your vault
 
 ```sh

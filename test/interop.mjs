@@ -118,15 +118,21 @@ try {
     const [file] = JSON.parse(await bw('get', 'item', parent.id)).attachments
     assert.equal(file.fileName, 'report.bin')
     const downloaded = join(dir, 'downloaded.bin')
-    await bw('get', 'attachment', file.id, '--itemid', parent.id, '--output', downloaded)
-    assert.deepEqual(new Uint8Array(readFileSync(downloaded)), data)
-    console.log('bw attachment download and decryption OK')
-    await bw('create', 'attachment', '--file', downloaded, '--itemid', parent.id)
+    // The server advertises a non-Premium personal account. Confirm the
+    // official client's boundary without changing the account entitlement.
+    await assert.rejects(
+      bw('get', 'attachment', file.id, '--itemid', parent.id, '--output', downloaded),
+      /Premium status is required/,
+    )
+    const copy = JSON.parse(await bw('get', 'item', parent.id))
+    copy.notes = 'Keep the encrypted attachment'
+    await bw('edit', 'item', copy.id, encode(copy))
     const updated = await target()
-    const uploaded = updated.attachments.find((entry) => entry.fileName === 'downloaded.bin')
-    assert.ok(uploaded)
-    assert.deepEqual(new Uint8Array(await storage.download(updated, uploaded)), data)
-    console.log('bw attachment upload and KeyTomo decryption OK')
+    assert.equal(updated.notes, copy.notes)
+    assert.equal(updated.attachments.length, 1)
+    assert.equal(updated.attachments[0].id, file.id)
+    assert.deepEqual(new Uint8Array(await storage.download(updated, updated.attachments[0])), data)
+    console.log('bw attachment metadata and Premium boundary OK, file preserved after edit')
     if (!process.argv.includes('--bwu')) await bw('logout')
   }
   if (process.argv.includes('--bwu')) {

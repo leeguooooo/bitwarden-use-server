@@ -7,6 +7,12 @@
 - 单文件明文最多 1 MiB。D1 的[单行上限](https://developers.cloudflare.com/d1/platform/limits/)为 2,000,000 字节，当前实现同时为 Base64 和元数据留出空间。免费额度受账户其他工作负载影响，接近上限时需实际测量 Worker CPU 时间。
 - 删除所属条目会级联删除文件和票据。请勿将真实文件用于预览测试。备份范围和恢复限制见 [BACKUP.md](BACKUP.md)。
 
+## 命令行
+
+`keytomo attachment` 使用条目和附件的完整 UUID，支持 list、upload、download 和 remove，参数见 [README](README.md)。本机上传只接受不超过 1 MiB 的普通文件，拒绝末级符号链接。下载只向调用者明确提供的新路径写入，权限为 0600。请避开共享目录和自动云同步目录。终端历史可能保留文件名和 ID。
+
+官方 Bitwarden CLI 2026.11.2 可以读取附件名，但下载命令要求 Premium。本服务不提供该订阅资格。需要下载时请使用 KeyTomo 的网页或命令行。
+
 ## 接口
 
 在已解锁的在线客户端调用 `vault.storage()`，手动锁定、自动暂停或切换会话后请重新获取。读写只允许当前实例的个人所有者。示例中的 file 为 File 对象。

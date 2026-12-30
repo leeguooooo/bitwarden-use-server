@@ -14,6 +14,17 @@
 
 安装已发布的预览版本请看[命令行安装和校验](docs/PACKAGING.md)。仓库为私有，需要 GitHub 读取权限。源码试用可直接从下面开始。
 
+## 在终端管理附件
+
+使用 0.2.2 预览版 CLI 或本分支源码。先用 `keytomo list` 查看条目 ID，再用 `keytomo attachment list 条目ID` 查找附件 ID。下载的是明文，请指定新的私有文件路径。删除前需输入 `remove`，没有回收站。
+
+```sh
+keytomo attachment upload ITEM_ID ./sample.bin
+keytomo attachment list ITEM_ID
+keytomo attachment download ITEM_ID FILE_ID ./saved.bin
+keytomo attachment remove ITEM_ID FILE_ID
+```
+
 ## 五分钟试用
 
 需要 Node.js 24.2 或更高版本。基础功能不需要安装 npm 依赖，也不需要注册 Cloudflare 或 Bitwarden。

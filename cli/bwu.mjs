@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
 import { login, account } from './account.mjs'
@@ -137,6 +138,8 @@ function help() {
   console.log('  add [--folder ID] | remove <ID> | generate | logout')
   console.log('  import <JSON> [--map-folders] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
+  console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
+  console.log('  attachment download <ID> <FILE_ID> <' + t('file') + '> | attachment remove <ID> <FILE_ID>')
   console.log(t('folder') + '  folder list | folder create')
   console.log(t('account') + '  security | change-password | revoke-sessions')
   console.log(
@@ -162,6 +165,7 @@ async function main() {
   const ok =
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
+    (cmd === 'attachment' && validAttachmentArgs(args)) ||
     (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
     (cmd === 'folder' && args.length === 1 && ['list', 'create'].includes(args[0])) ||
@@ -209,6 +213,7 @@ async function main() {
     return
   }
   const items = await vault.list()
+  if (cmd === 'attachment') return attachment(args, items, vault.storage(), { ask, safe, t })
   if (cmd === 'run') {
     // End the live vault session before showing the per-use approval.
     await vault.lock()

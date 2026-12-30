@@ -39,6 +39,7 @@ def drive(args, pairs, expected):
                 assert secret.encode() not in transcript
         if '--reveal' not in args:
             assert value.encode() not in transcript
+        return transcript
     finally:
         os.close(reader)
         if proc.poll() is None:
@@ -64,6 +65,21 @@ with tempfile.TemporaryDirectory() as home:
                               ('账号', 'demo'), ('自动生成）', value)], '-')
         drive(['get', 'Demo'], auth, '[redacted]')
         drive(['get', 'Demo', '--reveal'], auth, value)
+        if '--account' in sys.argv:
+            def identifier(transcript):
+                return re.search(rb'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', transcript)[0].decode()
+            item = identifier(drive(['list'], auth, 'Demo'))
+            path = Path(home, 'test file.bin')
+            path.write_bytes(bytes(range(256)))
+            result = drive(['attachment', 'upload', item, str(path)], auth, '已上传附件')
+            file_id = identifier(result)
+            drive(['attachment', 'list', item], auth, 'test file.bin')
+            output = Path(home, 'download.bin')
+            drive(['attachment', 'download', item, file_id, str(output)], auth, '已保存明文附件')
+            assert output.stat().st_mode & 0o077 == 0 and output.read_bytes() == path.read_bytes()
+            drive(['attachment', 'remove', item, file_id], auth + [('输入 remove 确认','remove')], '附件已删除')
+            drive(['attachment', 'list', item], auth, '没有附件')
+            print('CLI attachment round trip OK')
         backup_key = secrets.token_hex(16)
         backup = Path(home, 'encrypted.json')
         drive(['server','backup', str(backup)], auth + [('独立备份密码', backup_key), ('确认备份密码', backup_key)], '已备份')

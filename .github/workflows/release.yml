@@ -6,6 +6,10 @@ on:
         description: 'Version tag, e.g. v0.2.0-preview.1'
         required: true
         type: string
+      artifact_only:
+        description: Build a short-lived archive for manual checksum verification
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -57,7 +61,25 @@ jobs:
           test "$(head -1 "$root/RELEASE")" = "$VERSION"
           "$HOME/.local/bin/keytomo" help | grep -F 'server doctor'
           "$root/runtime/node" "$root/scripts/deploy.mjs" --plan
+      - name: Check installed CLI aliases and languages
+        run: |
+          root="$RUNNER_TEMP/installer-home/.local/share/keytomo/current"
+          for command in keytomo bwu keytuft; do
+            for lang in zh-CN ja en; do
+              "$root/bin/$command" --lang "$lang" help | grep -F 'attachment download'
+            done
+          done
+      - name: Return candidate to the maintainer
+        if: inputs.artifact_only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: keytomo-candidate
+          path: dist/release/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - name: Stage files in the existing draft only
+        if: '!inputs.artifact_only'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}

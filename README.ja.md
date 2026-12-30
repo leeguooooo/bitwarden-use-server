@@ -67,6 +67,17 @@ sh install.sh "$version"
 - **インポート**。`keytomo import ./sample.json` で、暗号化されていない個人用エクスポートの取り込み内容を確認します。フォルダーのパスを暗号化されたカスタムフィールドに残すには `--map-folders` を追加します。平文ファイルを Git やクラウドストレージに置かないでください。パスキーを含む項目はスキップされます。
 - **復元**。`keytomo backup ./backup.json` で専用のパスワードを使ってバックアップを作成します。復元先の保管庫を初期化し、`keytomo restore ./backup.json` で件数を確認してから実行します。マスターパスワードを忘れた場合、元の保管庫を開くことはできません。
 
+## 添付ファイル
+
+CLI 0.2.2 プレビュー版またはこのブランチを使います。`keytomo list` で項目 ID を調べ、下の一覧コマンドで添付ファイル ID を確認してください。ダウンロード先には非公開の新しいパスを指定してください。ファイルは平文で保存されます。`remove` と入力して削除すると元に戻せません。Bitwarden 公式 CLI でのダウンロードには Premium が必要です。
+
+```sh
+keytomo attachment upload ITEM_ID ./sample.bin
+keytomo attachment list ITEM_ID
+keytomo attachment download ITEM_ID FILE_ID ./saved.bin
+keytomo attachment remove ITEM_ID FILE_ID
+```
+
 ## 各端末で試す
 
 [プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、iOS シミュレーター版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
