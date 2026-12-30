@@ -20,6 +20,9 @@ jobs:
           node-version: '24.24.0'
           package-manager-cache: false
       - name: Build unsigned Safari app and check the embedded web extension
+        env:
+          KT_SAFARI_SMOKE: '1'
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           xcodebuild -version
           python3 -B scripts/safari-preview.py ${{ matrix.platform }}

@@ -1,6 +1,8 @@
 """Build the Safari container in a clean, disposable macOS runner without signing."""
 from pathlib import Path
 import json
+import os
+import time
 import plistlib
 import subprocess
 import sys
@@ -22,6 +24,42 @@ def run(*args):
 def one(paths):
     result, = paths
     return result
+
+
+def simulator(*args):
+    return subprocess.check_output(['xcrun','simctl',*args], text=True, timeout=150).strip()
+
+
+def check_launch(app, contents):
+    if target == 'macos':
+        executable = contents / 'MacOS' / 'KeyTomo'
+        process = subprocess.Popen([executable])
+        try:
+            time.sleep(8)
+            assert process.poll() is None, 'Safari container exited early'
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+        return
+
+    devices = json.loads(simulator('list', 'devices', 'available', '-j'))['devices']
+    device = next(d['udid'] for runtime, group in sorted(devices.items(), reverse=True)
+                  if '.iOS-' in runtime for d in group
+                  if d['name'].startswith('iPhone') and d['state'] == 'Shutdown')
+    try:
+        simulator('bootstatus', device, '-b')
+        simulator('install', device, str(app))
+        installed = Path(simulator('get_app_container', device, app_id, 'app'))
+        plugin = one((installed / 'PlugIns').glob('*.appex'))
+        assert one(plugin.rglob('manifest.json')).read_bytes() == (source/'manifest.json').read_bytes()
+        pid = simulator('launch', device, app_id).split()[-1]
+        assert pid.isdigit()
+        time.sleep(8)
+        services = simulator('spawn', device, 'launchctl', 'list').splitlines()
+        assert any(line.split()[:1] == [pid] and app_id in line for line in services)
+    finally:
+        simulator('shutdown', device)
 
 
 if source.exists() or source.is_symlink():
@@ -58,3 +96,9 @@ with tempfile.TemporaryDirectory(prefix='kt-safari-') as temp:
             relative = path.relative_to(source)
             assert (resources / relative).read_bytes() == path.read_bytes(), relative
     print('Verified Safari web extension, permissions and embedded resources for', target)
+
+    if os.environ.get('KT_SAFARI_SMOKE') == '1':
+        assert os.environ.get('GITHUB_ACTIONS') == 'true'
+        assert os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+        check_launch(app, contents)
+        print('Safari container launched on', target)

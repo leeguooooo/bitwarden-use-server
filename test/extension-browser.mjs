@@ -80,7 +80,13 @@ try {
     const file = new URL(r.request().url()).pathname.slice(1)
     if (!/^[a-z0-9-]+\.(js|html|css|svg)$/.test(file)) return r.abort()
     let body = readFileSync('dist/extension/' + file, 'utf8')
-    if (file === 'app.js') body = body.replace(/location\.protocol\s*===\s*['"]chrome-extension:['"]/, 'true')
+    if (file === 'app.js') {
+      // Replace only the fixture's URL scheme. Exercise the product check.
+      const original = body
+      body = body.replace(/^const extension = .+$/m, line =>
+        line.replaceAll('location.protocol', "'chrome-extension:'"))
+      assert.notEqual(body === original, true, 'popup fixture must substitute its extension scheme')
+    }
     if (file === 'client.js')
       body = `export class Vault {
       origin='https://vault.test'
