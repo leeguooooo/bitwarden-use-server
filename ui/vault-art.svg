@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 380" width="480" height="380">
+  <!-- One sheet, three drawings. style.css cuts them out by position:
+       0 0 120x190 sleeping key, 120 0 180x160 surprised note, 0 200 480x180 woods. -->
+  <defs>
+    <clipPath id="key"><circle cy="44" r="66"/><rect x="-17" y="96" width="34" height="136" rx="14"/><rect x="4" y="160" width="44" height="22" rx="8"/><rect x="4" y="198" width="36" height="22" rx="8"/></clipPath>
+    <clipPath id="note"><rect x="-62" y="-22" width="124" height="168" rx="20"/></clipPath>
+    <path id="pine" d="M0-100 12-62 6-66 21-30 12-35 30 2H-30L-12-35-21-30-6-66-12-62Z"/>
+  </defs>
+
+  <g transform="translate(60 44) scale(.6)">
+    <path d="M0-80V-26" stroke="#242434" stroke-width="8"/>
+    <g fill="#242434" stroke="#242434" stroke-width="11" stroke-linejoin="round"><circle cy="44" r="66"/><rect x="-17" y="96" width="34" height="136" rx="14"/><rect x="4" y="160" width="44" height="22" rx="8"/><rect x="4" y="198" width="36" height="22" rx="8"/></g>
+    <g clip-path="url(#key)">
+      <path fill="#efa43c" d="M-70-30H70V240H-70Z"/>
+      <g fill="#ffd66e" transform="translate(-9 -7)"><circle cy="44" r="66"/><rect x="-17" y="96" width="34" height="136" rx="14"/><rect x="4" y="160" width="44" height="22" rx="8"/><rect x="4" y="198" width="36" height="22" rx="8"/></g>
+      <path d="M-48.1 30.2A50 50 0 0 1-28 2.5" fill="none" stroke="#fff3cf" stroke-width="7" stroke-linecap="round"/>
+      <path d="M-5 126V206" stroke="#ffe9b0" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <circle r="9" fill="#242434"/>
+    <g fill="#ff9d6b"><circle cx="-38" cy="64" r="8"/><circle cx="38" cy="64" r="8"/></g>
+    <path d="M-29.5 46.7A8 8 0 0 0-14.5 46.7M14.5 46.7A8 8 0 0 0 29.5 46.7M-8.5 63.1A9 9 0 0 0 8.5 63.1" fill="none" stroke="#242434" stroke-width="5" stroke-linecap="round"/>
+    <circle cy="-14" r="15" fill="none" stroke="#242434" stroke-width="11"/><circle cy="-14" r="15" fill="none" stroke="#ece9ff" stroke-width="5"/>
+  </g>
+
+  <g fill="none" stroke-linecap="round"><path d="M132 10Q210 34 288 10" stroke="#242434" stroke-width="9"/><path d="M132 10Q210 34 288 10" stroke="#ffd66e" stroke-width="4.4" stroke-dasharray="7 3" stroke-linecap="butt"/></g>
+  <g stroke="#242434" stroke-width="3.5"><circle cx="164" cy="17.8" r="6" fill="#a3f5dc"/><circle cx="256" cy="17.8" r="6" fill="#ff8262"/></g>
+  <path d="M210 22V44" stroke="#242434" stroke-width="5" stroke-linecap="round"/>
+  <g transform="translate(210 60) rotate(-5) scale(.56)">
+    <rect x="-62" y="-22" width="124" height="168" rx="20" fill="#242434" stroke="#242434" stroke-width="11"/>
+    <g clip-path="url(#note)">
+      <path fill="#e2cdbd" d="M-62-22H62V146H-62Z"/>
+      <rect x="-71" y="-29" width="124" height="168" rx="20" fill="#fff6e6"/>
+      <path d="M-36 100H36M-36 120H8" stroke="#a29bff" stroke-width="7" stroke-linecap="round"/>
+      <rect x="26" y="-30" width="20" height="44" rx="4" fill="#ff8262"/>
+    </g>
+    <circle r="9" fill="#242434"/>
+    <g fill="#ffc2ad"><circle cx="-38" cy="60" r="8"/><circle cx="38" cy="60" r="8"/></g>
+    <g fill="#242434"><circle cx="-20" cy="46" r="7.5"/><circle cx="20" cy="46" r="7.5"/><circle cy="63" r="5.5"/></g>
+    <g fill="#fff"><circle cx="-17.6" cy="43.2" r="2.4"/><circle cx="22.4" cy="43.2" r="2.4"/></g>
+    <circle cy="-14" r="15" fill="none" stroke="#242434" stroke-width="11"/><circle cy="-14" r="15" fill="none" stroke="#ece9ff" stroke-width="5"/>
+  </g>
+
+  <circle cx="290" cy="250" r="25" fill="#fff6e6"/>
+  <path fill="#978ef9" d="M0 292 70 262 150 288 226 246 326 292 410 258 480 282V380H0Z"/>
+  <path fill="#8c82f2" d="M0 326 110 294 200 324 286 288 390 326 480 300V380H0Z"/>
+  <g fill="#242434">
+    <path d="M0 366 130 358 240 369 360 354 480 364V380H0Z"/>
+    <use href="#pine" transform="translate(88 364) scale(.6)"/><use href="#pine" transform="translate(124 364) scale(.88)"/><use href="#pine" transform="translate(157 366) scale(.46)"/><use href="#pine" transform="translate(186 368) scale(.32)"/>
+    <use href="#pine" transform="translate(272 368) scale(.3)"/><use href="#pine" transform="translate(303 364) scale(.52)"/><use href="#pine" transform="translate(340 362) scale(1)"/><use href="#pine" transform="translate(374 362) scale(.62)"/><use href="#pine" transform="translate(410 364) scale(.8)"/>
+  </g>
+</svg>

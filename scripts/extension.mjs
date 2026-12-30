@@ -27,6 +27,7 @@ for (const f of [
   'tools.js',
   'extension.js',
   'mark.svg',
+  'vault-art.svg',
   'dusk.svg',
   'icons.js',
 ])

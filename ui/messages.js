@@ -4,6 +4,7 @@ export const messages = {
   anyFolder: ['全部文件夹', 'All folders', 'すべてのフォルダー'],
   noFolder: ['未分类', 'Unfiled', '未分類'],
   language: ['语言', 'Language', '言語'],
+  automaticShort: ['自动', 'Auto', '自動'],
   automatic: ['跟随系统', 'System default', 'システム設定'],
   unlockVault: ['解锁密码库', 'Unlock your vault', '保管庫をロック解除'],
   preview: [

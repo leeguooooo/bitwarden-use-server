@@ -15,7 +15,7 @@
         <label class="language"
           ><span data-i18n="language">语言</span>
           <select id="language" data-language>
-            <option value="" data-i18n="automatic">跟随系统</option>
+            <option value="" data-i18n="automaticShort">自动</option>
             <option lang="en" value="en">English</option>
             <option lang="zh-CN" value="zh-CN">简体中文</option>
             <option lang="ja" value="ja">日本語</option>
@@ -49,6 +49,203 @@
         </button>
         <button type="button" id="mode"><span data-i18n="createVault">创建新密码库</span></button>
       </form>
+      <!-- Decoration only. The charms shut their eyes while a password field has the focus. -->
+      <div class="scene" aria-hidden="true">
+        <svg class="woods" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" focusable="false">
+          <defs>
+            <path id="artPine" d="M0-100 12-62 6-66 21-30 12-35 30 2H-30L-12-35-21-30-6-66-12-62Z" />
+          </defs>
+          <path fill="#978ef9" d="M0 110 190 40 330 95 520 20 760 120 960 35 1180 110 1440 20V260H0Z" />
+          <path fill="#8c82f2" d="M0 170 240 95 430 160 640 100 880 175 1080 90 1270 150 1440 100V260H0Z" />
+          <g fill="#242434">
+            <path d="M0 214 190 232 420 246 720 250 1010 244 1250 228 1440 208V260H0Z" />
+            <use href="#artPine" transform="translate(30 234) scale(1.68)" />
+            <use href="#artPine" transform="translate(104 238) scale(.74)" />
+            <use href="#artPine" transform="translate(172 240) scale(1.06)" />
+            <use href="#artPine" transform="translate(236 244) scale(.6)" />
+            <use href="#artPine" transform="translate(330 248) scale(.8)" />
+            <use href="#artPine" transform="translate(404 250) scale(.5)" />
+            <use href="#artPine" transform="translate(498 252) scale(.92)" />
+            <use href="#artPine" transform="translate(552 252) scale(.56)" />
+            <use href="#artPine" transform="translate(640 254) scale(.42)" />
+            <use href="#artPine" transform="translate(806 254) scale(.44)" />
+            <use href="#artPine" transform="translate(884 252) scale(.64)" />
+            <use href="#artPine" transform="translate(938 252) scale(1.04)" />
+            <use href="#artPine" transform="translate(1040 250) scale(.52)" />
+            <use href="#artPine" transform="translate(1130 246) scale(.86)" />
+            <use href="#artPine" transform="translate(1214 242) scale(.62)" />
+            <use href="#artPine" transform="translate(1290 238) scale(1.2)" />
+            <use href="#artPine" transform="translate(1352 236) scale(.8)" />
+            <use href="#artPine" transform="translate(1418 232) scale(1.76)" />
+          </g>
+        </svg>
+        <!-- 0 is the middle of the window. style.css places the four charms along the cord. -->
+        <svg class="garland" width="2" height="2" focusable="false">
+          <defs>
+            <clipPath id="artKey">
+              <circle cy="44" r="66" />
+              <rect x="-17" y="96" width="34" height="136" rx="14" />
+              <rect x="4" y="160" width="44" height="22" rx="8" />
+              <rect x="4" y="198" width="36" height="22" rx="8" />
+            </clipPath>
+            <clipPath id="artCard"><rect x="-60" y="-22" width="120" height="190" rx="22" /></clipPath>
+            <clipPath id="artTerm"><rect x="-78" y="-24" width="156" height="132" rx="26" /></clipPath>
+            <clipPath id="artFace">
+              <circle cy="32" r="54" />
+              <rect x="-66" y="72" width="132" height="122" rx="48" />
+            </clipPath>
+            <g id="artKeyShape">
+              <circle cy="44" r="66" />
+              <rect x="-17" y="96" width="34" height="136" rx="14" />
+              <rect x="4" y="160" width="44" height="22" rx="8" />
+              <rect x="4" y="198" width="36" height="22" rx="8" />
+            </g>
+            <g id="artFaceShape">
+              <circle cy="32" r="54" />
+              <rect x="-66" y="72" width="132" height="122" rx="48" />
+            </g>
+            <g id="artRing" fill="none">
+              <circle cy="-14" r="15" stroke="#242434" stroke-width="11" />
+              <circle cy="-14" r="15" stroke="#ece9ff" stroke-width="5" />
+            </g>
+          </defs>
+          <circle class="sun" r="1" fill="#fff6e6" />
+          <g class="cordWide" fill="none">
+            <path d="M-1120-63.7Q0 255.7 1120-63.7" stroke="#242434" stroke-width="14" />
+            <path d="M-1120-63.7Q0 255.7 1120-63.7" stroke="#ffd66e" stroke-width="7" stroke-dasharray="11 4" />
+            <g stroke="#242434" stroke-width="5">
+              <circle cx="-640" cy="43.9" r="11" fill="#ff8262" />
+              <circle cx="-432" cy="72.2" r="12" fill="#a3f5dc" />
+              <circle cx="-235" cy="89" r="10" fill="#fff6e6" />
+              <circle cx="235" cy="89" r="12" fill="#ff8262" />
+              <circle cx="432" cy="72.2" r="10" fill="#ffd66e" />
+              <circle cx="640" cy="43.9" r="11" fill="#a3f5dc" />
+            </g>
+          </g>
+          <g class="cordSlim" fill="none">
+            <path d="M-500-32.9Q0 124.9 500-32.9" stroke="#242434" stroke-width="8.5" />
+            <path d="M-500-32.9Q0 124.9 500-32.9" stroke="#ffd66e" stroke-width="4" stroke-dasharray="7 3" />
+            <g stroke="#242434" stroke-width="3">
+              <circle cx="-168" cy="37.1" r="6" fill="#ff8262" />
+              <circle cx="-95" cy="43.2" r="6" fill="#a3f5dc" />
+              <circle cx="95" cy="43.2" r="6" fill="#ff8262" />
+              <circle cx="168" cy="37.1" r="6" fill="#a3f5dc" />
+            </g>
+          </g>
+          <g class="charm charmKey">
+            <g class="swing">
+              <path d="M0-44V-26" stroke="#242434" stroke-width="8" stroke-linecap="round" />
+              <use href="#artKeyShape" fill="#242434" stroke="#242434" stroke-width="11" />
+              <g clip-path="url(#artKey)">
+                <use href="#artKeyShape" fill="#efa43c" />
+                <use href="#artKeyShape" fill="#ffd66e" transform="translate(-9 -7)" />
+                <g fill="none" stroke-linecap="round">
+                  <path d="M-48.1 30.2A50 50 0 0 1-28 2.5" stroke="#fff3cf" stroke-width="7" />
+                  <path d="M-5 126V206" stroke="#ffe9b0" stroke-width="6" />
+                </g>
+              </g>
+              <circle r="9" fill="#242434" />
+              <g fill="#ff9d6b"><circle cx="-38" cy="64" r="8" /><circle cx="38" cy="64" r="8" /></g>
+              <g class="awake">
+                <g fill="#242434"><circle cx="-22" cy="48" r="7.5" /><circle cx="22" cy="48" r="7.5" /></g>
+                <g fill="#fff"><circle cx="-19.6" cy="45.2" r="2.4" /><circle cx="24.4" cy="45.2" r="2.4" /></g>
+              </g>
+              <g fill="none" stroke="#242434" stroke-width="5" stroke-linecap="round">
+                <path class="asleep" d="M-29.5 46.7A8 8 0 0 0-14.5 46.7M14.5 46.7A8 8 0 0 0 29.5 46.7" />
+                <path d="M-8.5 63.1A9 9 0 0 0 8.5 63.1" />
+              </g>
+              <use href="#artRing" />
+            </g>
+          </g>
+          <g class="charm charmCard">
+            <g class="swing">
+              <path d="M0-70V-26" stroke="#242434" stroke-width="8" stroke-linecap="round" />
+              <rect
+                x="-60"
+                y="-22"
+                width="120"
+                height="190"
+                rx="22"
+                fill="#242434"
+                stroke="#242434"
+                stroke-width="11"
+              />
+              <g clip-path="url(#artCard)">
+                <path fill="#52c9a9" d="M-60-22H60V168H-60Z" />
+                <rect x="-69" y="-29" width="120" height="190" rx="22" fill="#a3f5dc" />
+                <path fill="#242434" d="M-60 94H60V120H-60Z" />
+                <path d="M-38 142H-6" stroke="#2f9c80" stroke-width="7" stroke-linecap="round" />
+                <rect x="18" y="130" width="28" height="22" rx="6" fill="#ffd66e" />
+              </g>
+              <circle r="9" fill="#242434" />
+              <g fill="#6fdcbe"><circle cx="-38" cy="62" r="8" /><circle cx="38" cy="62" r="8" /></g>
+              <g class="awake">
+                <g fill="#242434"><circle cx="-21" cy="46" r="7.5" /><circle cx="21" cy="46" r="7.5" /></g>
+                <g fill="#fff"><circle cx="-18.6" cy="43.2" r="2.4" /><circle cx="23.4" cy="43.2" r="2.4" /></g>
+              </g>
+              <g fill="none" stroke="#242434" stroke-width="5" stroke-linecap="round">
+                <path class="asleep" d="M-28.5 44.7A8 8 0 0 0-13.5 44.7M13.5 44.7A8 8 0 0 0 28.5 44.7" />
+                <path d="M-6.6 58.4A7 7 0 0 0 6.6 58.4" />
+              </g>
+              <use href="#artRing" />
+            </g>
+          </g>
+          <g class="charm charmTerm">
+            <g class="swing">
+              <path d="M0-84V-26" stroke="#242434" stroke-width="8" stroke-linecap="round" />
+              <rect
+                x="-78"
+                y="-24"
+                width="156"
+                height="132"
+                rx="26"
+                fill="#242434"
+                stroke="#242434"
+                stroke-width="11"
+              />
+              <g clip-path="url(#artTerm)">
+                <path fill="#3c3960" d="M-78-24H78V108H-78Z" />
+                <rect x="-87" y="-31" width="156" height="132" rx="26" fill="#5b5588" />
+                <rect x="-62" y="12" width="124" height="82" rx="14" fill="#1b1a29" />
+                <circle cx="-56" cy="-6" r="5" fill="#ff8262" /><circle cx="-40" cy="-6" r="5" fill="#ffd66e" />
+              </g>
+              <circle r="9" fill="#242434" />
+              <g fill="none" stroke="#a3f5dc" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+                <path class="awake" d="M-36 38-20 51-36 64M36 38 20 51 36 64" />
+                <path class="asleep" d="M-38 52H-22M22 52H38" />
+                <path d="M-6 70H6" />
+              </g>
+              <use href="#artRing" />
+            </g>
+          </g>
+          <g class="charm charmFace">
+            <g class="swing">
+              <path d="M0-56V-26" stroke="#242434" stroke-width="8" stroke-linecap="round" />
+              <use href="#artFaceShape" fill="#242434" stroke="#242434" stroke-width="11" />
+              <g clip-path="url(#artFace)">
+                <use href="#artFaceShape" fill="#d9502f" />
+                <use href="#artFaceShape" fill="#ff8262" transform="translate(-9 -7)" />
+                <rect x="-32" y="112" width="64" height="48" rx="9" fill="#fff6e6" />
+                <g fill="none" stroke-linecap="round">
+                  <path d="M-18 128H18M-18 143H4" stroke="#8c82f2" stroke-width="5" />
+                  <path d="M-38.5 18A41 41 0 0 1-22.9-2" stroke="#ffc4b2" stroke-width="6" />
+                </g>
+              </g>
+              <circle r="9" fill="#242434" />
+              <g fill="#ffb29c"><circle cx="-34" cy="50" r="7.5" /><circle cx="34" cy="50" r="7.5" /></g>
+              <g class="awake">
+                <g fill="#242434"><circle cx="-19" cy="36" r="7.5" /><circle cx="19" cy="36" r="7.5" /></g>
+                <g fill="#fff"><circle cx="-16.6" cy="33.2" r="2.4" /><circle cx="21.4" cy="33.2" r="2.4" /></g>
+              </g>
+              <g fill="none" stroke="#242434" stroke-width="5" stroke-linecap="round">
+                <path class="asleep" d="M-26.5 34.7A8 8 0 0 0-11.5 34.7M11.5 34.7A8 8 0 0 0 26.5 34.7" />
+                <path d="M-7.5 50.7A8 8 0 0 0 7.5 50.7" />
+              </g>
+              <use href="#artRing" />
+            </g>
+          </g>
+        </svg>
+      </div>
       <section id="vault" hidden>
         <aside>
           <div class="brand"><img src="mark.svg" alt="" /><span class="brand-name">KeyTomo</span></div>
