@@ -12,6 +12,8 @@ import android.text.InputType;
 public class PreviewLogin extends Activity {
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
+    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    android.util.Log.i("KeyTomoTest", "test form created");
     LinearLayout column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
     column.setPadding(32, 160, 32, 32);
@@ -26,8 +28,10 @@ public class PreviewLogin extends Activity {
       public void onTextChanged(CharSequence s,int start,int before,int count) {}
       public void afterTextChanged(android.text.Editable s) {
         if (username.length() != 0 || password.length() != 0) everReceivedInput = true;
-        result.setText("fixture".contentEquals(username.getText()) &&
-          "sample-only-764".contentEquals(password.getText()) ? "Both test fields match" :
+        boolean userOk = "fixture".contentEquals(username.getText());
+        boolean passOk = "sample-only-764".contentEquals(password.getText());
+        android.util.Log.i("KeyTomoTest", "username matches=" + userOk + " password matches=" + passOk);
+        result.setText(userOk && passOk ? "Both test fields match" :
           everReceivedInput ? "Unexpected input observed" : "Both test fields untouched");
       }
     };

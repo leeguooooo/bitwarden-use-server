@@ -65,7 +65,8 @@ if [[ "${TARGET:-}" == fill ]]; then
   adb shell am force-stop org.example.keytomotest
   wait_for_provider
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-  if ! python3 "$here/fill.py" "$hash"; then
+  if ! python3 -u "$here/fill.py" "$hash"; then
+    adb logcat -d -s KeyTomoTest | grep -E 'test form created|autofill event|username matches=' | tail -20 || true
     adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
     exit 1
   fi

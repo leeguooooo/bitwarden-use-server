@@ -16,8 +16,8 @@ target='org.example.keytomotest'
 picker='com.leeguooooo.bwupreview'
 def adb(*args):
     return subprocess.check_output(['adb',*args],text=True, timeout=20)
-def ui():
-    elements=snapshot(adb, windows=True)
+def ui(*, windows=False):
+    elements=snapshot(adb, windows=windows)
     # Android 15's stock WebView may omit HTML IDs. Match only inside the
     # expected package, using each accessible label and its child text field.
     for parent in elements:
@@ -36,12 +36,15 @@ def ui():
     return elements
 def find(predicate,stage,tries=4,scroll=False):
     for _ in range(tries):
-        nodes=ui()
+        nodes=ui(windows=stage in ('offer','fill result'))
         match=next((n for n in nodes if predicate(n)),None)
         if match is not None:return match
         if scroll and any(n.get('package')==picker for n in nodes):
             adb('shell','input','swipe','500','1710','500','700','400')
         time.sleep(.6)
+    print('Target node count',sum(n.get('package')==target for n in nodes))
+    for label in ('Unexpected input observed','Both test fields untouched','Both test fields match'):
+        print(label,any(n.get('package')==target and n.get('text')==label for n in nodes))
     print('auth error shown',any('Unable to unlock' in n.get('text','') for n in nodes))
     print(stage,'unavailable',[(n.get('resource-id'),n.get('class')) for n in nodes if n.get('package')==picker][:32])
     raise AssertionError(stage)
@@ -75,5 +78,6 @@ assert not any('decoy' in n.get('text','') for n in ui())
 tap(choice)
 find(lambda n:owned(n) and target in n.get('text','') and 'fixture' in n.get('text',''),'native confirmation')
 tap(find(lambda n:owned(n) and n.get('resource-id')=='android:id/button1','approve fixture'))
+print('Confirmed the approved synthetic identity once',flush=True)
 find(lambda n:n.get('package')==target and n.get('text')=='Both test fields match','fill result',6)
 print('Android Autofill: signed target matched, wrong certificate excluded, both fields confirmed')
