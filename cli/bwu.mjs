@@ -75,6 +75,7 @@ function deploy(options = []) {
       ['--apply', ...options],
       {
         cwd: fileURLToPath(new URL('../', import.meta.url)),
+        env: { ...process.env, KEYTOMO_LANG: lang },
       },
     )
     let result

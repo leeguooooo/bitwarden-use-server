@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag, e.g. v0.1.0-preview.1'
+        description: 'Version tag, e.g. v0.2.0-preview.1'
         required: true
         type: string
 permissions:
@@ -29,14 +29,34 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: python3 scripts/package.py --version "$VERSION" --revision "$GITHUB_SHA"
-      - name: Check hashes and install the Linux CLI
+      - name: Fetch previous Linux release for an isolated upgrade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous"
+          gh release download v0.1.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
+          echo "3b8a1c880f712dd7b6097e224d0b8807174f4b1656e2f7ad818ac3e792f5489a  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
+      - name: Check hashes and upgrade the Linux CLI
         env:
           VERSION: ${{ inputs.version }}
         run: |
           (cd dist/release && sha256sum -c SHA256SUMS)
           export HOME="$RUNNER_TEMP/installer-home"
+          KEYTOMO_ASSET_DIR="$RUNNER_TEMP/previous" sh dist/release/install.sh v0.1.0-preview.1
+          root="$HOME/.local/share/keytomo/current"
+          mkdir -p "$root/.local/cloud" "$HOME/.bwu-next"
+          printf fixture > "$root/.local/cloud/deployment-marker"
+          printf fixture > "$HOME/.bwu-next/profile.json"
+          printf fixture > "$HOME/.local/bin/bwu"
+          before=$(readlink "$root")
           KEYTOMO_ASSET_DIR="$PWD/dist/release" sh dist/release/install.sh "$VERSION"
-          "$HOME/.local/bin/keytomo" help
+          test "$(readlink "$root")" != "$before"
+          test "$(cat "$root/.local/cloud/deployment-marker")" = fixture
+          test "$(cat "$HOME/.bwu-next/profile.json")" = fixture
+          test "$(cat "$HOME/.local/bin/bwu")" = fixture
+          test "$(head -1 "$root/RELEASE")" = "$VERSION"
+          "$HOME/.local/bin/keytomo" help | grep -F 'server doctor'
+          "$root/runtime/node" "$root/scripts/deploy.mjs" --plan
       - name: Stage files in the existing draft only
         env:
           GH_TOKEN: ${{ github.token }}

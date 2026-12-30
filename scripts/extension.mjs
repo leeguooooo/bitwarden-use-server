@@ -50,7 +50,7 @@ writeFileSync(
       name: '__MSG_appName__',
       default_locale: 'en',
       icons: { 32: 'icons/32x32.png', 128: 'icons/128x128.png' },
-      version: '0.1.0',
+      version: '0.2.0',
       minimum_chrome_version: '106',
       content_security_policy: {
         extension_pages:

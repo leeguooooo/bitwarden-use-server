@@ -26,6 +26,7 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.101.0
       CARGO_BUILD_JOBS: '1'
       KEYTOMO_IOS_AUTOFILL: '1'
+      KEYTOMO_IOS_PASSKEYS: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:

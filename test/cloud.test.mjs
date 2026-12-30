@@ -70,14 +70,14 @@ test('interrupted D1 creation resumes, missing secret never rotates', async (t) 
 })
 test('reject wrong account, swapped or missing D1, lookalike deployment URL', async (t) => {
   const { state, options } = fixture(t)
-  await assert.rejects(deploy({ account: 'b'.repeat(32) }, options), /未授权/)
+  await assert.rejects(deploy({ account: 'b'.repeat(32) }, options), /未授权|not authorized|未承認/)
   assert.equal(state.dbs.length, 0)
   state.badHost = true
   await assert.rejects(deploy({}, options), /workers.dev/)
   state.dbs[0].uuid = uuid.replace(/1$/, '2')
-  await assert.rejects(deploy({}, options), /D1 实例/)
+  await assert.rejects(deploy({}, options), /D1/)
   state.dbs = []
-  await assert.rejects(deploy({}, options), /D1 实例/)
+  await assert.rejects(deploy({}, options), /D1/)
   assert.equal(state.dbs.length, 0)
 })
 

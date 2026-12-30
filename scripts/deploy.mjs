@@ -1,3 +1,4 @@
+import { language, translator } from '../cli/language.mjs'
 import { spawnSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -8,6 +9,8 @@ import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import template from './cloud-config.json' with { type: 'json' }
 
+const t = translator(language(process.env))
+class DeployError extends Error {}
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 function save(file, value) {
@@ -27,21 +30,23 @@ function wrangler(args, account) {
     env,
     stdio: login ? 'inherit' : ['inherit', 'pipe', 'pipe'],
   })
-  if (result.error?.code === 'ENOENT') throw Error('需要安装 Wrangler 4.151.3 或更新版本。')
+  if (result.error?.code === 'ENOENT') throw new DeployError(t('cfWrangler'))
   const stdout = stripVTControlCharacters(result.stdout || '')
   if (result.status !== 0) {
     if (args[0] === 'whoami' && /"loggedIn"\s*:\s*false/.test(stdout + (result.stderr || '')))
       return '{"loggedIn":false}'
-    throw Error('Wrangler ' + args[0] + ' 失败。检查权限、workers.dev 子域名和账户额度后重试。')
+    throw new DeployError(t('cfFailed', args[0]))
   }
   return stdout
 }
 async function choose(accounts) {
-  if (!process.stdin.isTTY) throw Error('多个账户，请用 --account 指定账户 ID。')
-  accounts.forEach(({ name, id }, i) => console.log(i + 1, name, id))
+  if (!process.stdin.isTTY) throw new DeployError(t('cfMultiple'))
+  accounts.forEach(({ name, id }, i) =>
+    console.log(i + 1, stripVTControlCharacters(String(name)).replace(/[\p{Cc}\p{Cf}]/gu, ''), id),
+  )
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   try {
-    return accounts[Number(await rl.question('选择账户编号：')) - 1]?.id
+    return accounts[Number(await rl.question(t('cfSelect'))) - 1]?.id
   } finally {
     rl.close()
   }
@@ -55,14 +60,14 @@ async function probe(origin) {
     } catch {}
     if (attempt < 4) await sleep(1000 * 2 ** attempt)
   }
-  throw Error('已提交部署，但 /v1/info 尚未就绪。检查域名和网络后重试。')
+  throw new DeployError(t('cfProbe'))
 }
 
 export async function deploy(
   { account, device = false, upgradeOrigin, database },
   { run = wrangler, dir = root, select = choose, check = probe } = {},
 ) {
-  if (account && !accountPattern.test(account)) throw Error('账户 ID 格式无效')
+  if (account && !accountPattern.test(account)) throw new DeployError(t('cfInvalid'))
   const upgrading = upgradeOrigin !== undefined || database !== undefined
   if (
     upgrading &&
@@ -70,26 +75,26 @@ export async function deploy(
       !databasePattern.test(database) ||
       !/^https:\/\/bwu-[a-f0-9]{16}\.[a-z0-9-]+\.workers\.dev$/.test(upgradeOrigin))
   )
-    throw Error('升级目标不完整')
+    throw new DeployError(t('cfTarget'))
   const who = () => JSON.parse(run(['whoami', '--json']))
   let me = who()
   if (!me.loggedIn) {
-    console.log('没有 Cloudflare 账号可先在 https://dash.cloudflare.com/sign-up 注册，然后完成浏览器授权。')
+    console.log(t('cfLogin'))
     run(['login', ...(device ? ['--device'] : [])])
     me = who()
   }
-  if (!me.loggedIn || !me.accounts?.length) throw Error('未找到可用的 Cloudflare 账户')
+  if (!me.loggedIn || !me.accounts?.length) throw new DeployError(t('cfNoAccount'))
   account ||= me.accounts.length === 1 ? me.accounts[0].id : await select(me.accounts)
   if (!accountPattern.test(account) || !me.accounts.some((a) => a.id === account))
-    throw Error('账户未授权或选择无效')
+    throw new DeployError(t('cfDenied'))
   const folder = join(dir, '.local', 'cloud', account)
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const stateFile = join(folder, 'state.json'),
     secretFile = join(folder, 'secrets.json'),
     config = join(folder, 'wrangler.json')
-  if (upgrading && !existsSync(stateFile)) throw Error('找不到升级目标')
+  if (upgrading && !existsSync(stateFile)) throw new DeployError(t('cfNotFound'))
   if (!existsSync(stateFile)) {
-    if (existsSync(secretFile) || existsSync(config)) throw Error('部署状态不完整，请恢复原始备份')
+    if (existsSync(secretFile) || existsSync(config)) throw new DeployError(t('cfRestore'))
     writeFileSync(
       stateFile,
       JSON.stringify({
@@ -102,16 +107,16 @@ export async function deploy(
   }
   const state = read(stateFile)
   if (state.account !== account || !/^bwu-[a-f0-9]{16}$/.test(state.name) || !/^\d+$/.test(state.namespace))
-    throw Error('部署状态无效')
+    throw new DeployError(t('cfBadState'))
   if (
     upgrading &&
     (state.database !== database ||
       state.name !== new URL(upgradeOrigin).hostname.split('.')[0] ||
       (state.origin && state.origin !== upgradeOrigin))
   )
-    throw Error('升级目标不匹配')
+    throw new DeployError(t('cfMismatch'))
   if (!existsSync(secretFile)) {
-    if (state.database || existsSync(config)) throw Error('密钥文件缺失，请恢复备份，不能重新生成 PEPPER')
+    if (state.database || existsSync(config)) throw new DeployError(t('cfMissingKey'))
     writeFileSync(
       secretFile,
       JSON.stringify({ PEPPER: randomBytes(32).toString('hex'), SETUP: randomBytes(32).toString('hex') }),
@@ -119,7 +124,8 @@ export async function deploy(
     )
   }
   const secrets = read(secretFile)
-  if (![secrets.PEPPER, secrets.SETUP].every((x) => /^[a-f0-9]{64}$/.test(x))) throw Error('密钥文件无效')
+  if (![secrets.PEPPER, secrets.SETUP].every((x) => /^[a-f0-9]{64}$/.test(x)))
+    throw new DeployError(t('cfBadKey'))
   const cf = (...args) => run(args, account)
   const name = state.name + '-db'
   const find = () => JSON.parse(cf('d1', 'list', '--json')).find((d) => d.name === name)
@@ -129,7 +135,7 @@ export async function deploy(
     db = find()
   }
   if (!databasePattern.test(db?.uuid) || (state.database && state.database !== db.uuid))
-    throw Error('D1 实例缺失或 ID 不匹配，已停止部署')
+    throw new DeployError(t('cfDB'))
   state.database = db.uuid
   save(stateFile, state)
   save(config, {
@@ -149,11 +155,11 @@ export async function deploy(
   const origin = out.match(
     new RegExp('https://' + state.name + '[.][a-z0-9-]+[.]workers[.]dev(?=/|\\s|$)'),
   )?.[0]
-  if (!origin) throw Error('请在 Cloudflare 控制台启用 workers.dev 子域名后重试')
+  if (!origin) throw new DeployError(t('cfDomain'))
   if ((upgradeOrigin && origin !== upgradeOrigin) || (state.origin && state.origin !== origin))
-    throw Error('部署后域名不匹配')
+    throw new DeployError(t('cfHost'))
   const setup = (await check(origin)) ? secrets.SETUP : null
-  if (upgrading && setup) throw Error('服务未初始化，停止升级')
+  if (upgrading && setup) throw new DeployError(t('cfNotReady'))
   state.origin = origin
   save(stateFile, state)
   return { origin, setup, secretFile }
@@ -171,18 +177,16 @@ async function main() {
     },
   })
   if (!values.apply || values.plan) {
-    console.log(
-      '离线预览 · 部署一个 Worker、静态网页和一个 D1 数据库。不会启用 R2 或更改套餐。\nnpm run deploy -- --apply [--device] [--account ID]',
-    )
+    console.log(t('cfPlan') + '\nnpm run deploy -- --apply [--device] [--account ID]')
     return
   }
   const { origin, setup, secretFile } = await deploy({ ...values, upgradeOrigin: values['upgrade-origin'] })
-  console.log('服务已响应', origin)
+  console.log(t('cfReady'), origin)
   if (process.send) process.send({ origin, setup })
-  else if (setup) console.log('初始化码在本机文件的 SETUP 字段，勿分享文件：', secretFile)
+  else if (setup) console.log(t('cfSetup'), secretFile)
 }
 if (import.meta.main)
   main().catch((e) => {
-    console.error(e instanceof SyntaxError ? '状态文件或 Wrangler 输出无效' : e.message)
+    console.error(e instanceof DeployError ? e.message : t('cfError'))
     process.exitCode = 1
   })

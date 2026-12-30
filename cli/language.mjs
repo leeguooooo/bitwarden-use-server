@@ -9,6 +9,94 @@ export function language(env, override) {
 }
 
 const messages = {
+  cfFailed: [
+    'Wrangler {0} 失败，请检查权限、子域名和额度。',
+    'Wrangler {0} failed. Check permissions, subdomain and quota.',
+    'Wrangler {0} 失敗。権限、サブドメイン、割り当てを確認してください。',
+  ],
+  cfError: [
+    '请检查部署状态、文件权限和 Wrangler 输出',
+    'Check deployment state, file permissions and Wrangler output.',
+    'デプロイ状態、権限と Wrangler 出力を確認してください。',
+  ],
+  cfWrangler: [
+    '需要安装 Wrangler 4.151.3 或更新版本。',
+    'Install Wrangler 4.151.3 or later.',
+    'Wrangler 4.151.3 以降をインストールしてください。',
+  ],
+  cfMultiple: [
+    '多个账户，请用 --account 指定账户 ID。',
+    'Multiple accounts. Specify --account ID.',
+    '複数のアカウントがあります。--account ID を指定してください。',
+  ],
+  cfSelect: ['选择账户编号：', 'Choose an account number: ', 'アカウント番号を選択：'],
+  cfProbe: [
+    '已提交部署，但 /v1/info 尚未就绪。检查域名和网络后重试。',
+    'Deployment submitted. Check the hostname and retry when /v1/info is ready.',
+    'デプロイ済みです。ドメインを確認し /v1/info が利用可能になったら再試行してください。',
+  ],
+  cfInvalid: ['账户 ID 格式无效', 'Invalid Cloudflare account ID.', 'アカウント ID が無効です。'],
+  cfTarget: ['升级目标不完整', 'Incomplete upgrade target.', '更新先の指定が不完全です。'],
+  cfLogin: [
+    '没有 Cloudflare 账号可先在 https://dash.cloudflare.com/sign-up 注册，然后完成浏览器授权。',
+    'New to Cloudflare? Register at https://dash.cloudflare.com/sign-up and authorize in your browser.',
+    'アカウントがない場合は https://dash.cloudflare.com/sign-up で登録しブラウザ認証してください。',
+  ],
+  cfNoAccount: [
+    '未找到可用的 Cloudflare 账户',
+    'No Cloudflare account available.',
+    '利用できる Cloudflare アカウントがありません。',
+  ],
+  cfDenied: [
+    '账户未授权或选择无效',
+    'Account not authorized or invalid selection.',
+    'アカウントが未承認か選択が無効です。',
+  ],
+  cfNotFound: ['找不到升级目标', 'Deployment not found.', '更新先が見つかりません。'],
+  cfRestore: [
+    '部署状态不完整，请恢复原始备份',
+    'Incomplete deployment state. Restore the original backup.',
+    'デプロイ情報が不完全です。元のバックアップを復元してください。',
+  ],
+  cfBadState: ['部署状态无效', 'Invalid deployment state.', 'デプロイ情報が無効です。'],
+  cfMismatch: [
+    '升级目标不匹配',
+    'Deployment does not match the selected server.',
+    'デプロイ情報が選択したサーバーと一致しません。',
+  ],
+  cfMissingKey: [
+    '密钥文件缺失，请恢复备份，不能重新生成 PEPPER',
+    'Restore your original PEPPER from backup. It cannot be regenerated.',
+    'PEPPER がありません。再生成せずバックアップから復元してください。',
+  ],
+  cfBadKey: ['密钥文件无效', 'Invalid secrets file.', 'シークレットファイルが無効です。'],
+  cfDB: [
+    'D1 实例缺失或 ID 不匹配，已停止部署',
+    'D1 database missing or ID mismatch. Deployment stopped.',
+    'D1 がないか ID が一致しないため停止しました。',
+  ],
+  cfDomain: [
+    '请在 Cloudflare 控制台启用 workers.dev 子域名后重试',
+    'Enable the workers.dev subdomain in Cloudflare and retry.',
+    'Cloudflare で workers.dev を有効にして再試行してください。',
+  ],
+  cfHost: ['部署后域名不匹配', 'Unexpected deployment hostname.', 'デプロイ先のホスト名が一致しません。'],
+  cfNotReady: [
+    '服务未初始化，停止升级',
+    'Upgrade stopped. Service is not initialized.',
+    '未初期化のため更新を停止しました。',
+  ],
+  cfPlan: [
+    '离线预览 · Worker、静态页面、D1 和 SQLite Durable Object，不开通 R2 或更改套餐。',
+    'Offline plan: Worker, static assets, D1 database and SQLite Durable Object. No R2 or plan change.',
+    'オフライン計画：Worker、静的ファイル、D1、SQLite Durable Object。R2 もプラン変更もありません。',
+  ],
+  cfReady: ['服务已响应', 'Service online', 'サービス稼働中'],
+  cfSetup: [
+    '初始化码在本机文件的 SETUP 字段，勿分享文件：',
+    'Read SETUP locally. Do not share this file:',
+    'ローカルで SETUP を確認してください。ファイルの共有は禁止です：',
+  ],
   agentConfirm: [
     '以下程序将收到此登录项的明文密码。请确认条目、路径、参数和用途。\n{0}\n仅此次允许，请在 60 秒内输入 {1}',
     'The helper will receive this login password in plaintext. Check the item, path, arguments and purpose.\n{0}\nFor this run only, enter {1} within 60 seconds',
