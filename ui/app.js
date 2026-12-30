@@ -11,7 +11,8 @@ let paused,
   account = '',
   report = review([])
 import { Vault } from './client.js'
-import { password, search, matches, migrate } from './tools.js'
+import { generatePassword } from './generate.js'
+import { search, matches, migrate } from './tools.js'
 import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
@@ -690,13 +691,41 @@ function edit(item) {
   $('editor').showModal()
 }
 $('add').onclick = () => edit(null)
+$('genMode').onchange = () => {
+  const pin = $('genMode').value === 'pin'
+  $('genLength').value = pin ? '6' : '24'
+  $('genSets').hidden = pin
+  $('genError').hidden = true
+}
+$('genSymbols').onchange = () => {
+  $('genExtended').disabled = !$('genSymbols').checked
+  if ($('genExtended').disabled) $('genExtended').checked = false
+}
 $('gen').onclick = () => {
-  $('secret').value = password()
-  $('secret').type = 'text'
+  const value = $('genLength').value
+  const length = /^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0
+  const mode = $('genMode').value
+  const options = mode === 'pin' ? { mode, length } : {
+    mode, length, lower: $('genLower').checked, upper: $('genUpper').checked,
+    digits: $('genDigits').checked, symbols: $('genSymbols').checked,
+    extendedSymbols: $('genExtended').checked, avoidAmbiguous: $('genAvoid').checked,
+  }
+  try {
+    $('secret').value = generatePassword(options)
+    $('secret').type = 'password'
+    $('genError').hidden = true
+  } catch {
+    $('generator').open = true
+    $('genError').hidden = false
+  }
 }
 $('cancel').onclick = () => $('editor').close()
 $('editor').onclose = () => {
   $('secret').type = 'password'
+  $('generator').open = false
+  $('genSets').hidden = false
+  $('genExtended').disabled = false
+  $('genError').hidden = true
   $('extraFields').replaceChildren()
   $('edit').reset()
   editing = null

@@ -422,6 +422,29 @@
               </button></span
             ></label
           >
+          <details id="generator">
+            <summary data-i18n="genOptions"></summary>
+            <div class="genRow">
+              <label><span data-i18n="genFormat"></span>
+                <select id="genMode">
+                  <option value="password" data-i18n="password"></option>
+                  <option value="pin">PIN</option>
+                </select>
+              </label>
+              <label><span data-i18n="genLength"></span>
+                <input id="genLength" inputmode="numeric" maxlength="3" value="24" autocomplete="off" />
+              </label>
+            </div>
+            <div id="genSets" class="genRow">
+              <label><input type="checkbox" id="genUpper" checked /> A–Z</label>
+              <label><input type="checkbox" id="genLower" checked /> a–z</label>
+              <label><input type="checkbox" id="genDigits" checked /> 0–9</label>
+              <label><input type="checkbox" id="genSymbols" checked /><span data-i18n="genSymbols"></span></label>
+              <label><input type="checkbox" id="genExtended" /><span data-i18n="genExtended"></span></label>
+              <label><input type="checkbox" id="genAvoid" /><span data-i18n="genAvoid"></span></label>
+            </div>
+            <p id="genError" role="alert" hidden data-i18n="genError"></p>
+          </details>
           <label
             ><span data-i18n="otp">动态验证码密钥（可选）</span
             ><input

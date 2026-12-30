@@ -25,6 +25,7 @@ for (const f of [
   'import-csv.js',
   'onepux.js',
   'tools.js',
+  'generate.js',
   'extension.js',
   'mark.svg',
   'vault-art.svg',

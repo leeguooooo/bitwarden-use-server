@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { generateCommand, generateHelp } from './generate.mjs'
 import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
@@ -136,7 +137,8 @@ function help() {
   console.log(t('usage') + '  keytomo [--lang en|ja|zh-CN] <command>')
   console.log('  setup | login | unlock | sync | list | search <' + t('fragment') + '>')
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
-  console.log('  add [--folder ID] | remove <ID> | generate | logout')
+  console.log('  add [--folder ID] | remove <ID> | logout')
+  console.log(generateHelp(t))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
@@ -175,9 +177,9 @@ function readExport(path) {
 
 async function main() {
   if (['help', '--help', '-h'].includes(cmd)) return help()
+  if (cmd === 'generate') return console.log(generateCommand(args, t))
   const noArgs = [
     'setup',
-    'generate',
     'logout',
     'login',
     'unlock',
@@ -205,10 +207,6 @@ async function main() {
           cmd === 'get' && args[1] === '--reveal')))
   if (!ok) throw new CliError(t('invalid'))
   if (cmd === 'setup') return setup()
-  if (cmd === 'generate') {
-    console.log(password())
-    return
-  }
   if (cmd === 'logout') {
     unlinkSync(profile)
     return

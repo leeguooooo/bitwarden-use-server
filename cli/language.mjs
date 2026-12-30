@@ -130,6 +130,21 @@ const messages = {
   fragment: ['关键词', 'query', '検索語'],
   lookup: ['名称或 ID', 'name or ID', '名前または ID'],
   file: ['文件', 'file', 'ファイル'],
+  generateRules: [
+    '密码长度 8–128 位，默认 24 位。每类启用的字符至少出现一次。默认符号为 -_，仅用符号请加 --extended-symbols。--avoid-ambiguous 排除 0Oo1Il。PIN 为 4–12 位数字，默认 6 位。',
+    'Passwords use 8–128 characters (default 24) with every enabled class represented. Default symbols are -_. Symbols alone require --extended-symbols. --avoid-ambiguous excludes 0Oo1Il. PINs use 4–12 digits (default 6).',
+    'パスワードは 8～128 文字（標準 24 文字）で、有効な各文字種を含みます。標準の記号は -_ です。記号だけの場合は --extended-symbols が必要です。--avoid-ambiguous は 0Oo1Il を除きます。PIN は 4～12 桁（標準 6 桁）です。',
+  ],
+  generateOutput: [
+    '结果以明文写入标准输出，不保存到密码库。请避免录屏或记录终端输出。',
+    'Prints the result to standard output in plain text without saving it to the vault. Avoid screen recordings and terminal logs.',
+    '生成結果は平文で標準出力に表示され、保管庫には保存されません。画面収録や端末ログにご注意ください。',
+  ],
+  generateInvalid: [
+    '生成选项无效。请运行 keytomo generate --help。',
+    'Invalid generator options. Run keytomo generate --help.',
+    '生成オプションが無効です。keytomo generate --help を実行してください。',
+  ],
   notice: [
     '每次操作单独解锁，退出即锁定。',
     'Each command locks the vault on exit.',

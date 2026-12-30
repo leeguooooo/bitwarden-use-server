@@ -1,5 +1,12 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  genOptions: ['密码与 PIN 选项', 'Password and PIN options', 'パスワードと PIN の設定'],
+  genFormat: ['生成类型', 'Generate a', '生成する種類'],
+  genLength: ['长度', 'Length', '文字数'],
+  genSymbols: ['符号 -_', 'Symbols -_', '記号 -_'],
+  genExtended: ['更多符号', 'More symbols', '記号を追加'],
+  genAvoid: ['排除易混字符', 'Avoid ambiguous characters', '紛らわしい文字を除く'],
+  genError: ['密码长度为 8–128 位，PIN 为 4–12 位。请选择字符，不能只用 -_。', 'Use 8–128 characters for passwords or 4–12 digits for PINs. Choose at least one set beyond -_.', 'パスワードは8～128文字、PINは4～12桁です。-_ 以外の文字も選んでください。'],
   itemKind: ['条目类型', 'Item type', '項目の種類'],
   anyFolder: ['全部文件夹', 'All folders', 'すべてのフォルダー'],
   noFolder: ['未分类', 'Unfiled', '未分類'],

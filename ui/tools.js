@@ -1,8 +1,4 @@
-import { random } from './crypto.js'
-export function password() {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'
-  return [...random(24)].map((v) => alphabet[v & 63]).join('')
-}
+export { generatePassword as password } from './generate.js'
 export function matches(item, url) {
   if (!url || item?.type !== 1 || item.reprompt || !Array.isArray(item.login?.uris)) return false
   let page
