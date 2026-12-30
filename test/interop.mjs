@@ -125,8 +125,22 @@ try {
       /Premium status is required/,
     )
     const copy = JSON.parse(await bw('get', 'item', parent.id))
+    env.observeEdit = (id, body) => {
+      const row = db.prepare('SELECT body,updated FROM entries WHERE id=?').get(id)
+      const prev = JSON.parse(row.body)
+      const file = db.prepare('SELECT id,wrapped,name FROM files WHERE entry_id=?').get(id)
+      const incoming = body.attachments2?.[file.id]
+      console.log('Official edit metadata', JSON.stringify({
+        revisionMatches: Date.parse(body.lastKnownRevisionDate) === Date.parse(row.updated),
+        hasPreviousKey: !!prev.key, hasNextKey: !!body.key, sameEnvelope: prev.key === body.key,
+        attachmentCount: Object.keys(body.attachments2 ?? {}).length,
+        hasBinding: !!incoming, sameWrapping: file.wrapped === incoming?.key,
+        sameName: file.name === incoming?.fileName,
+      }))
+    }
     copy.notes = 'Keep the encrypted attachment'
     await bw('edit', 'item', copy.id, encode(copy))
+    delete env.observeEdit
     const updated = await target()
     assert.equal(updated.notes, copy.notes)
     assert.equal(updated.attachments.length, 1)

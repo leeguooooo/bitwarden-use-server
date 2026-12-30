@@ -53,6 +53,8 @@ export function fixture() {
       body: ['GET', 'HEAD'].includes(req.method) ? null : req,
       duplex: 'half',
     })
+    if (env.observeEdit && req.method === 'PUT' && /^\/api\/ciphers\/[a-f0-9-]{36}$/.test(path))
+      env.observeEdit(path.split('/').pop(), await request.clone().json())
     const reply = await worker.fetch(request, env)
     if (process.env.TRACE) console.error(req.method, path, reply.status)
     res.writeHead(reply.status, Object.fromEntries(reply.headers))
