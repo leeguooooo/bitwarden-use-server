@@ -5,7 +5,8 @@ const extension=location.protocol==='chrome-extension:'
 let activeTab
 if(extension)document.documentElement.classList.add('popup')
 const web=['https:','http:'].includes(location.protocol)&&location.hostname!=='tauri.localhost'
-$('server').value=localStorage.getItem('endpoint')||(web?location.origin:'')
+$('server').value=web?location.origin:localStorage.getItem('endpoint')||''
+$('server').readOnly=web
 $('email').value=localStorage.getItem('email')||''
 let vault,items=[],current,page,timer,toast,creating=false,editing
 function say(text){
@@ -46,7 +47,7 @@ function ask(title,detail,action){
     $('confirm').close()
     await action()
   })
-  $('confirm').onclose=()=>{$('yes').onclick=null}
+  $('confirm').onclose=()=>{$('yes').onclick=null;$('folders').onchange=null;$('mapLabel').hidden=true;$('folders').checked=false}
   $('confirm').showModal()
 }
 $('no').onclick=()=>$('confirm').close()
@@ -58,6 +59,7 @@ function lock(){
   for(const id of ['rows','detail','prompt','explain'])$(id).replaceChildren()
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close()
   $('edit').reset()
+  $('count').textContent=''
   $('query').value=$('file').value=$('pass').value=$('repeat').value=$('code').value=''
   $('vault').hidden=$('lock').hidden=true
   $('auth').hidden=false
@@ -78,6 +80,7 @@ $('mode').onclick=()=>{
 $('auth').onsubmit=guard(async()=>{
   const v=new Vault($('server').value.trim()),email=$('email').value.trim(),pass=$('pass').value
   if(creating&&(! $('code').value||pass!==$('repeat').value))throw Error('检查初始化码和两次输入的主密码')
+  vault?.lock()
   vault=v
   resetTimer()
   if(creating){
@@ -109,6 +112,9 @@ async function refresh(){
   }
   render()
 }
+$('connect').onclick=()=>ask('连接 Bitwarden 客户端','在官方应用选择自托管，填入 '+vault.origin+' 后登录。现有 bwu 请先选择独立 RBW_PROFILE，再设置 base_url 和 email。',()=>navigator.clipboard.writeText(vault.origin))
+$('connect').addEventListener('click',()=>{$('yes').textContent='复制服务地址'})
+$('confirm').addEventListener('close',()=>{$('yes').textContent='确认'})
 $('refresh').onclick=guard(refresh)
 $('query').oninput=()=>render()
 function render(){
@@ -162,7 +168,9 @@ function show(item,selected=true){
   field('密码',item.login?.password,true)
   for(const u of item.login?.uris||[])field('网址',u.uri)
   field('备注',item.notes,true)
-  if(item.type!==1)box.append(el('p','完整字段请在 Bitwarden 客户端查看'))
+  for(const f of item.fields||[])field(f.name||'自定义字段',f.value,true)
+  const labels={number:'卡号',brand:'品牌',cardholderName:'持卡人',expMonth:'有效月',expYear:'有效年',code:'安全码',firstName:'名字',lastName:'姓氏',phone:'电话',email:'邮箱',address1:'地址',privateKey:'私钥',publicKey:'公钥',keyFingerprint:'指纹'}
+  for(const [k,value] of Object.entries(item.card||item.identity||item.sshKey||{}))field(labels[k]||k,value,true)
   const actions=el('div',null,'bar')
   if(item.type===1)actions.append(button('编辑',()=>edit(item)))
   actions.append(button('删除',()=>ask('永久删除该条目？','无法撤销。',async()=>{await vault.remove(item);await refresh()})))
@@ -185,10 +193,11 @@ $('edit').onsubmit=guard(async()=>{
   const item=structuredClone(editing||{type:1,login:{}})
   item.name=$('name').value
   item.notes=$('notes').value||null
+  item.login??={}
   item.login.username=$('user').value
   item.login.password=$('secret').value
   const uri=$('uri').value
-  if(uri!==(item.login.uris?.[0]?.uri||''))item.login.uris=[...(uri?[{uri,match:3}]:[]),...(item.login.uris||[]).slice(1)]
+  if(uri!==(item.login.uris?.[0]?.uri||''))item.login.uris=[...(uri?[{uri,match:1}]:[]),...(item.login.uris||[]).slice(1)]
   await vault.save(item)
   $('editor').close()
   await refresh()
@@ -203,14 +212,36 @@ $('file').onchange=guard(async()=>{
   if(v!==vault)return
   let json
   try{json=JSON.parse(raw)}catch{throw Error('JSON 格式无效')}
-  const plan=preview(json,items)
-  ask('导入 '+plan.items.length+' 条？','跳过 '+plan.duplicates+' 条疑似重复，'+plan.unsupported+' 条暂不支持。原文件不会上传。',async()=>{
+  let plan=preview(json,items)
+  const labels={invalid:'格式不支持',shared:'组织条目',deleted:'已删除',reprompt:'需重新验证',attachment:'附件',passkey:'通行密钥',folder:'文件夹',unknown:'未知字段',fieldConflict:'字段重名'}
+  const update=()=>{
+    $('prompt').textContent='导入 '+plan.items.length+' 条？'
+    const reasons=Object.entries(plan.reasons).map(([key,n])=>(labels[key]||key)+' '+n).join('、')
+    $('explain').textContent='重复 '+plan.duplicates+' 条，跳过 '+plan.unsupported+' 条。'+(reasons?reasons+'。':'')+'映射文件夹 '+plan.mappedFolders+' 条。原文件不会上传。'
+  }
+  ask('','',async()=>{
     try{say('已导入 '+await migrate(v,plan)+' 条')}finally{if(v===vault)await refresh()}
   })
+  $('mapLabel').hidden=!plan.reasons.folder
+  $('folders').onchange=()=>{
+    plan=preview(json,items,{folderMode:$('folders').checked?'field':'skip'})
+    update()
+  }
+  update()
 })
 document.addEventListener('keydown',e=>{
   if($('vault').hidden||document.querySelector('dialog[open]'))return
   if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();$('query').select()}
   if(e.key==='Escape')lock()
+  if(['ArrowDown','ArrowUp'].includes(e.key)&&e.target===$('query')){
+    e.preventDefault()
+    const rows=[...$('rows').querySelectorAll('.row')]
+    const index=rows.findIndex(row=>row.classList.contains('active'))
+    const row=rows[index+(e.key==='ArrowDown'?1:-1)]
+    if(row){
+      show(items.find(i=>i.id===row.dataset.id),false)
+      row.scrollIntoView({block:'nearest'})
+    }
+  }
   if(e.key==='Enter'&&e.target===$('query')&&current)show(current)
 })

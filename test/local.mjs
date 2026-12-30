@@ -25,7 +25,6 @@ export function fixture(){
       return
     }
     const request=new Request('http://127.0.0.1:'+server.address().port+req.url,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?null:req,duplex:'half'})
-    if(process.env.TRACE&&path.endsWith("user-key-id"))console.error(Object.entries(await request.clone().json()).map(([k,v])=>[k,typeof v,String(v).length]))
     const reply=await worker.fetch(request,env)
     if(process.env.TRACE)console.error(req.method,path,reply.status)
     res.writeHead(reply.status,Object.fromEntries(reply.headers))

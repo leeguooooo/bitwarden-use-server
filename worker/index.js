@@ -26,6 +26,14 @@ async function route(req,env,{origin,pathname:p}){
     if(p==='/v1/setup')return register(db,env.PEPPER,JSON.parse(data),req.headers.get('x-setup'),env.SETUP)
     return login(db,env.PEPPER,await db('SELECT * FROM owner').first(),new URLSearchParams(data),origin)
   }
+  if(m==='POST'&&p==='/identity/connect/revocation'){
+    const token=new URLSearchParams(await body(req)).get('token')
+    if(token){
+      const hash=await digest(token)
+      await db('DELETE FROM sessions WHERE refresh=? OR access=?',hash,hash).run()
+    }
+    return {}
+  }
   const auth=req.headers.get('authorization')||''
   if(!auth.startsWith('Bearer '))throw 401
   const access=await digest(auth.slice(7))

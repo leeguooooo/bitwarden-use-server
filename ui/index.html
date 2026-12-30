@@ -24,7 +24,7 @@
 </form>
 <section id="vault" hidden>
   <div class="bar"><input type="search" id="query" placeholder="搜索名称、账号或网址  ⌘ K" aria-label="搜索"><button class="primary" id="add">＋ 新建</button></div>
-  <div class="bar sub"><small id="count"></small><button id="refresh">同步</button><button id="import">导入</button><input id="file" type="file" accept=".json" hidden></div>
+  <div class="bar sub"><small id="count"></small><button id="connect">连接设备</button><button id="refresh">同步</button><button id="import">导入</button><input id="file" type="file" accept=".json" hidden></div>
   <div class="split"><nav id="rows"></nav><article id="detail"></article></div>
 </section>
 </main>
@@ -37,7 +37,8 @@
 <label>备注<textarea id="notes" rows="3"></textarea></label>
 <div class="bar"><button type="button" id="cancel">取消</button><button class="primary">保存</button></div>
 </form></dialog>
-<dialog id="confirm"><h2 id="prompt"></h2><p id="explain"></p><div class="bar"><button id="no">取消</button><button id="yes" class="primary">确认</button></div></dialog>
+<dialog id="confirm"><h2 id="prompt"></h2><p id="explain"></p>
+<label id="mapLabel" hidden><input type="checkbox" id="folders"> 用加密自定义字段保留文件夹路径</label><div class="bar"><button id="no">取消</button><button id="yes" class="primary">确认</button></div></dialog>
 <output id="message" role="status" hidden></output>
 <script type="module" src="app.js"></script>
 </body></html>

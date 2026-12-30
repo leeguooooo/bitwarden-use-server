@@ -49,6 +49,19 @@ try{
     assert.equal(await bwu('get','Sample','--reveal'),'synthetic-only')
     await bwu('set','Sample','--username','changed','--yes')
     assert.equal((await v.list()).find(i=>i.name==='Sample').login.username,'changed')
+    if(process.argv.includes('--bw')){
+      await bw('sync')
+      const shared=JSON.parse(await bw('get','item','Sample'))
+      assert.equal(shared.login.username,'changed')
+      assert.equal(shared.login.password,'synthetic-only')
+      shared.login.username='official-change'
+      await bw('edit','item',shared.id,Buffer.from(JSON.stringify(shared)).toString('base64'))
+      await bwu('sync')
+      assert.equal((await v.list()).find(i=>i.name==='Sample').login.username,'official-change')
+      assert.equal(await bwu('get','Sample','--reveal'),'synthetic-only')
+      console.log('Shared record survived edits from all three clients')
+      await bw('logout')
+    }
     console.log('bwu bidirectional OK')
   }
 }finally{

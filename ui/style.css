@@ -52,3 +52,7 @@ nav{padding:6px}
 }
 @media(min-width:681px){.back{display:none}}
 html.popup{width:400px;min-height:510px}
+
+#folders{display:inline;width:auto}
+#server:read-only{background:#f3f6f2;color:#476759}
+@media(max-width:450px){.sub button{padding:8px 5px;font-size:13px}.sub small{font-size:11px}}

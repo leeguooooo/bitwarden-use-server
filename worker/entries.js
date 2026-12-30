@@ -28,14 +28,18 @@ export async function entries(db,user,method,id,b,version){
   const old=id && await db('SELECT * FROM entries WHERE id=?',id).first()
   if(id&&!old)throw 404
   if(method==='GET')return old?cipher(old):{data:await list(db),object:'list',continuationToken:null}
-  if(old && version && version!==old.updated)throw 409
+  if(old && version && version!==old.updated){
+    // The official CLI drops fractions. Only match a stored whole-second version.
+    if(typeof version!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(version)||version.replace('Z','.000Z')!==old.updated)throw 409
+  }
   if(old && method==='DELETE'){
     if(!(await db('DELETE FROM entries WHERE id=? AND updated=?',id,old.updated).run()).meta.changes)throw 409
     return {}
   }
   if((old && method!=='PUT')||(!old && method!=='POST'))throw 405
   const item=validate(b,user)
-  const updated=new Date(Math.max(Date.now(),old?Date.parse(old.updated)+1:0)).toISOString()
+  // Allocate distinct versions even when multiple edits happen in one second.
+  const updated=new Date(Math.max(Math.floor(Date.now()/1000)*1000,old?Date.parse(old.updated)+1000:0)).toISOString()
   const row={id:id||crypto.randomUUID(),body:JSON.stringify(item),created:old?.created||updated,updated}
   if(!old)await db('INSERT INTO entries VALUES(?,?,?,?)',row.id,row.body,updated,updated).run()
   else if(!(await db('UPDATE entries SET body=?,updated=? WHERE id=? AND updated=?',row.body,updated,id,old.updated).run()).meta.changes)throw 409
