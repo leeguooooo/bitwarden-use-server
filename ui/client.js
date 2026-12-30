@@ -1,3 +1,4 @@
+import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
 export function endpoint(url) {
   const u = new URL(url)
@@ -17,10 +18,22 @@ export class Vault {
   #key
   #token
   #generation = 0
-  constructor(url) {
-    this.origin = endpoint(url)
+  #storage
+  #cacheId
+  #cacheKey
+  #snapshot
+  #generationOfRead = 0
+  cachedAt = null
+  cacheError = null
+  get offline() {
+    return this.#snapshot != null
+  }
+  constructor(url, storage = deviceStorage()) {
+    this.#storage = storage
+    Object.defineProperty(this, 'origin', { value: endpoint(url), enumerable: true })
   }
   async request(path, method = 'GET', body, headers = {}) {
+    if (this.offline) throw Error('离线模式只读')
     if (this.#token) headers.authorization = 'Bearer ' + this.#token
     if (body && !(body instanceof URLSearchParams)) {
       headers['content-type'] = 'application/json'
@@ -52,28 +65,88 @@ export class Vault {
   async setup(email, pass, code) {
     return this.request('/v1/setup', 'POST', await registration(email, pass), { 'x-setup': code })
   }
+  async hasOffline(email) {
+    try {
+      return !!this.#storage?.getItem(await cacheId(this.origin, email))
+    } catch {
+      return false
+    }
+  }
+  async disableOffline(email) {
+    const id = await cacheId(this.origin, email)
+    if (!this.#storage) throw Error('当前环境无法使用离线缓存')
+    this.#storage.removeItem(id)
+    if (id === this.#cacheId) {
+      this.#generationOfRead++
+      this.cachedAt = this.cacheError = null
+      if (this.offline) this.lock()
+    }
+  }
+  async enableOffline() {
+    if (!this.#token || this.offline) throw Error('请先在线登录')
+    if (!this.#storage || !this.#cacheKey) throw Error('当前环境无法使用离线缓存')
+    await this.#read(true)
+    return this.cachedAt
+  }
+  async unlockOffline(email, pass) {
+    if (this.#token) throw Error('请先锁定在线密码库')
+    this.lock()
+    const generation = this.#generation
+    const id = await cacheId(this.origin, email)
+    const value = this.#storage?.getItem(id)
+    if (!value) throw Error('此账号尚未启用离线缓存')
+    const { wrap } = await identity(email, pass)
+    try {
+      const key = await cacheKey(wrap, id)
+      const { at } = await decryptSnapshot(key, id, value)
+      if (generation !== this.#generation || value !== this.#storage.getItem(id)) throw Error()
+      this.#cacheId = id
+      this.#cacheKey = key
+      this.#snapshot = value
+      this.cachedAt = at
+    } catch {
+      throw Error('无法离线解锁，请检查主密码或重新在线同步')
+    } finally {
+      wrap.fill(0)
+    }
+  }
   async unlock(email, pass) {
-    const generation = ++this.#generation
+    this.lock()
+    const generation = this.#generation
     const { hash, wrap } = await identity(email, pass)
-    const data = await this.request(
-      '/identity/connect/token',
-      'POST',
-      new URLSearchParams({
-        grant_type: 'password',
-        client_id: 'cli',
-        scope: 'api offline_access',
-        username: email,
-        password: hash,
-        deviceIdentifier: crypto.randomUUID(),
-        deviceType: '8',
-        deviceName: 'BWU',
-      }),
-    )
-    const key = await open(wrap, data.Key)
+    if (generation !== this.#generation) {
+      wrap.fill(0)
+      throw Error('已锁定')
+    }
+    let data, key, localKey, id
+    try {
+      data = await this.request(
+        '/identity/connect/token',
+        'POST',
+        new URLSearchParams({
+          grant_type: 'password',
+          client_id: 'cli',
+          scope: 'api offline_access',
+          username: email,
+          password: hash,
+          deviceIdentifier: crypto.randomUUID(),
+          deviceType: '8',
+          deviceName: 'BWU',
+        }),
+      )
+      key = await open(wrap, data.Key)
+      id = await cacheId(this.origin, email)
+      // Offline support is optional. Unsupported WebViews can still log in online.
+      localKey = this.#storage ? await cacheKey(wrap, id).catch(() => null) : null
+    } finally {
+      wrap.fill(0)
+    }
     if (generation !== this.#generation) {
       key.fill(0)
       throw Error('已锁定')
     }
+    this.#cacheKey = localKey
+    this.#cacheId = id
     this.#key = key
     this.#token = data.access_token
   }
@@ -83,18 +156,57 @@ export class Vault {
     this.#token = null
     this.#key?.fill(0)
     this.#key = null
+    this.#snapshot = this.#cacheKey = this.#cacheId = null
+    this.cachedAt = this.cacheError = null
     return done
   }
   async list() {
+    if (!this.offline) return this.#read(false)
+    const generation = this.#generation
+    const { items } = await decryptSnapshot(this.#cacheKey, this.#cacheId, this.#snapshot)
+    if (generation !== this.#generation) throw Error('已锁定')
+    return items
+  }
+  async #read(enable) {
+    const generation = this.#generation,
+      read = ++this.#generationOfRead
+    const id = this.#cacheId
     const { data } = await this.request('/v1/items')
     const items = []
     for (const item of data) {
+      if (generation !== this.#generation) throw Error('已锁定')
       const key = item.key ? await open(this.#key, item.key) : this.#key
       items.push(await transform(key, item, true))
     }
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (id && this.#storage && read === this.#generationOfRead) {
+      this.cacheError = null
+      try {
+        const previous = this.#storage.getItem(id)
+        if (enable || previous) {
+          const at = new Date().toISOString()
+          const next = await encryptSnapshot(this.#cacheKey, id, items, at)
+          if (
+            generation !== this.#generation ||
+            read !== this.#generationOfRead ||
+            previous !== this.#storage.getItem(id)
+          )
+            throw Error()
+          this.#storage.setItem(id, next)
+          this.cachedAt = at
+        }
+      } catch {
+        if (generation === this.#generation && read === this.#generationOfRead)
+          this.cacheError = '离线缓存未更新，请检查本机存储空间和权限'
+        if (enable) throw Error(this.cacheError || '离线缓存操作已取消')
+      }
+    }
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (enable && read !== this.#generationOfRead) throw Error('离线缓存操作已取消')
     return items
   }
   async save(item) {
+    if (this.offline) throw Error('离线模式只读')
     const key = item.key ? await open(this.#key, item.key) : random(64)
     // Only send fields covered by the vault codec. Avoid echoing plaintext
     // annotations, stale client metadata or IDs from a foreign vault.
