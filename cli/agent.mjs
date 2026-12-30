@@ -26,7 +26,7 @@ export function validRunArgs(args) {
 
 // Require actual canonical paths and an owner-controlled chain of directories.
 // A system directory is also acceptable; shared writable locations are not.
-function checkLocation(path, privateFile) {
+export function checkLocation(path, privateFile) {
   if (realpathSync(path) !== path) throw Error()
   const uid = process.getuid()
   for (let name = path; ; name = dirname(name)) {
@@ -41,6 +41,25 @@ function checkLocation(path, privateFile) {
     } else if (!st.isDirectory()) throw Error()
     if (name === dirname(name)) break
   }
+}
+
+export async function helperDigest(executable) {
+  if (interpreter.test(basename(executable))) throw Error()
+  checkLocation(executable, false)
+  const hash = createHash('sha256')
+  let header = false
+  for await (const chunk of createReadStream(executable, {
+    flags: constants.O_RDONLY | constants.O_NOFOLLOW,
+  })) {
+    if (!header && !native.has(chunk.subarray(0, 4).toString('hex'))) throw Error()
+    header = true
+    hash.update(chunk)
+  }
+  if (!header) throw Error()
+  return hash.digest('hex')
+}
+export async function verifyHelper(executable,expected) {
+  if (await helperDigest(executable)!==expected) throw Error()
 }
 
 async function authorize(home, principal, args, t) {
@@ -61,24 +80,14 @@ async function authorize(home, principal, args, t) {
         JSON.stringify(r.argv) === JSON.stringify(argv),
     )
     if (matches.length !== 1 || !/^[a-f0-9]{64}$/.test(matches[0].sha256)) throw Error()
-    checkLocation(executable, false)
-    const hash = createHash('sha256')
-    let header = false
-    for await (const chunk of createReadStream(executable, {
-      flags: constants.O_RDONLY | constants.O_NOFOLLOW,
-    })) {
-      if (!header && !native.has(chunk.subarray(0, 4).toString('hex'))) throw Error()
-      header = true
-      hash.update(chunk)
-    }
-    if (!header || hash.digest('hex') !== matches[0].sha256) throw Error()
+    await verifyHelper(executable,matches[0].sha256)
     return matches[0].sha256
   } catch {
     throw new CliError(t('agentDenied'))
   }
 }
 
-async function deliver(path, args, secret, t) {
+export async function deliver(path, args, secret, t) {
   const data = Buffer.from(secret, 'utf8')
   try {
     // Do not forward inherited shell state, loader settings or output streams.

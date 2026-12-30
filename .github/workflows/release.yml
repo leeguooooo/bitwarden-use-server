@@ -30,6 +30,7 @@ jobs:
           npm test
           python3 test/terminal.py
           python3 test/agent-terminal.py
+          python3 -B test/task-terminal.py
           python3 test/packaging.py
       - name: Package exact checkout
         env:
@@ -137,6 +138,7 @@ jobs:
           "$HOME/.local/bin/keytomo" help >/dev/null
           TEST_KEYTOMO="$root/bin/keytomo" python3 test/terminal.py --account
           TEST_KEYTOMO="$root/bin/bwu" python3 test/agent-terminal.py
+          TEST_KEYTOMO="$root/bin/bwu" python3 -B test/task-terminal.py
 
   windows-cli:
     if: inputs.verify_draft

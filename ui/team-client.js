@@ -66,7 +66,8 @@ async function requestMember(origin,credentials,path,method,expectedVersion) {
     headers:{authorization:'Team '+credentials.token,...(expectedVersion?{'if-match':expectedVersion}:{})},method,cache:'no-store',
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(20000),
   })
-  if (!res.ok) throw Error('Team access unavailable')
+  if (!res.ok || (path.startsWith('/tasks') && res.status!==200))
+    throw Object.assign(Error('Team access unavailable'), { status:res.status })
   return res.json()
 }
 export async function memberResources(origin,credentials) {
@@ -75,6 +76,59 @@ export async function memberResources(origin,credentials) {
   check(resources.every(validResource))
   return resources.map(({id,vaultId,environment,version})=>({id,vaultId,environment,version}))
 }
+// Task requests carry only an opaque ID and the reviewed version. A task is
+// never a resource read. Keep the server response strictly metadata-only.
+const taskStates = new Set(['ready','requested','claimed','succeeded','failed','canceled','expired','invalid','unknown'])
+const taskFields = ['id','memberId','resourceId','version','vaultId','environment','action','state',
+  'createdAt','expiresAt','requestedAt','claimedAt','finishedAt']
+const taskTime = value => Number.isSafeInteger(value) && value >= 0 && value <= 253402300799999
+const taskBindings = new WeakMap()
+function taskRecord(row, credentials) {
+  check(row && !Array.isArray(row) && Object.keys(row).length === taskFields.length &&
+    taskFields.every(k=>Object.hasOwn(row,k)))
+  check(['id','memberId','resourceId','version'].every(k=>typeof row[k]==='string' && uuid.test(row[k])))
+  check(row.memberId===credentials.memberId && taskStates.has(row.state))
+  check(['vaultId','environment'].every(k=>typeof row[k]==='string' && scope.test(row[k])))
+  check(typeof row.action==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(row.action))
+  check(['vaultId','environment','action'].every(k=>!row[k].includes(credentials.token) &&
+    !row[k].includes(credentials.secret)))
+  check(taskTime(row.createdAt) && taskTime(row.expiresAt) && row.expiresAt>row.createdAt)
+  let previous=row.createdAt
+  for (const value of [row.requestedAt,row.claimedAt,row.finishedAt]) {
+    if (value===null) continue
+    check(taskTime(value) && value>=previous)
+    previous=value
+  }
+  if (row.state==='ready') check(row.requestedAt===null && row.claimedAt===null && row.finishedAt===null)
+  if (row.state==='requested') check(row.requestedAt!==null && row.claimedAt===null && row.finishedAt===null)
+  return Object.freeze(row)
+}
+export async function memberTasks(origin,credentials) {
+  check(typeof credentials?.orgId==='string' && uuid.test(credentials.orgId) &&
+    typeof credentials.memberId==='string' && uuid.test(credentials.memberId))
+  const result=await requestMember(origin,credentials,'/tasks','GET')
+  check(result && Object.keys(result).length===3 && result.orgId===credentials.orgId &&
+    result.memberId===credentials.memberId && Array.isArray(result.tasks) && result.tasks.length<=200)
+  const seen=new Set()
+  return result.tasks.map(row=>{
+    const task=taskRecord(row,credentials)
+    check(!seen.has(task.id))
+    seen.add(task.id)
+    taskBindings.set(task,{origin,credentials})
+    return task
+  })
+}
+export async function requestMemberTask(origin,credentials,task) {
+  const binding=taskBindings.get(task)
+  check(binding && binding.origin===origin && binding.credentials===credentials &&
+    task.state==='ready' && task.expiresAt>Date.now())
+  // Consume this exact review even if the connection is lost after commit.
+  taskBindings.delete(task)
+  const result=await requestMember(origin,credentials,'/tasks/'+task.id+'/request','POST',task.version)
+  check(result?.ok===true && Object.keys(result).length===1)
+  return {ok:true}
+}
+
 export async function memberRead(origin,credentials,resource) {
   check(validResource(resource))
   const row = await requestMember(origin,credentials,'/resources/'+resource.id,'POST',resource.version)

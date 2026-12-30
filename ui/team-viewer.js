@@ -20,6 +20,19 @@
 
   const messages = {
     en: {
+      taskTitle: 'One-time tasks', taskLoad: 'View tasks', taskRefresh: 'Refresh status',
+      taskHint: 'Request a preset action without seeing its secret or output. The owner must approve it on a trusted computer.',
+      taskLoading: 'Checking tasks…', taskEmpty: 'No tasks assigned.', taskSending: 'Submitting request…',
+      taskUnsupported: 'Tasks are unavailable on this server. Shared items above are unaffected.',
+      taskError: 'Could not check tasks. Refresh status to try again.',
+      taskUncertain: 'Submission unconfirmed. Do not resend. Refresh status to check what happened.',
+      taskConflict: 'This task changed, expired, or was already requested. Refresh status.',
+      taskSent: 'Request submitted. Waiting for the owner to approve it. Refresh status to check progress.',
+      taskExpires: 'Expires', taskReview: 'Review request', taskCancel: 'Cancel', taskSubmit: 'Submit once',
+      confirmTitle: 'Request this task?', taskWarning: 'You can request it only once. The owner still needs to approve it on a trusted computer.',
+      states: {ready:'Available', requested:'Awaiting approval', claimed:'Claimed by owner',
+        succeeded:'Succeeded', failed:'Failed', canceled:'Canceled', expired:'Expired',
+        invalid:'No longer valid', unknown:'Outcome unknown'},
       languages: 'Language', preview: 'Team preview · Test data only',
       ready: 'View shared items', readyText: 'Check the server address before connecting. You choose which item to open.',
       server: 'Server', connect: 'Connect', loading: 'Connecting…', invalid: 'Link unavailable',
@@ -33,6 +46,18 @@
       privacy: 'Switching windows disconnects this page. Keep your original link private.',
     },
     'zh-CN': {
+      taskTitle: '一次性任务', taskLoad: '查看任务', taskRefresh: '刷新状态',
+      taskHint: '你可以申请预设操作，无法查看密钥和执行输出。所有者还需在可信机器上批准执行。',
+      taskLoading: '正在核对任务…', taskEmpty: '暂时没有分配给你的任务。', taskSending: '正在提交申请…',
+      taskUnsupported: '当前服务不支持任务申请，仍可查看上方共享的条目。',
+      taskError: '未能核对任务，请手动刷新状态。', taskUncertain: '申请结果未确认，请勿重复提交。请刷新状态核对。',
+      taskConflict: '任务已变更、过期或已申请，请刷新状态。',
+      taskSent: '已提交申请，等待所有者批准。请刷新状态查看进度。',
+      taskExpires: '到期时间', taskReview: '核对申请', taskCancel: '取消', taskSubmit: '确认申请一次',
+      confirmTitle: '申请这个任务？', taskWarning: '每个任务只能申请一次。执行前仍需所有者在可信机器上批准。',
+      states: {ready:'可申请', requested:'等待批准', claimed:'所有者已领取',
+        succeeded:'执行成功', failed:'执行失败', canceled:'已取消', expired:'已过期',
+        invalid:'已失效', unknown:'结果未知'},
       languages: '语言', preview: '团队预览 · 仅限测试数据',
       ready: '查看团队共享的条目', readyText: '请先核对服务器地址。连接后，由你选择要打开的条目。',
       server: '服务器', connect: '连接', loading: '正在连接…', invalid: '链接不可用',
@@ -46,6 +71,18 @@
       privacy: '切换窗口会自动断开连接。请妥善保管原链接。',
     },
     ja: {
+      taskTitle: '一度限りのタスク', taskLoad: 'タスクを見る', taskRefresh: '状況を更新',
+      taskHint: '秘密情報や出力を表示せず、設定済みの操作を申請できます。実行には所有者が信頼できる端末で承認する必要があります。',
+      taskLoading: '確認中…', taskEmpty: '割り当てられたタスクはありません。', taskSending: '申請中…',
+      taskUnsupported: 'このサーバーではタスクを利用できません。上の共有項目は引き続き表示できます。',
+      taskError: 'タスクを確認できません。状況を更新してください。', taskUncertain: '申請結果を確認できません。再送せずに状況を更新してください。',
+      taskConflict: '変更済み、期限切れ、または申請済みです。状況を更新してください。',
+      taskSent: '申請しました。所有者の承認待ちです。状況を更新して進捗を確認できます。',
+      taskExpires: '有効期限', taskReview: '申請内容を確認', taskCancel: 'キャンセル', taskSubmit: '一度だけ申請',
+      confirmTitle: 'このタスクを申請しますか？', taskWarning: '申請は1回限りです。実行には所有者が信頼できる端末で承認する必要があります。',
+      states: {ready:'申請可能', requested:'承認待ち', claimed:'所有者が受け取り済み',
+        succeeded:'成功', failed:'失敗', canceled:'キャンセル済み', expired:'期限切れ',
+        invalid:'無効', unknown:'結果不明'},
       languages: '言語', preview: 'チームプレビュー · テストデータ専用',
       ready: '共有された項目を見る', readyText: '接続前にサーバーのアドレスを確認してください。接続後に開く項目を選べます。',
       server: 'サーバー', connect: '接続する', loading: '接続中…', invalid: 'リンクが無効です',
@@ -72,6 +109,8 @@
   let state = fragment ? 'ready' : 'invalid'
   let credentials = null, api = null, resources = [], current = null
   let revision = 0, mounted = false
+  let taskTurn = 0, taskTimer, taskMessage = '', tasks = [], confirming = null
+  const attempted = new Set()
 
   function clearItem() {
     revision++
@@ -91,6 +130,8 @@
     fragment = ''
     credentials = api = null
     resources = []
+    resetTasks()
+    attempted.clear()
     state = reason
     clearItem()
     if (mounted) render()
@@ -118,6 +159,11 @@
   document.addEventListener('freeze', leave)
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return
+    if (confirming) {
+      e.preventDefault()
+      cancelTask()
+      return
+    }
     if (current) {
       const { button } = current
       clearItem()
@@ -163,6 +209,11 @@
     const button = event.currentTarget
     if (!event.isTrusted || state !== 'connected' || !button.isConnected || document.hidden) return
     if (current?.button === button) return clearItem()
+    if (taskMessage === 'taskSending') return
+    if (tasks.length || taskMessage === 'taskLoading') {
+      resetTasks()
+      renderTasks()
+    }
     clearItem()
     const turn = revision
     $('status').textContent = ''
@@ -206,11 +257,135 @@
         else clock.textContent = words.seconds(left)
       }, 1000)
       hide.focus()
-    } catch {
+    } catch (error) {
       if (!valid(turn)) return
+      if (error?.status === 401 || error?.status === 403) return end()
       clearItem()
       $('status').textContent = words.unavailable
     }
+  }
+
+  function cancelTask() {
+    confirming = null
+    if (!mounted) return
+    $('taskConfirm').close()
+    $('taskSummary').textContent = ''
+  }
+  function resetTasks(message = '') {
+    taskTurn++
+    clearTimeout(taskTimer)
+    cancelTask()
+    tasks = []
+    taskMessage = message
+    if (mounted) {
+      $('tasks').replaceChildren()
+      $('taskStatus').textContent = ''
+    }
+  }
+  function taskActive(turn) {
+    return turn === taskTurn && state === 'connected' && credentials && !document.hidden
+  }
+  function describe(task) {
+    const expiry = new Date(task.expiresAt).toLocaleString(language)
+    return [task.vaultId + ' / ' + task.environment, task.resourceId,
+      words.taskExpires + ' · ' + expiry]
+  }
+  function renderTasks() {
+    clearTimeout(taskTimer)
+    const enabled = state === 'connected' && api?.memberTasks && api?.requestMemberTask
+    $('taskPanel').hidden = !enabled
+    if (!enabled) return
+    const turn = taskTurn
+    const now = Date.now()
+    const busy = taskMessage === 'taskLoading' || taskMessage === 'taskSending'
+    $('loadTasks').disabled = busy
+    $('loadTasks').textContent = taskMessage || tasks.length ? words.taskRefresh : words.taskLoad
+    $('taskStatus').textContent = taskMessage ? words[taskMessage] : ''
+    $('tasks').replaceChildren()
+    let deadline = Infinity
+    tasks = tasks.map((task, index) => {
+      const expired = task.expiresAt <= now
+      // Completion and uncertain outcomes must remain distinguishable from
+      // an unclaimed request that simply passed its deadline.
+      let label = task.state
+      if (expired && ['ready','requested'].includes(label)) label = 'expired'
+      else if (label === 'ready' && attempted.has(task.id)) label = 'unknown'
+      const row = node('li')
+      $('tasks').append(row)
+      if (expired || !task.id || ['expired','invalid','canceled'].includes(label)) {
+        if (confirming?.task === task) cancelTask()
+        row.textContent = words.states[label]
+        return {state:label}
+      }
+      deadline = Math.min(deadline, task.expiresAt)
+      const info = node('div')
+      info.id = 'task-' + index
+      const header = node('div',undefined,'taskHeader')
+      header.append(node('bdi',task.action),node('span',words.states[label],'tag'))
+      info.append(header, ...describe(task).map(text=>node('small',text)))
+      row.append(info)
+      if (label === 'ready') {
+        const review = node('button',words.taskReview)
+        review.type = 'button'
+        review.setAttribute('aria-describedby',info.id)
+        review.onclick = event => {
+          if (!event.isTrusted || !taskActive(turn) || !review.isConnected || attempted.has(task.id)) return
+          if (task.expiresAt <= Date.now()) return renderTasks()
+          clearItem()
+          confirming = { task, turn }
+          $('taskSummary').textContent = [task.action,...describe(task)].join('\n')
+          $('taskConfirm').showModal()
+        }
+        row.append(review)
+      }
+      return task
+    })
+    if (Number.isFinite(deadline)) taskTimer = setTimeout(() => {
+      if (taskActive(turn)) renderTasks()
+    }, Math.min(2147483647,Math.max(1,deadline - Date.now())))
+  }
+  async function loadTasks(event) {
+    if (!event.isTrusted || !taskActive(taskTurn) || !api.memberTasks || confirming ||
+        taskMessage === 'taskSending' || taskMessage === 'taskLoading') return
+    clearItem()
+    resetTasks('taskLoading')
+    renderTasks()
+    const turn = taskTurn
+    try {
+      const result = await api.memberTasks(location.origin, credentials)
+      if (!taskActive(turn)) return
+      tasks = result
+      taskMessage = tasks.length ? '' : 'taskEmpty'
+    } catch (error) {
+      if (!taskActive(turn)) return
+      if (error?.status === 401 || error?.status === 403) return end()
+      taskMessage = error?.status === 404 ? 'taskUnsupported' : 'taskError'
+    }
+    renderTasks()
+  }
+  async function submitTask(event) {
+    if (!event.isTrusted || !confirming || !$('taskConfirm').open) return
+    const { task, turn } = confirming
+    if (!taskActive(turn) || attempted.has(task.id)) return cancelTask()
+    if (task.expiresAt <= Date.now()) {
+      cancelTask()
+      return renderTasks()
+    }
+    attempted.add(task.id)
+    resetTasks('taskSending')
+    renderTasks()
+    const pending = taskTurn
+    try {
+      await api.requestMemberTask(location.origin, credentials, task)
+      if (!taskActive(pending)) return
+      taskMessage = task.expiresAt <= Date.now() ? 'taskConflict' : 'taskSent'
+    } catch (error) {
+      if (!taskActive(pending)) return
+      if (error?.status === 401 || error?.status === 403) return end()
+      taskMessage = error?.status === 409 ? 'taskConflict' : 'taskUncertain'
+    }
+    renderTasks()
+    $('loadTasks').focus()
   }
 
   function render() {
@@ -224,6 +399,7 @@
     const connected = state === 'connected'
     $('welcome').hidden = connected
     $('access').hidden = !connected
+    renderTasks()
     if (!connected) {
       const key = state === 'loading' ? 'ready' : state
       $('headline').textContent = words[key]
@@ -257,6 +433,10 @@
     mounted = true
     $('origin').textContent = location.origin
     $('connect').onclick = connect
+    $('loadTasks').onclick = loadTasks
+    $('taskCancel').onclick = cancelTask
+    $('taskConfirm').oncancel = cancelTask
+    $('taskSubmit').onclick = submitTask
     $('cancel').onclick = $('disconnect').onclick = () => end()
     for (const button of $('languages').children) {
       button.onclick = () => {

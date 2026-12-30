@@ -59,6 +59,24 @@
         <p data-copy="hint"></p>
         <p id="status" role="status"></p>
         <ul id="resources"></ul>
+        <section id="taskPanel" aria-labelledby="taskTitle" hidden>
+          <div class="accessHead">
+            <h2 id="taskTitle" data-copy="taskTitle"></h2>
+            <button id="loadTasks" type="button" aria-controls="tasks"></button>
+          </div>
+          <p data-copy="taskHint"></p>
+          <p id="taskStatus" role="status" aria-atomic="true"></p>
+          <ul id="tasks"></ul>
+        </section>
+        <dialog id="taskConfirm" aria-labelledby="confirmTitle" aria-describedby="taskSummary taskWarning">
+          <h2 id="confirmTitle" data-copy="confirmTitle"></h2>
+          <p id="taskSummary"></p>
+          <p id="taskWarning" data-copy="taskWarning"></p>
+          <div class="confirmActions">
+            <button type="button" id="taskCancel" data-copy="taskCancel" autofocus></button>
+            <button type="button" id="taskSubmit" data-copy="taskSubmit"></button>
+          </div>
+        </dialog>
       </section>
       <footer data-copy="privacy"></footer>
     </main>

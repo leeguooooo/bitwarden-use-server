@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { memberTasksRoute, ownerTasksRoute } from './tasks.js'
 import { ownerTeam, memberTeam, teamEvents, teamChanges } from './teams.js'
 import { sharesRoute, claimShare } from './shares.js'
 import { versionsRoute } from './versions.js'
@@ -129,6 +130,8 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     if (!match) throw 401
     if (searchParams.size) throw 400
     try { if (await body(req, 0)) throw 400 } catch { throw 400 }
+    if (p==='/v1/member/tasks' || p.startsWith('/v1/member/tasks/'))
+      return memberTasksRoute(db,match[1],m,p,req.headers.get('if-match'))
     return memberTeam(db,match[1],m,p,req.headers.get('if-match'))
   }
   const claim = p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim$/)
@@ -177,6 +180,12 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       if (error===401) throw 403
       throw error
     }
+  }
+  if (p==='/v1/team/tasks' || p.startsWith('/v1/team/tasks/')) {
+    if (searchParams.size) throw 400
+    const data=await body(req,1024)
+    if (m==='GET' && data) throw 400
+    return ownerTasksRoute(db,u,m,p,req.headers.get('if-match'),data ? JSON.parse(data) : undefined)
   }
   if (p === '/v1/team/changes' && m === 'GET') return teamChanges(db,u,searchParams)
   if (p === '/v1/team/events' && m === 'GET') return teamEvents(db,u,searchParams)

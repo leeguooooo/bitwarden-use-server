@@ -426,3 +426,30 @@ CREATE TRIGGER IF NOT EXISTS recovery_alert_retention_v2
    SELECT seq FROM recovery_alerts WHERE owner_id=NEW.owner_id AND delivered_at IS NOT NULL
    ORDER BY seq DESC LIMIT 1 OFFSET 250);
 END;
+
+-- An invitation to request one operation is independent of the encrypted
+-- envelopes used for reading. No command, executable or value lives here.
+CREATE TABLE IF NOT EXISTS team_tasks (
+ id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL, resource_id TEXT NOT NULL, version TEXT NOT NULL,
+ vault_id TEXT NOT NULL, environment TEXT NOT NULL, action TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('ready','requested','claimed','canceled','succeeded','failed')),
+ created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, requested_at INTEGER,
+ claimed_at INTEGER, finished_at INTEGER, attempt TEXT
+);
+CREATE INDEX IF NOT EXISTS team_tasks_owner ON team_tasks(owner_id,created_at);
+CREATE INDEX IF NOT EXISTS team_tasks_member ON team_tasks(owner_id,member_id,created_at);
+CREATE INDEX IF NOT EXISTS team_tasks_pending ON team_tasks(owner_id,state,expires_at);
+CREATE VIEW IF NOT EXISTS team_task_status AS
+ SELECT t.*, CASE
+   WHEN t.state='claimed' AND t.claimed_at+60000<=CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER) THEN 'unknown'
+   WHEN t.state NOT IN ('ready','requested') THEN t.state
+   WHEN t.expires_at<=CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER) THEN 'expired'
+   WHEN NOT EXISTS (SELECT 1 FROM team_active_members m JOIN team_resources r ON r.owner_id=m.owner_id
+      WHERE m.id=t.member_id AND m.owner_id=t.owner_id AND r.id=t.resource_id AND r.version=t.version
+        AND r.vault_id=t.vault_id AND r.environment=t.environment
+        AND NOT EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id))
+     THEN 'invalid'
+   ELSE t.state END AS effective
+ FROM team_tasks t;

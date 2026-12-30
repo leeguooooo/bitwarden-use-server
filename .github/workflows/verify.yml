@@ -43,6 +43,7 @@ jobs:
           python3 test/terminal.py --account
           python3 test/agent-terminal.py
           python3 -B test/recovery-terminal.py
+          python3 -B test/task-terminal.py
       - name: Local Cloudflare Worker + D1
         if: always() && !cancelled()
         run: node test/workerd.mjs --recovery
@@ -50,7 +51,7 @@ jobs:
         if: always() && !cancelled()
         run: |
           failed=0
-          for test in browser app-layout extension-browser recovery-browser recovery-alerts-browser editor-integrity-browser guides-browser i18n-browser security-browser item-browser share-browser team-browser team-viewer-browser; do
+          for test in browser app-layout extension-browser recovery-browser recovery-alerts-browser editor-integrity-browser guides-browser i18n-browser security-browser item-browser share-browser team-browser team-viewer-browser member-tasks-browser; do
             echo "::group::$test"
             node "test/$test.mjs" || failed=1
             echo "::endgroup::"

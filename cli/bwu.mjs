@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
+import { taskCommand, validTaskArgs } from './tasks.mjs'
 import { teamCommand, validTeamArgs, teamHelp } from './team.mjs'
 import { linkArgs, linkCommand } from './links.mjs'
 import { versionCommand, versionArgs } from './versions.mjs'
@@ -155,6 +156,10 @@ function help() {
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
   console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log(teamHelp(lang))
+  console.log('  task list | task grant <RESOURCE_ID> <MEMBER_ID> <ACTION> <MINUTES>')
+  console.log('  task bind <TASK_ID> -- <PROGRAM> [args...]')
+  console.log('  task cancel <TASK_ID> | task approve <TASK_ID>')
+  console.log(t('taskHelp'))
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  read kt://<UUID>/{username|password|notes|field/<NAME>} [--reveal]')
@@ -223,6 +228,7 @@ async function main() {
     (noArgs.includes(cmd) && args.length === 0) ||
     (cmd === 'review' && args.length===1 && args[0]==='--options') ||
     (cmd === 'team' && validTeamArgs(args)) ||
+    (cmd === 'task' && validTaskArgs(args)) ||
     (cmd === 'links' && linkArgs(args)) ||
     (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
@@ -263,6 +269,9 @@ async function main() {
   }
   pass = null
   if (cmd === 'read' || cmd === 'inject') return referenceCommand(cmd, args, vault, { ask, t })
+  if (cmd === 'task') return taskCommand(args, vault, {
+    home, principal:{origin:vault.origin,email:config.email}, ask, t, lang,
+  })
   if (cmd === 'team') return teamCommand(args, vault, { ask, lang })
   if (cmd === 'links') return linkCommand(args,vault,{ask,safe,t})
   if (cmd === 'versions') return versionCommand(args, vault, { ask, safe, t })
