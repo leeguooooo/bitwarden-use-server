@@ -123,6 +123,7 @@ jobs:
         run: |
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern keytomo-extension.zip
           grep '  keytomo-extension.zip$' SHA256SUMS | sha256sum -c -
+          mkdir -p dist
           unzip -q keytomo-extension.zip -d dist/extension
       - name: Load the shipped extension in a fresh Edge profile
         run: |
