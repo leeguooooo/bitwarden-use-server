@@ -117,3 +117,17 @@ test('a page with only a password field receives no username',async()=>{
   await fillLogin(api,tab,account('fixture'),()=>true)
   assert.deepEqual(calls[1].args,[tab.url,'','fake-fixture','password',false])
 })
+
+test('browsers without document targeting receive no credentials',async()=>{
+  const item=account('synthetic')
+  for (const documentId of [null,undefined,'',42,' ']) {
+    const { api }=mock()
+    const seen=[]
+    api.scripting.executeScript=async ({args})=>{
+      seen.push(args)
+      return [{frameId:0,result:'login',documentId}]
+    }
+    await assert.rejects(fillLogin(api,tab,item,()=>true),/无法确认目标文档/)
+    assert.deepEqual(seen,[[tab.url,'','','login',true]])
+  }
+})

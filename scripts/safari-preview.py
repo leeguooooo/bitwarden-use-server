@@ -30,7 +30,10 @@ run('node', 'scripts/extension.mjs', '--safari')
 with tempfile.TemporaryDirectory(prefix='kt-safari-') as temp:
     base = Path(temp)
     products = base / 'products'
-    run('xcrun', 'safari-web-extension-packager', source, '--app-name', 'KeyTomo',
+    tool = 'safari-web-extension-packager'
+    if subprocess.run(['xcrun', '--find', tool], capture_output=True).returncode:
+        tool = 'safari-web-extension-converter'  # Xcode 16
+    run('xcrun', tool, source, '--app-name', 'KeyTomo',
         '--bundle-identifier', app_id, '--project-location', base, '--swift',
         '--copy-resources', '--no-open', '--no-prompt', '--' + target + '-only')
     project = one(base.rglob('*.xcodeproj'))

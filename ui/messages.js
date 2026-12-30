@@ -478,6 +478,11 @@ export const messages = {
     'The page or account changed. Select again.',
     'ページまたはアカウントが変わりました。選び直してください。',
   ],
+  documentUnavailable: [
+    '浏览器无法确认目标文档，未填入任何内容',
+    'The browser could not verify the target document. Nothing was filled.',
+    'ブラウザで対象のページを確認できなかったため、入力しませんでした。',
+  ],
   unsafe: [
     '请检查当前页面是否只有一个安全的登录表单',
     'Check that the page has exactly one secure login form.',

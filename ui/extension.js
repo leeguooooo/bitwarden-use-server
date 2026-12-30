@@ -19,10 +19,13 @@ export async function fillLogin(api, tab, item, stillSelected, mode='login') {
   await check()
   // Preflight receives the destination and action only. Never send the saved
   // credentials, including the TOTP seed, to determine which field is eligible.
+  const unavailable = () => { throw Error('浏览器无法确认目标文档，未填入任何内容') }
+  if (typeof api.scripting?.executeScript !== 'function') unavailable()
   const probe=await api.scripting.executeScript({
     target:{tabId,frameIds:[0]},world:'ISOLATED',func:fillForm,args:[url,'','',mode,true],
   })
-  if (probe.length!==1 || !probe[0]?.documentId || probe[0].frameId!==0 || probe[0].error) changed()
+  if (probe?.length!==1 || probe[0]?.frameId!==0 || probe[0].error) changed()
+  if (typeof probe[0].documentId !== 'string' || !probe[0].documentId.trim()) unavailable()
   const {documentId,result}=probe[0]
   if (!['username','otp','login','password'].includes(result) ||
       (result!==mode && !(mode==='login' && result==='password'))) unsafe()
