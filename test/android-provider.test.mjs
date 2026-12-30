@@ -83,6 +83,9 @@ test('generated project provider has private one-use picker and protected servic
   assert.doesNotMatch(store, /private\.encoded|PKCS8|setKeyEntry|Log\./)
   assert.match(source('../test/java/dev/keytomo/passkeys/AssociationTest.kt'), /wrongCertificate/)
   const kt = source('java/dev/keytomo/autofill/Provider.kt')
+  assert.match(kt, /View.AUTOFILL_HINT_PASSWORD in hints &&/)
+  assert.match(kt, /it == View.AUTOFILL_HINT_PASSWORD \|\| it == "passwordAuto"/)
+  assert.doesNotMatch(kt, /node\.(?:text|hint|idEntry)\b/)
   for (const key of [
     'FLAG_ONE_SHOT',
     'EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET',

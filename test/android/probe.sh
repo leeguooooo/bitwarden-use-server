@@ -54,7 +54,7 @@ const manifest=root+'/app/src/main/AndroidManifest.xml'
 writeFileSync(manifest,readFileSync(manifest,'utf8').replaceAll('@mipmap/ic_launcher','@android:drawable/ic_lock_lock'))
 const src=root+'/app/src/main/java/dev/keytomo/autofill/Provider.kt'
 const kt=readFileSync(src,'utf8').split('\n').map((line,i)=>{
- if (line.includes('val roles = node.autofillHints')) return '            android.util.Log.i("KeyTomoProbe","roles="+node.autofillHints?.contentToString()+" resource="+node.idEntry+" class="+node.className+" type="+node.inputType)\n'+line
+ if (line.includes('val hints = node.autofillHints')) return '            android.util.Log.i("KeyTomoProbe","roles="+node.autofillHints?.contentToString()+" resource="+node.idEntry+" class="+node.className+" type="+node.inputType)\n'+line
  if(i>130)return line
  return line.replace(/return (false|null)$/,(_,result)=>'return run { android.util.Log.i("KeyTomoProbe","declined at '+(i+1)+'"); '+result+' }')
 }).join('\n').replace('}.getOrNull()\n        if (!signal', '}.onFailure { android.util.Log.i("KeyTomoProbe",it.javaClass.name) }.getOrNull()\n        if (!signal')
