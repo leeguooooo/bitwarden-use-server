@@ -18,12 +18,12 @@ def exchange(**message):
     assert reply
     return reply
 
-def drive(args, steps, final, ok=True):
+def drive(args, steps, final, ok=True, command_name='task'):
     fd, terminal=pty.openpty()
     command=[os.environ['TEST_KEYTOMO']] if 'TEST_KEYTOMO' in os.environ else ['node','cli/bwu.mjs']
     member = args[0] in ('inbox','request')
     child_env = {**env,'HOME':str(requester)} if member else env
-    child=subprocess.Popen([*command,'--lang','en','task',*args],env=child_env,
+    child=subprocess.Popen([*command,'--lang','en',command_name,*args],env=child_env,
                            stdin=terminal,stdout=terminal,stderr=terminal)
     os.close(terminal)
     transcript=b''
@@ -85,6 +85,7 @@ with tempfile.TemporaryDirectory() as temp:
         drive(action,[(prompt,lambda match:match[1].decode())],b'local program succeeded')
         assert exchange(action='status',id=task)=='succeeded'
         drive(['inbox'],[],b'Succeeded')
+        drive(['review',data['member']],[],b'1 / 1 / 1 / 0',command_name='team')
         drive(action,[],b'Task not authorized',False)
         print('Real terminal grant, local binding, cancellation, single delivery and no member read verified')
     finally:

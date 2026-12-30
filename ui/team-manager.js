@@ -532,6 +532,36 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     const guests=members.filter(x=>x.sponsorId===m.id)
     const subjects=[m,...guests]
     const affected=new Map(subjects.map(x=>[x.id,x]))
+    let usage
+    try { usage=await team.taskReview(selected.id,subjects) } catch { /* An old server has no task log. */ }
+    if (!live()) return
+    const activity=el('section',null,{className:'taskReviewHistory'})
+    activity.append(el('h3',manageTasks()))
+    if (!usage) activity.append(el('p',tr('Task history unavailable. Check separately.',
+      '任务记录不可用，请另行核对。','タスク履歴を取得できません。別途確認してください。')))
+    else {
+      activity.append(el('p',tr(
+        'Task requests do not prove that members read values. Check uncertain results with the target service.',
+        '申请任务不能证明成员读取过变量值。结果未知时，请到目标服务核对。',
+        'タスクの申請は値の閲覧を意味しません。結果不明の場合は実行先で確認してください。')))
+      for (const row of usage) {
+        const box=el('div',null,{className:'shelfRow'})
+        box.append(el('strong',memberName(affected.get(row.memberId))))
+        const line=(label,value)=>box.append(el('small',label+' · '+value))
+        line(tr('Grants','任务授权','許可'),row.granted)
+        line(tr('Requests','任务申请','申請'),row.requested)
+        line(tr('Starts authorized','允许启动','起動許可'),row.dispatched)
+        line(tr('Outcome unknown','结果未知','結果不明'),row.uncertain)
+        if (row.lastDispatchAt!==null)
+          line(tr('Latest start authorization','最近允许启动时间','直近の起動許可'),new Date(row.lastDispatchAt).toLocaleString(locale))
+        for(const task of row.active)
+          line(taskState()[task.state],task.action+' · '+task.id)
+        activity.append(box)
+      }
+      if (usage.some(row=>row.active.length))
+        activity.append(button(manageTasks(),event=>{ if (event.isTrusted && live()) return taskManager(team) }))
+    }
+    main.append(activity)
     const actual=events.filter(e=>affected.has(e.memberId)).sort((a,b)=>a.at-b.at)
     const assigned=resources.filter(r=>r.memberIds.some(id=>affected.has(id)))
     const changesByResource=new Map()

@@ -352,6 +352,31 @@ export function teamClient(vault,getKey) {
     return rows
   }
   return {
+    async taskReview(memberId,people) {
+      check(isId(memberId) && snapshot && Array.isArray(people))
+      const ids=new Set(people.map(m=>m.id))
+      check(ids.has(memberId) && ids.size===people.length)
+      const out=await request('/tasks/review/'+memberId)
+      check(out.orgId===snapshot.orgId && out.memberId===memberId && Array.isArray(out.rows) && out.rows.length===ids.size)
+      const taskIds=new Set()
+      return out.rows.map(row=>{
+        check(ids.delete(row.memberId) && Object.keys(row).length===7)
+        const {granted,requested,dispatched,uncertain,lastDispatchAt,active}=row
+        check([granted,requested,dispatched,uncertain].every(n=>Number.isSafeInteger(n) && n>=0))
+        check(granted>=requested && requested>=dispatched && requested>=uncertain)
+        check(dispatched ? taskTime(lastDispatchAt) : lastDispatchAt===null)
+        check(Array.isArray(active) && active.length<=granted)
+        for(const task of active) {
+          check(Object.keys(task).length===6 && isId(task.id) && !taskIds.has(task.id) &&
+            isId(task.resourceId) && typeof task.action==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(task.action) &&
+            ['ready','requested','claimed'].includes(task.state) && taskTime(task.expiresAt) &&
+            (task.dispatchAt===null || (task.state==='claimed' && taskTime(task.dispatchAt))))
+          taskIds.add(task.id)
+        }
+        check(taskIds.size<=100)
+        return row
+      })
+    },
     eventsPage: options => auditPage(false,options),
     changesPage: options => auditPage(true,options),
     async overview({history=true}={}) {

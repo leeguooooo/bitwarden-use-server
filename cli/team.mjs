@@ -3,6 +3,14 @@ import { parseMemberLink } from '../ui/team-client.js'
 import { CliError } from './language.mjs'
 
 const messages = {
+  taskUnknownHistory: ['Task history unavailable. Check separately.', '任务记录不可用，请另行核对。', 'タスク履歴を取得できません。別途確認してください。'],
+  taskEvidence: ['A task does not show that the member saw a secret. Verify uncertain outcomes at the destination.',
+    '任务记录不能证明成员看过明文。结果未知时请到目标系统核对。','タスク履歴からメンバーの平文閲覧は判断できません。結果不明の場合は実行先で確認してください。'],
+  taskCounts: ['Tasks · grants / requests / starts authorized / uncertain', '任务 · 授权 / 申请 / 允许启动 / 结果未知', 'タスク · 許可 / 申請 / 起動許可 / 結果不明'],
+  lastDispatch: ['Latest start authorization', '最近允许启动时间', '直近の起動許可'],
+  taskCancelable: ['Can cancel with', '可取消', '取り消し可能'],
+  taskClaimed: ['Already claimed. Check outcome', '已接手，请核对结果', '引き受け済み。結果を確認してください'],
+
   help: ['Team preview for synthetic data. Values are never printed.', '团队预览仅用于合成数据，变量值不会显示。', 'チームプレビューはテストデータ専用です。値は表示しません。'],
   groups: ['Reader groups', '读者组', '閲覧グループ'],
   label: ['Group name (hidden)', '组名（隐藏输入）', 'グループ名（非表示）'],
@@ -267,7 +275,7 @@ function auditPage({orgId, data, through, next}, cursor, changes) {
   return {orgId, through, next, data:rows}
 }
 
-function review(member, snapshot, t) {
+function review(member, snapshot, t, taskSummary) {
   const {members, resources, events, changes} = snapshot
   const people = [member, ...members.filter(m => m.kind === 'guest' && m.sponsorId === member.id)]
   const history = new Map(people.map(m => [m.id, {membership:[], items:new Map()}]))
@@ -306,9 +314,18 @@ function review(member, snapshot, t) {
   }
   console.log(t('evidence'))
   console.log(t('distinguish'))
+  console.log(t(taskSummary ? 'taskEvidence' : 'taskUnknownHistory'))
   for (const m of people) {
     const {membership, items} = history.get(m.id)
     console.log(m === member ? memberName(m,members,t) : t('sponsored') + ' · ' + memberName(m,members,t))
+    const usage = taskSummary?.find(row=>row.memberId===m.id)
+    if (usage) {
+      console.log(t('taskCounts'),[usage.granted,usage.requested,usage.dispatched,usage.uncertain].join(' / '))
+      if (usage.lastDispatchAt!==null) console.log(t('lastDispatch'),timestamp(usage.lastDispatchAt))
+      for (const job of usage.active)
+        console.log(job.state==='claimed' ? t('taskClaimed') : t('taskCancelable')+' · keytomo task cancel',
+          job.id, '·', job.action, '·', job.resourceId, '·', timestamp(job.expiresAt))
+    }
     if (!membership.some(row => row.kind === 'invite') ||
         (snapshot.changeCount != null && snapshot.changeCount !== rows.length)) console.log(t('unknown'))
     for (const row of membership) {
@@ -493,7 +510,12 @@ export async function teamCommand(args, vault, { ask, lang }) {
     }
     if (verb === 'review' || verb === 'revoke') {
       const member = find(members,first)
-      review(member,snapshot,t)
+      let tasks
+      if (team.taskReview) {
+        try { tasks=await team.taskReview(first,members.filter(m=>m.id===first || m.sponsorId===first)) }
+        catch { /* Old servers must not appear to have zero activity. */ }
+      }
+      review(member,snapshot,t,tasks)
       if (verb === 'review') return
       if (!member.active) fail('missing')
       console.error(t('revoke'),member.id)

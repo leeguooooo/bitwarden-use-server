@@ -46,6 +46,28 @@ export async function memberTasksRoute(db,token,method,path,version) {
 }
 
 export async function ownerTasksRoute(db,u,method,path,version,input) {
+  const subject=path.match(/^\/v1\/team\/tasks\/review\/([^/]+)$/)?.[1]
+  if (subject && method==='GET') {
+    if (!uuid(subject)) throw 400
+    // Keep execution authorization separate from recipient ciphertext
+    // receipts. Include inactive people and closed tasks, even beyond the
+    // latest task page. Only the bounded active set needs per-task detail.
+    const {results}=await db.read(`SELECT m.id AS memberId,
+        COUNT(t.id) AS granted,COUNT(t.requested_at) AS requested,
+        COUNT(s.task_id) AS dispatched,
+        COUNT(CASE WHEN t.effective='unknown' THEN 1 END) AS uncertain,
+        MAX(s.started_at) AS lastDispatchAt,
+        json_group_array(json_object('id',t.id,'action',t.action,'state',t.effective,
+          'resourceId',t.resource_id,'expiresAt',t.expires_at,'dispatchAt',s.started_at))
+          FILTER (WHERE t.effective IN ('ready','requested','claimed')) AS active
+      FROM team_members m
+      LEFT JOIN team_task_status t ON t.owner_id=m.owner_id AND t.member_id=m.id
+      LEFT JOIN team_task_starts s ON s.task_id=t.id
+      WHERE m.owner_id=? AND (m.id=? OR m.sponsor_id=?)
+      GROUP BY m.id ORDER BY m.id`,u.id,subject,subject).all()
+    if (!results.some(row=>row.memberId===subject)) throw 404
+    return {orgId:u.id,memberId:subject,rows:results.map(row=>({...row,active:JSON.parse(row.active)}))}
+  }
   if (path==='/v1/team/tasks' && method==='GET') {
     const {results}=await db.read(`SELECT ${fields} FROM team_task_status t WHERE t.owner_id=? ${order}`,u.id).all()
     return {orgId:u.id,tasks:results}

@@ -111,6 +111,17 @@ try {
   const first=await grant()
   assert.equal(writes,1)
   await requestMemberTask(origin,requester,first)
+  stage='review sponsored tasks separately from reads'
+  await click('Back to team')
+  await tools.locator('.teamResource').filter({hasText:'Direct reader'}).getByRole('button',{name:'Review access'}).click()
+  const activity=tools.locator('.taskReviewHistory')
+  await activity.getByText(/Requests · 1/).waitFor()
+  assert.equal(await activity.locator('.shelfRow').count(),2)
+  assert.ok((await activity.innerText()).includes(first.id))
+  assert.ok(!(await activity.innerText()).includes(secret))
+  await activity.getByRole('button',{name:'One-time tasks'}).click()
+  stage='cancel after reviewing the task'
+  await project.waitFor()
   await click('Refresh tasks')
   await tools.getByText('Awaiting approval',{exact:true}).waitFor()
   await click('Cancel task')
