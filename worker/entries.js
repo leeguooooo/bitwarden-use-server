@@ -1,4 +1,4 @@
-import { attachments } from './storage.js'
+import { attachments, replacementFiles } from './storage.js'
 
 const cipher = (row, files) => ({
   folderId: null,
@@ -98,12 +98,9 @@ export async function entries(db, user, method, id, b, version) {
   const previous = old ? JSON.parse(old.body) : null
   item.folderId = Object.hasOwn(b, 'folderId') ? b.folderId : previous?.folderId ?? null
   if (!old && b.attachments?.length) throw 422
-  if (
-    old &&
-    previous.key !== item.key &&
-    (await db('SELECT 1 FROM files WHERE entry_id=? AND data IS NOT NULL', id).first())
-  )
-    throw 409
+  const replacements = old && (previous.key !== item.key || b.attachments2 != null)
+    ? await replacementFiles(db, id, b.attachments2, version, item.key)
+    : null
   // Allocate distinct versions even when multiple edits happen in one second.
   const updated = new Date(
     Math.max(Math.floor(Date.now() / 1000) * 1000, old ? Date.parse(old.updated) + 1000 : 0),
@@ -127,6 +124,20 @@ export async function entries(db, user, method, id, b, version) {
         ...args,
       )
     : db('INSERT INTO entries SELECT ?,?,?,? WHERE ' + guard, row.id, row.body, updated, updated, ...args)
-  if (!(await stmt.run()).meta.changes) throw 409
+  if (replacements) {
+    // D1 batches are transactional. Both updates use the same version and
+    // folder preconditions. Updating name/wrapped never fires the data trigger.
+    // Upload and delete do change the parent revision, invalidating stale edits.
+    const metadata = db(
+      `UPDATE files SET (name,wrapped) = (
+         SELECT json_extract(value,'$.fileName'),json_extract(value,'$.key')
+         FROM json_each(?) WHERE key=files.id
+       ) WHERE entry_id=? AND data IS NOT NULL AND
+       EXISTS (SELECT 1 FROM entries WHERE id=? AND updated=? AND ${guard})`,
+      replacements, id, id, old.updated, ...args,
+    )
+    const [, saved] = await db.batch([metadata, stmt])
+    if (!saved.meta.changes) throw 409
+  } else if (!(await stmt.run()).meta.changes) throw 409
   return cipher(row, await attachments(db, row.id))
 }

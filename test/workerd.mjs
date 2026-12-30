@@ -83,7 +83,14 @@ try {
   const updated = await v.save({ ...item, folderId: folder.id })
   const attachment = new File(['synthetic'], 'sample.txt')
   await v.storage().upload(updated, attachment)
+  const route = '/api/ciphers/' + item.id
+  const raw = await v.request(route)
+  const [file] = raw.attachments
+  const edit = { ...raw, attachments2: { [file.id]: file }, lastKnownRevisionDate: raw.revisionDate, favorite: true }
+  await v.request(route, 'PUT', edit)
+  await assert.rejects(v.request(route, 'PUT', edit))
   const [entry] = await v.list()
+  assert.equal(entry.favorite, true)
   assert.equal(entry.folderId, folder.id)
   assert.equal(new TextDecoder().decode(await v.storage().download(entry, entry.attachments[0])), 'synthetic')
   const other = new Vault(host)

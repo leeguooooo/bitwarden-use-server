@@ -18,6 +18,7 @@ async function body(req, limit = 262144) {
 }
 async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   const db = (sql, ...args) => (args.length ? env.DB.prepare(sql).bind(...args) : env.DB.prepare(sql))
+  db.batch = (statements) => env.DB.batch(statements)
   const m = req.method
   // Trusted-device login is not available for this personal vault.
   if (m === 'GET' && p === '/api/devices/knowndevice') return false

@@ -15,13 +15,6 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Bitwarden CLI 2026.11.2
-        if: always() && !cancelled()
-        run: |
-          curl -fqLsS --retry 2 -o "$RUNNER_TEMP/bw.zip" https://github.com/bitwarden/clients/releases/download/cli-v2026.11.2/bw-oss-linux-2026.11.2.zip
-          echo "c03ed7f6612a39e9850b53db9154358e301679a162b06f31acd428be3fa6bd88  $RUNNER_TEMP/bw.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/bw.zip" -d "$RUNNER_TEMP/bw-bin"
-          BW_BIN="$RUNNER_TEMP/bw-bin/bw" node test/interop.mjs --bw
       - name: Install isolated test tools
         run: |
           npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0 ws@8.19.0 wrangler@4.151.3
@@ -51,6 +44,13 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Bitwarden CLI 2026.11.2
+        if: always() && !cancelled()
+        run: |
+          curl -fqLsS --retry 2 -o "$RUNNER_TEMP/bw.zip" https://github.com/bitwarden/clients/releases/download/cli-v2026.11.2/bw-oss-linux-2026.11.2.zip
+          echo "c03ed7f6612a39e9850b53db9154358e301679a162b06f31acd428be3fa6bd88  $RUNNER_TEMP/bw.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/bw.zip" -d "$RUNNER_TEMP/bw-bin"
+          BW_BIN="$RUNNER_TEMP/bw-bin/bw" node test/interop.mjs --bw
       - name: KeyTomo MV3 and official Bitwarden 2026.11.3 browser extension
         if: always() && !cancelled()
         run: |

@@ -42,6 +42,28 @@ function encryptedSize(value, limit) {
   return n + 49
 }
 
+// An official edit can re-encrypt the item key and all attachment metadata.
+// Only the client can authenticate/decrypt the envelopes. The server requires
+// the complete current set of IDs, with no other parent or pending upload.
+export async function replacementFiles(db, id, supplied, version, key) {
+  const rows = (await db('SELECT id FROM files WHERE entry_id=? AND data IS NOT NULL', id).all()).results
+  if (!rows.length && supplied == null) return null
+  if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) ||
+      rows.length !== Object.keys(supplied).length) throw 409
+  if (!rows.length) return null
+  if (!version || !key) throw 409
+  if (encryptedSize(key, 512) !== 129) throw 422
+  const replacements = {}
+  for (const row of rows) {
+    if (!Object.hasOwn(supplied, row.id)) throw 409
+    const file = supplied[row.id]
+    encryptedSize(file?.fileName, 2048)
+    if (encryptedSize(file?.key, 512) !== 129) throw 422
+    replacements[row.id] = { fileName: file.fileName, key: file.key }
+  }
+  return JSON.stringify(replacements)
+}
+
 export async function folderRoute(db, m, id, input, version, strict) {
   if (!id && m === 'GET') return { data: await folders(db), object: 'list', continuationToken: null }
   const old = id && (await db('SELECT * FROM folders WHERE id=?', id).first())

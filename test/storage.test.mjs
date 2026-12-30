@@ -128,3 +128,47 @@ test('cross-account restore preserves encrypted names and contents, duplicate re
   assert.equal(new TextDecoder().decode(await target.storage().download(restored, file)), await source.text())
   assert.equal((await previewBackup(backup, password, await target.list(), target)).duplicates, 1)
 })
+
+test('attachment metadata edits require a full versioned set and roll back with the parent', async (t) => {
+  const { v, db } = await setup(t)
+  const s = v.storage()
+  const item = await v.save(sample)
+  await s.upload(item, source)
+  await s.upload((await v.list())[0], new File(['second'], 'second.txt'))
+  const path = '/api/ciphers/' + item.id
+  const raw = await v.request(path)
+  const [a, b] = raw.attachments
+  const edit = (changes) => v.request(path, 'PUT', {
+    ...raw, lastKnownRevisionDate: raw.revisionDate, ...changes,
+  })
+  const set = { [a.id]: a, [b.id]: b }
+  const before = () => db.prepare('SELECT id,name,wrapped FROM files ORDER BY id').all()
+  const initial = before()
+  for (const changes of [
+    { key: a.key },
+    { attachments2: { [a.id]: a } },
+    { attachments2: { [a.id]: a, [crypto.randomUUID()]: b } },
+    { attachments2: { ...set, [b.id]: { ...b, fileName: 'plain' } } },
+    { attachments2: { ...set, [b.id]: { ...b, key: a.fileName } } },
+    { attachments2: set, lastKnownRevisionDate: null },
+    { attachments2: set, lastKnownRevisionDate: item.revisionDate },
+    { attachments2: { [a.id]: b, [b.id]: a }, folderId: crypto.randomUUID() },
+  ]) {
+    await assert.rejects(edit(changes))
+    assert.deepEqual(before(), initial)
+    assert.equal((await v.request(path)).revisionDate, raw.revisionDate)
+  }
+  db.exec("CREATE TRIGGER reject_edit BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT,'rollback'); END")
+  await assert.rejects(edit({ attachments2: { [a.id]: b, [b.id]: a } }))
+  db.exec('DROP TRIGGER reject_edit')
+  assert.deepEqual(before(), initial)
+  const saved = await edit({ attachments2: set, favorite: true })
+  assert.notEqual(saved.revisionDate, raw.revisionDate)
+  await assert.rejects(edit({ attachments2: set }))
+  const [current] = await v.list()
+  assert.equal(current.favorite, true)
+  for (const f of current.attachments) {
+    const expected = f.fileName === source.name ? await source.text() : 'second'
+    assert.equal(new TextDecoder().decode(await s.download(current, f)), expected)
+  }
+})
