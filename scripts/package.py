@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = 'v24.24.0'
 # https://nodejs.org/dist/v24.24.0/SHASUMS256.txt
 DIGESTS = {
+    'win-arm64': 'e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f',
+    'win-x64': '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc',
     'darwin-arm64': 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
     'darwin-x64': '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
     'linux-arm64': 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8',
@@ -89,7 +91,8 @@ def copy_source(dest, revision, source=None):
 
 def runtime(target, dest, cache):
     prefix = f'node-{NODE}-{target}'
-    archive = cache / (prefix + '.tar.gz')
+    windows = target.startswith('win-')
+    archive = cache / (prefix + ('.zip' if windows else '.tar.gz'))
     if not archive.exists():
         with tempfile.NamedTemporaryFile(dir=cache) as tmp:
             subprocess.run(['curl', '-q', '-fsSL', '--proto', '=https', '--retry', '3',
@@ -100,6 +103,12 @@ def runtime(target, dest, cache):
             os.link(tmp.name, archive)
     if digest(archive) != DIGESTS[target]:
         raise ValueError(f'Invalid runtime archive: {archive.name}')
+    if windows:
+        with zipfile.ZipFile(archive) as runtime_zip:
+            for name in ['node.exe', 'LICENSE']:
+                with runtime_zip.open(prefix + '/' + name) as binary, (dest / name).open('xb') as output:
+                    shutil.copyfileobj(binary, output)
+        return
     members = {prefix + '/bin/node': 'node', prefix + '/LICENSE': 'LICENSE'}
     with tarfile.open(archive, 'r|gz') as tar:
         for entry in tar:
@@ -134,6 +143,19 @@ def bundle(source, out, target=None):
                 info.mode = 0o755 if name.startswith('bin/') or name == 'runtime/node' else 0o644
                 with path.open('rb') as payload:
                     tar.addfile(info, payload)
+
+
+def windows_bundle(source, out):
+    launcher = (b'@echo off\r\nsetlocal DisableDelayedExpansion\r\n'
+                b'"%~dp0runtime\\node.exe" "%~dp0cli\\bwu.mjs" %*\r\n'
+                b'exit /b %errorlevel%\r\n')
+    with zipfile.ZipFile(out, 'x', compression=zipfile.ZIP_DEFLATED) as package:
+        for path, name in files(source):
+            if name.startswith(('bin/', 'dist/')) or name == 'install.sh':
+                continue
+            package.write(path, 'keytomo/' + name)
+        for cmd in ('keytomo', 'bwu', 'keytuft'):
+            package.writestr('keytomo/' + cmd + '.cmd', launcher)
 
 
 def extension(source, out, version, firefox=False):
@@ -203,7 +225,10 @@ def main():
             node = src / 'runtime'
             node.mkdir()
             runtime(target, node, args.cache)
-            bundle(src, out / f'keytomo-{target}.tar.gz', target)
+            if target.startswith('win-'):
+                windows_bundle(src, out / f'keytomo-{target}.zip')
+            else:
+                bundle(src, out / f'keytomo-{target}.tar.gz', target)
             shutil.rmtree(node)
         checksums(out)
         out.rename(args.out)

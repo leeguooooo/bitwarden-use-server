@@ -51,3 +51,9 @@ python3 scripts/package.py --version v0.3.1-preview.1
 - GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用 contents:write 将文件上传到该提交对应的既有私有草稿。若目标不是草稿或提交不匹配会停止。工作流不会创建标签、发布版本、部署或上传应用商店。
 
 选择 verify_draft 时，工作流从当前提交对应的私有预发布草稿下载候选包，在四种系统和架构上检查安装、兼容命令和临时库读写。Linux x64 另测从 0.2.3 升级后是否保留原有命令、配置和部署目录。此模式不会上传或替换草稿资产。
+
+## Windows CLI 候选包
+
+解压与处理器对应的 `keytomo-win-x64.zip` 或 `keytomo-win-arm64.zip`，先用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 和发行版 SHA256SUMS 对照。进入解压后的 keytomo 目录，运行 `.\keytomo.cmd --lang zh-CN help`。同目录包含 bwu.cmd 和 keytuft.cmd，不会覆盖系统里已有的命令。不要将密码写入命令行参数。命令包自带校验过的 Node.js 运行时。
+
+Windows 的登录、文件权限及一次性程序授权仍需单独验收。不要在 Windows 使用依赖 POSIX 文件权限的程序授权功能。Windows 客户端安装程序与此 CLI 包独立。

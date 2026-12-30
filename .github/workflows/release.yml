@@ -133,3 +133,45 @@ jobs:
           done
           "$HOME/.local/bin/keytomo" help >/dev/null
           TEST_KEYTOMO="$root/bin/keytomo" python3 test/terminal.py --account
+
+  windows-cli:
+    if: inputs.verify_draft
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x64
+          - runner: windows-11-arm
+            target: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - name: Read back the draft and verify the Windows CLI on its target architecture
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:VERSION -notmatch '^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$') { throw "Unexpected tag" }
+          $sha = gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json targetCommitish,isDraft --jq 'select(.isDraft)|.targetCommitish'
+          if ($sha -ne $env:GITHUB_SHA) { throw "Mismatched draft revision" }
+          $asset = "keytomo-win-$env:TARGET.zip"
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern $asset --pattern SHA256SUMS
+          if ($LASTEXITCODE) { throw "Download failed" }
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ((Get-Content SHA256SUMS) -cnotcontains "$hash  $asset") { throw "Checksum mismatch" }
+          Expand-Archive $asset -DestinationPath 'test install'
+          $root = Resolve-Path 'test install/keytomo'
+          if ((Get-Content "$root/RELEASE")[1] -ne $env:GITHUB_SHA) { throw "Wrong commit" }
+          if ((& "$root/runtime/node.exe" -p process.arch) -ne $env:TARGET) { throw "Wrong architecture" }
+          foreach ($command in 'keytomo','keytuft','bwu') {
+            $text = & "$root/$command.cmd" --lang en help
+            if ($LASTEXITCODE -or -not ($text -match 'archive restore')) { throw "$command help failed" }
+            $pin = & "$root/$command.cmd" generate --pin
+            if ($LASTEXITCODE -or $pin -notmatch '^[0-9]{6}$') { throw "$command generate failed" }
+          }

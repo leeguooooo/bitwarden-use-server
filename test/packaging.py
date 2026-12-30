@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -55,6 +56,23 @@ class PackagingTests(unittest.TestCase):
             self.assertIn(f'--lang {lang} setup', command)
             self.assertLess(command.index('-c install.sh.sha256'), command.index('sh install.sh "$version"'))
             subprocess.run(['sh', '-n'], input=command, text=True, check=True)
+
+    def test_windows_launchers(self):
+        src = self.work / 'src'
+        src.mkdir()
+        for name in ['runtime/node.exe', 'dist/manifest.json', 'bin/bwu', 'cli/bwu.mjs']:
+            path = src / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b'fixture')
+        package = self.work / 'windows.zip'
+        packaging.windows_bundle(src, package)
+        with zipfile.ZipFile(package) as archive:
+            self.assertEqual(len(archive.namelist()), 5)
+            for cmd in ('keytomo', 'keytuft', 'bwu'):
+                content = archive.read('keytomo/' + cmd + '.cmd')
+                self.assertIn(b'@echo off\r\n', content)
+                self.assertNotIn(b'\n', content.replace(b'\r\n', b''))
+                self.assertIn(b'%~dp0runtime\\node.exe', content)
 
     def test_bad_node_checksum(self):
         target='linux-x64'

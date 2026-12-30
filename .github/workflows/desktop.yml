@@ -2,13 +2,18 @@ name: Desktop installation candidates
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: Exact draft tag to stage, or check-only
+        required: true
+        type: string
+        default: check-only
       target:
         description: Desktop target
         type: choice
         options: [both, linux, windows]
         default: both
 permissions:
-  contents: read
+  contents: write
 jobs:
   desktop:
     strategy:
@@ -85,14 +90,17 @@ jobs:
         run: |
           set -eu
           mkdir desktop-output
-          cp src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ runner.os == 'Linux' && 'deb' || 'exe' }} desktop-output/
+          src=(src-tauri/target/release/bundle/${{ matrix.bundle }}/*.${{ runner.os == 'Linux' && 'deb' || 'exe' }})
+          test "${#src[@]}" = 1
+          file="KeyTomo-${{ runner.os }}-x64-unsigned.${{ runner.os == 'Linux' && 'deb' || 'exe' }}"
+          cp "${src[0]}" "desktop-output/$file"
           cd desktop-output
-          echo "$GITHUB_SHA" > revision.txt
-          sha256sum * > SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: keytomo-unsigned-${{ runner.os }}-${{ github.sha }}
-          path: desktop-output/
-          if-no-files-found: error
-          retention-days: 5
-          compression-level: 0
+          sha256sum "$file" > "$file.sha256"
+          sha256sum -c "$file.sha256"
+      - name: Stage only in the exact matching draft
+        if: inputs.version != 'check-only'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: bash scripts/stage-release.sh desktop-output/*
