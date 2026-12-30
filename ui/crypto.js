@@ -67,6 +67,15 @@ export async function registration(email, pass) {
 }
 export async function transform(key, item, decrypt) {
   const result = structuredClone(item)
+  // The official client discards item-key URIs without an encrypted digest.
+  // Keep this transport metadata outside the portable plaintext model.
+  const checksum = async (uri) => b64(await subtle.digest('SHA-256', bytes(uri)))
+  const uris = result.login?.uris || []
+  if (!decrypt) {
+    for (const entry of uris) {
+      if (typeof entry?.uri === 'string') entry.uriChecksum = await checksum(entry.uri)
+    }
+  }
   const crypt = async (value) =>
     decrypt ? new TextDecoder().decode(await open(key, value)) : seal(key, bytes(value))
   const visit = async (obj) => {
@@ -92,6 +101,13 @@ export async function transform(key, item, decrypt) {
   ]) {
     if (typeof result[k] === 'string') result[k] = await crypt(result[k])
     else if (result[k]) await visit(result[k])
+  }
+  if (decrypt) {
+    for (const entry of uris) {
+      if (entry?.uriChecksum != null && entry.uriChecksum !== (await checksum(entry.uri)))
+        throw Error('URI checksum mismatch')
+      if (entry) delete entry.uriChecksum
+    }
   }
   return result
 }
