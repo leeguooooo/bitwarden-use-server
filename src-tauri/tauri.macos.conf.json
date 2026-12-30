@@ -1,0 +1,13 @@
+{
+  "app": {
+    "security": {
+      "capabilities": [{
+        "identifier": "macos-touch",
+        "windows": ["main"],
+        "local": true,
+        "permissions": ["allow-biometric"]
+      }],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https: ipc:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'"
+    }
+  }
+}
