@@ -326,7 +326,7 @@ export class Vault {
     return result
   }
   hasDrafts() {
-    return !!(this.#cacheId && this.#storage && this.#storage.getItem(draftId(this.#cacheId)) !== null)
+    return !!(this.#cacheId && this.#storage && this.#storage.getItem(draftId(this.#cacheId)) != null)
   }
   drafts() {
     const generation=this.#generation
@@ -346,7 +346,7 @@ export class Vault {
   async disableOffline(email, clearDrafts = false) {
     const id = await cacheId(this.origin, email)
     if (!this.#storage) throw Error('当前环境无法使用离线缓存')
-    if (!clearDrafts && this.#storage.getItem(draftId(id)) !== null) throw Error('请先处理或丢弃本机草稿')
+    if (!clearDrafts && this.#storage.getItem(draftId(id)) != null) throw Error('请先处理或丢弃本机草稿')
     this.#storage.removeItem(id)
     if (clearDrafts) this.#storage.removeItem(draftId(id))
     if (id === this.#cacheId) {

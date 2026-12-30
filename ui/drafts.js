@@ -59,9 +59,9 @@ export function localDrafts(vault, session) {
     const {storage,key,cache} = session()
     const id = draftId(cache)
     const body = storage.getItem(id)
-    if (body !== null && !key) throw unavailable()
+    if (body != null && !key) throw unavailable()
     let rows
-    try { rows = body !== null ? (await decryptSnapshot(key,id,body)).items : [] }
+    try { rows = body != null ? (await decryptSnapshot(key,id,body)).items : [] }
     catch { throw unavailable() }
     function check() {
       session()
@@ -95,7 +95,7 @@ export function localDrafts(vault, session) {
       const {storage,key,cache} = session()
       if (!key || vault.offline) return null
       const id = draftId(cache), body = storage.getItem(id)
-      if (body === null) return null
+      if (body == null) return null
       try {
         await decryptSnapshot(key,id,body)
         return null
