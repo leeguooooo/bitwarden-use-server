@@ -53,16 +53,22 @@ async function choose(accounts) {
 }
 // Existing deployments already serve protocol 1 during a rollout. Require
 // this deployment's public marker on consecutive requests before reporting it.
-export async function probe(origin, deployment, { request = fetch, wait = sleep } = {}) {
+export async function probe(origin, deployment, { request = fetch, wait = sleep, now = () => performance.now() } = {}) {
   if (!/^[a-f0-9]{32}$/.test(deployment)) throw new DeployError(t('cfProbe'))
+  const deadline = now() + 120_000
+  const timeout = () => {
+    const remaining = Math.ceil(deadline - now())
+    if (remaining <= 0) throw new DeployError(t('cfProbe'))
+    return AbortSignal.timeout(Math.min(5000, remaining))
+  }
   let previous
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 32 && now() < deadline; attempt++) {
     let current
     try {
       const res = await request(origin + '/v1/info', {
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.timeout(5000),
+        signal: timeout(),
       })
       const info = await res.json()
       if (res.ok && info.deployment === deployment && info.protocol === 1 &&
@@ -74,16 +80,18 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep 
           '/v1/items/00000000-0000-4000-8000-000000000000/versions'
         const denied = await request(origin + route, {
           redirect: 'error', cache: 'no-store', credentials: 'omit',
-          signal: AbortSignal.timeout(5000),
+          signal: timeout(),
         })
         await denied.body?.cancel()
         if (denied.status === 401 && denied.headers.get('x-keytomo-deployment') === deployment)
           current = info.registration
       }
     } catch {}
-    if (current !== undefined && current === previous) return current
+    if (current !== undefined && current === previous && now() < deadline) return current
     previous = previous !== undefined && previous !== current ? undefined : current
-    if (attempt < 9) await wait(current === undefined ? Math.min(1000 * 2 ** attempt, 5000) : 1000)
+    const pause = current === undefined ? Math.min(1000 * 2 ** attempt, 5000) : 1000
+    if (attempt === 31 || now() + pause >= deadline) break
+    await wait(pause)
   }
   throw new DeployError(t('cfProbe'))
 }

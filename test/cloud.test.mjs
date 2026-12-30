@@ -242,3 +242,26 @@ test('the installed Worker serves the same marker on anonymous denials and its s
   assert.equal(await probe(origin,marker,{wait:async()=>{}}),true)
   assert.equal(db.prepare('select count(*) n from owner').get().n,0)
 })
+
+test('new hostname can settle after a minute without repeating the deployment or weakening the checks',async()=>{
+  const origin='https://lab.example.org', deployment='a'.repeat(32)
+  let elapsed=0
+  const seen=[]
+  const wait=async ms=>{elapsed+=ms}
+  const now=()=>elapsed
+  const request=async(url,options)=>{
+    assert.equal(options.method,undefined)
+    assert.equal(options.redirect,'error')
+    if(elapsed<65_000)return new Response(null,{status:404})
+    if(url.endsWith('/v1/info'))return Response.json({protocol:1,deployment,registration:false})
+    seen.push(url.split('/').at(-1))
+    return new Response(null,{status:401,headers:{'x-keytomo-deployment':deployment}})
+  }
+  assert.equal(await probe(origin,deployment,{wait,now,request}),false)
+  assert.deepEqual(seen,['sync','versions'])
+  assert.ok(elapsed<120_000)
+  elapsed=0
+  const outage=async()=>{elapsed+=5000;throw new Error('offline')}
+  await assert.rejects(probe(origin,deployment,{wait,now,request:outage}))
+  assert.ok(elapsed<=120_000)
+})
