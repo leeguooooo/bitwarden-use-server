@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>KeyTomo · Team</title>
+    <!-- Intentionally parser-blocking. Strip the link before loading the view. -->
+    <script src="/team-viewer.js"></script>
+    <link rel="stylesheet" href="/team.css" />
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wordmark"><img src="/mark.svg" alt="" width="36" height="36" />KeyTomo</div>
+      <nav id="languages" aria-label="Language">
+        <button type="button" lang="en">EN</button>
+        <button type="button" lang="zh-CN">中文</button>
+        <button type="button" lang="ja">日本語</button>
+      </nav>
+    </header>
+    <main hidden>
+      <section id="welcome" class="panel">
+        <div class="picture" aria-hidden="true">
+          <svg viewBox="0 0 300 228" width="300" height="228" fill="none" stroke="currentColor"
+               stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="148" cy="195" rx="91" ry="11" fill="#d8d1fb" stroke="none" />
+            <path d="m42 90 101-57q7-4 14 0l101 57v81a13 13 0 0 1-13 13H55a13 13 0 0 1-13-13Z" fill="#aa9eff"/>
+            <g transform="rotate(8 150 88)">
+              <rect x="79" y="26" width="142" height="131" rx="13" fill="#fffdf8"/>
+              <circle cx="150" cy="77" r="29" fill="#a3f5dc"/>
+              <path d="M141 74a9 9 0 1 1 18 0q0 5-5 8l2 9h-12l2-9q-5-3-5-8Z" fill="currentColor"/>
+              <path d="M110 120h72" stroke="#aaa2cd" stroke-width="7"/>
+            </g>
+            <path d="m42 90 98 48q10 5 20 0l98-48v82q0 12-13 12H55q-13 0-13-12Z" fill="#c6bfff"/>
+            <path d="m49 181 80-48m122 48-80-48"/>
+            <path d="M40 31v23m-11-11h22m213 12v15m-8-7h16" />
+            <path d="m239 19 4 9 9 4-9 4-4 9-4-9-9-4 9-4Z" fill="#ffd66e" stroke-width="3"/>
+          </svg>
+        </div>
+        <div class="intro">
+          <span class="tag" data-copy="preview"></span>
+          <h1 id="headline"></h1>
+          <p id="description"></p>
+          <div class="server"><span data-copy="server"></span><bdi id="origin"></bdi></div>
+          <button id="connect" type="button" class="primary" disabled></button>
+          <button id="cancel" type="button" data-copy="disconnect" hidden></button>
+        </div>
+      </section>
+      <section id="access" class="panel" hidden>
+        <div class="accessHead">
+          <div>
+            <span class="tag" data-copy="preview"></span>
+            <h1 id="listing" tabindex="-1" data-copy="listing"></h1>
+          </div>
+          <button type="button" id="disconnect" data-copy="disconnect"></button>
+        </div>
+        <p data-copy="hint"></p>
+        <p id="status" role="status"></p>
+        <ul id="resources"></ul>
+      </section>
+      <footer data-copy="privacy"></footer>
+    </main>
+    <noscript>JavaScript is required. 请启用 JavaScript。JavaScript を有効にしてください。</noscript>
+  </body>
+</html>

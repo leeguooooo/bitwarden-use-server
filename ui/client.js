@@ -85,6 +85,17 @@ export class Vault {
     this.#storage = storage
     Object.defineProperty(this, 'origin', { value: endpoint(url), enumerable: true })
   }
+  async team() {
+    const generation = this.#generation
+    const { teamClient } = await import('./team-client.js')
+    const getKey = () => {
+      if (this.offline || !this.#key || !this.#token || this.#generation !== generation)
+        throw Error('请先在线登录')
+      return this.#key
+    }
+    getKey()
+    return teamClient(this, getKey)
+  }
   storage() {
     const generation = this.#generation
     return personalStorage(this, () => {

@@ -1,3 +1,4 @@
+import { teamTitle, setupTeam } from './team-manager.js'
 import { sealShare } from './share.js'
 import { duplicateItem } from './backup.js'
 import { locale, t } from './i18n.js'
@@ -574,11 +575,12 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(row)
     }
   }
+  const team = setupTeam({element, view, button, field, submit, say, clear, ask, getVault})
   const actions = element('div')
   function translate() {
     labels = translations()
     actions.replaceChildren(button(labels.account, security), button(labels.folders, manage),
-      button(labels.archive, () => shelf('archive')), button(labels.trash, () => shelf('trash')), button(labels.shares, shares))
+      button(labels.archive, () => shelf('archive')), button(labels.trash, () => shelf('trash')), button(labels.shares, shares), button(teamTitle(),team))
   }
   translate()
 

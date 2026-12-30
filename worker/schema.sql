@@ -216,3 +216,58 @@ CREATE TRIGGER IF NOT EXISTS share_exhausted AFTER UPDATE OF remaining_views ON 
  WHEN NEW.remaining_views=0 BEGIN
  DELETE FROM shares WHERE id=NEW.id;
 END;
+
+-- Team members never enter the personal sessions table. Revoked IDs and token
+-- digests stay reserved until the owner is deleted.
+CREATE TABLE IF NOT EXISTS team_members (
+ id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL CHECK(kind IN ('employee','guest')),
+ active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+ sponsor_id TEXT, expires_at INTEGER,
+ wrapped TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+ CHECK((kind='employee' AND sponsor_id IS NULL) OR (kind='guest' AND sponsor_id IS NOT NULL AND expires_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS team_members_owner ON team_members(owner_id);
+
+-- Use the database clock for all final decisions, including sponsor expiry.
+CREATE VIEW IF NOT EXISTS team_active_members AS
+ SELECT m.id,m.owner_id,m.kind,m.sponsor_id,m.expires_at,m.token_hash FROM team_members m
+ JOIN owner o ON o.id=m.owner_id
+ WHERE m.active=1
+ AND (m.expires_at IS NULL OR m.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))
+ AND (m.kind='employee' OR EXISTS(
+  SELECT 1 FROM team_members s WHERE s.id=m.sponsor_id AND s.owner_id=m.owner_id
+  AND s.kind='employee' AND s.active=1
+  AND (s.expires_at IS NULL OR s.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))
+ ));
+
+CREATE TABLE IF NOT EXISTS team_resources (
+ id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ vault_id TEXT NOT NULL, environment TEXT NOT NULL,
+ version TEXT NOT NULL, owner_wrapped TEXT NOT NULL,
+ envelopes TEXT NOT NULL CHECK(json_valid(envelopes))
+);
+CREATE INDEX IF NOT EXISTS team_resources_owner ON team_resources(owner_id);
+
+-- Register each accepted version in the same write. Neither stale versions nor
+-- deleted resource IDs can be reused. History contains no envelopes.
+CREATE TABLE IF NOT EXISTS team_versions (
+ version TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ resource_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_versions_resource ON team_versions(owner_id,resource_id);
+CREATE TRIGGER IF NOT EXISTS team_version_added AFTER INSERT ON team_resources BEGIN
+ INSERT INTO team_versions(version,owner_id,resource_id) VALUES(NEW.version,NEW.owner_id,NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS team_version_changed AFTER UPDATE OF version ON team_resources BEGIN
+ INSERT INTO team_versions(version,owner_id,resource_id) VALUES(NEW.version,NEW.owner_id,NEW.id);
+END;
+CREATE TABLE IF NOT EXISTS team_events (
+ seq INTEGER PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL, resource_id TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_events_owner ON team_events(owner_id,seq);

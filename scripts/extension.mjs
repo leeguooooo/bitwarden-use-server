@@ -32,6 +32,8 @@ for (const f of [
   'templates.js',
   'sites.js',
   'share.js',
+  'team-client.js',
+  'team-manager.js',
   'large-type.js',
   'profiles.js',
   'field-editor.js',

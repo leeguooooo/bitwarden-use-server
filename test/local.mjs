@@ -36,7 +36,7 @@ export function fixture() {
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0]
     if (!/^\/(api|identity|v1)\//.test(path)) {
-      const file = path === '/' ? '/index.html' : path === '/share' ? '/share.html' : path
+      const file = path === '/' ? '/index.html' : path === '/share' ? '/share.html' : path === '/team' ? '/team.html' : path
       if (!/^\/[a-z0-9-]+\.(js|html|css|svg)$/.test(file)) {
         res.writeHead(404)
         res.end()

@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { ownerTeam, memberTeam } from './teams.js'
 import { sharesRoute, claimShare } from './shares.js'
 import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
@@ -93,6 +94,16 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return {}
   }
+  if (p === '/v1/member' || p.startsWith('/v1/member/')) {
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({
+      key: 'team/' + (req.headers.get('cf-connecting-ip') || 'local'),
+    })).success) throw 429
+    const match = /^Team ([a-f0-9]{64})$/.exec(req.headers.get('authorization') || '')
+    if (!match) throw 401
+    if (searchParams.size) throw 400
+    try { if (await body(req, 0)) throw 400 } catch { throw 400 }
+    return memberTeam(db,match[1],m,p)
+  }
   const claim = p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim$/)
   if (p.startsWith('/v1/shares/') && p.endsWith('/claim') && !claim) throw 404
   if (claim) {
@@ -130,6 +141,13 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     )
   db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
   if (p === '/v1/team/preview') return teamAuditRoute(db, req, env)
+  if (p === '/v1/team' || p.startsWith('/v1/team/')) {
+    if (searchParams.size) throw 400
+    let input
+    if (m === 'POST' || m === 'PUT') input = JSON.parse(await body(req,524288))
+    else if (await body(req,0)) throw 400
+    return ownerTeam(db,u,m,p,input,req.headers.get('if-match'))
+  }
   if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
   if (m === 'POST' && security) {
     // The session is valid, but re-authentication for this specific operation can fail.
