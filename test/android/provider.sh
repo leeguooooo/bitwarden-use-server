@@ -69,6 +69,7 @@ if [[ "${TARGET:-}" == fill ]]; then
   done
   test -n "$public"
   sleep 6
+  adb shell wm density 320
   adb shell am force-stop org.example.keytomotest
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
   python3 "$here/fill.py" "$hash" "$public"

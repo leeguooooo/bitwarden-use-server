@@ -21,7 +21,23 @@ def ui():
     adb('shell','uiautomator','dump','--windows','/sdcard/fill.xml')
     data=adb('exec-out','cat','/sdcard/fill.xml')
     adb('shell','rm','/sdcard/fill.xml')
-    return list(ET.fromstring(data).iter('node'))
+    elements=list(ET.fromstring(data).iter('node'))
+    # Android 15's stock WebView may omit HTML IDs. Match only inside the
+    # expected package, using each accessible label and its child text field.
+    for parent in elements:
+        if parent.get('package')!='com.leeguooooo.bwupreview':continue
+        labels=[n.get('text') for n in parent if n.get('class')=='android.widget.TextView']
+        fields=[n for n in parent if n.get('class')=='android.widget.EditText']
+        if len(fields)==1 and len(labels)==1:
+            key={'Your HTTPS server':'server','Email':'email','Master password':'pass'}.get(labels[0])
+            if key:fields[0].set('resource-id',key)
+        if parent.get('text')=='Find matching accounts' and parent.get('class')=='android.widget.Button':
+            parent.set('resource-id','unlock')
+    fields=[n for n in elements if n.get('package')=='com.leeguooooo.bwupreview' and n.get('class')=='android.widget.EditText']
+    if len(fields)==4 and [n.get('password') for n in fields]==['false','false','true','true']:
+        for n,key in zip(fields,('server','email','pass','code')):
+            if not n.get('resource-id'):n.set('resource-id',key)
+    return elements
 def find(predicate,stage,tries=4,scroll=False):
     for _ in range(tries):
         nodes=ui()
@@ -30,7 +46,8 @@ def find(predicate,stage,tries=4,scroll=False):
         if scroll and any(n.get('package')==picker for n in nodes):
             adb('shell','input','swipe','500','1710','500','700','400')
         time.sleep(.6)
-    print(stage,'unavailable',[(n.get('resource-id'),n.get('class')) for n in nodes if n.get('package')==picker][:22])
+    print('auth error shown',any('Unable to unlock' in n.get('text','') for n in nodes))
+    print(stage,'unavailable',[(n.get('resource-id'),n.get('class')) for n in nodes if n.get('package')==picker][:32])
     raise AssertionError(stage)
 def tap(n):
     x,y,u,v=map(int,re.findall(r'\d+',n.get('bounds')))
@@ -51,7 +68,7 @@ for key in ('server','email','pass'):
     if 'mInputShown=true' in adb('shell','dumpsys','input_method'):
         adb('shell','input','keyevent','BACK')
         time.sleep(.4)
-tap(find(by_id('unlock'),'unlock',scroll=True))
+tap(find(lambda n:by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts'),'unlock',scroll=True))
 choice=find(lambda n:owned(n) and n.get('text')=='Test account · fixture','matching account',6)
 assert not any('decoy' in n.get('text','') for n in ui())
 tap(choice)
