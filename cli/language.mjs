@@ -1,0 +1,293 @@
+// Keep command names, machine-readable IDs and confirmation tokens stable across languages.
+export function language(env, override) {
+  const requested = override ?? env.KEYTOMO_LANG ?? (env.LC_ALL || env.LC_MESSAGES || env.LANG || 'en')
+  const base = requested.toLowerCase().split(/[-_.@]/)[0]
+  if (['zh', 'en', 'ja'].includes(base)) return base
+  if (override !== undefined || env.KEYTOMO_LANG)
+    throw Error('Unsupported language. Use --lang en, ja or zh-CN.')
+  return 'en'
+}
+
+const messages = {
+  usage: ['用法', 'Usage', '使い方'],
+  account: ['账号安全', 'Account security', 'アカウントのセキュリティ'],
+  folder: ['文件夹', 'Folders', 'フォルダー'],
+  folderName: ['文件夹名称', 'Folder name', 'フォルダー名'],
+  missingFolder: ['找不到该文件夹 ID', 'Unknown folder ID', 'フォルダー ID が見つかりません'],
+  fragment: ['关键词', 'query', '検索語'],
+  lookup: ['名称或 ID', 'name or ID', '名前または ID'],
+  file: ['文件', 'file', 'ファイル'],
+  notice: [
+    '每次操作单独解锁，退出即锁定。',
+    'Each command locks the vault on exit.',
+    'コマンドの終了時に保管庫をロックします。',
+  ],
+  invalid: [
+    '命令或参数无效，请运行 keytomo help',
+    'Invalid arguments. Run keytomo help.',
+    'コマンドまたは引数が無効です。keytomo help を実行してください。',
+  ],
+  tty: [
+    '请在交互式终端输入，禁止通过参数传入主密码',
+    'Use an interactive terminal. Never pass your master password as an argument.',
+    '対話型端末を使ってください。マスターパスワードを引数で渡さないでください。',
+  ],
+  cancel: ['已取消', 'Canceled', 'キャンセルしました'],
+  deployFailed: [
+    '部署未完成，请检查部署提示后重试',
+    'Deployment incomplete. Check the deployment logs and try again.',
+    'デプロイが完了しませんでした。ログを確認してください。',
+  ],
+  setup: [
+    '开发预览，仅用于测试。\n1  连接已有一串（KeyTomo）服务\n2  在个人 Cloudflare 账户创建\n3  配置现有 Bitwarden 或 Vaultwarden（使用已安装的 bwu）',
+    'Developer preview for test data only.\n1  Connect to KeyTomo\n2  Create a vault in your Cloudflare account\n3  Configure Bitwarden or Vaultwarden using the installed bwu',
+    '開発プレビューです。テストデータのみを使用してください。\n1  キートモ（KeyTomo）に接続\n2  自分の Cloudflare アカウントに保管庫を作成\n3  インストール済みの bwu で Bitwarden または Vaultwarden を設定',
+  ],
+  choose: ['选择 1 / 2 / 3', 'Choose 1 / 2 / 3', '選択 1 / 2 / 3'],
+  region: [
+    '美区输入 us，欧区输入 eu，自建输入完整 HTTPS 地址',
+    'Enter us, eu, or a self-hosted HTTPS root URL',
+    'us、eu、またはセルフホストの HTTPS ルート URL',
+  ],
+  email: ['邮箱', 'Email', 'メールアドレス'],
+  badEmail: ['邮箱无效', 'Invalid email address', 'メールアドレスが無効です'],
+  install: [
+    '需要先安装 bitwarden-use',
+    'Install bitwarden-use first',
+    '先に bitwarden-use をインストールしてください',
+  ],
+  profile: [
+    '新建独立配置。请在当前 shell 使用以下命令',
+    'A separate profile was created. In this shell run',
+    '独立したプロファイルを作成しました。このシェルで次のコマンドを実行してください',
+  ],
+  confirmDeploy: [
+    '会在所选 Cloudflare 账户创建或更新公网测试服务。输入 deploy 继续',
+    'This creates or updates a public test service in the selected Cloudflare account. Type deploy to continue',
+    '選択した Cloudflare アカウントに公開テストサービスを作成または更新します。続けるには deploy と入力',
+  ],
+  root: ['服务根地址', 'Server root URL', 'サーバーのルート URL'],
+  incompatible: ['服务协议不匹配', 'Incompatible server protocol', 'サーバーのプロトコルが対応していません'],
+  setupCode: ['一次性初始化码', 'One-time setup code', '初期設定用ワンタイムコード'],
+  master: ['主密码', 'Master password', 'マスターパスワード'],
+  repeat: ['再输入一次主密码', 'Confirm master password', 'マスターパスワードを再入力'],
+  mismatch: ['主密码不一致', 'Master passwords do not match', 'マスターパスワードが一致しません'],
+  connected: [
+    '已连接 {0}，共 {1} 条。仅保存地址和邮箱。',
+    'Connected to {0} ({1} items). Only the URL and email are saved.',
+    '{0} に接続しました（{1} 件）。URL とメールアドレスのみ保存します。',
+  ],
+  setupFirst: [
+    '请先运行 ./bin/keytomo setup',
+    'Run keytomo setup first',
+    '先に keytomo setup を実行してください',
+  ],
+  synced: ['同步完成，共 {0} 条', 'Synced {0} items', '{0} 件を同期しました'],
+  reused: ['重复密码', 'Reused password', '使い回し'],
+  short: ['少于 12 位', 'Under 12 characters', '12 文字未満'],
+  report: [
+    '复用 {0} 条，少于 12 位 {1} 条',
+    'Reused passwords: {0}. Under 12 characters: {1}.',
+    '使い回し {0} 件、12 文字未満 {1} 件',
+  ],
+  ambiguous: [
+    '没有唯一匹配，请指定 ID',
+    'No unique match. Specify an ID.',
+    '一致する項目を特定できません。ID を指定してください。',
+  ],
+  noPass: [
+    '该条目无登录密码',
+    'This item has no login password',
+    'この項目にはログインパスワードがありません',
+  ],
+  name: ['名称', 'Name', '名前'],
+  url: ['网址', 'URL', 'URL'],
+  username: ['账号', 'Username', 'ユーザー名'],
+  password: ['密码（留空自动生成）', 'Password (leave blank to generate)', 'パスワード（空欄で自動生成）'],
+  backup: ['独立备份密码', 'Separate backup password', 'バックアップ専用パスワード'],
+  repeatBackup: ['确认备份密码', 'Confirm backup password', 'バックアップ用パスワードを再入力'],
+  mismatchBackup: [
+    '备份密码不一致',
+    'Backup passwords do not match',
+    'バックアップ用パスワードが一致しません',
+  ],
+  backedUp: ['已备份 {0} 条', 'Backed up {0} items', '{0} 件をバックアップしました'],
+  backupPassword: ['备份密码', 'Backup password', 'バックアップ用パスワード'],
+  previewRestore: [
+    '备份共 {0} 条，重复 {1} 条，待恢复 {2} 条',
+    '{0} items in backup, {1} duplicates, {2} to restore',
+    '合計 {0} 件、重複 {1} 件、復元対象 {2} 件',
+  ],
+  restore: ['输入 restore 确认新增', 'Type restore to add these items', '追加するには restore と入力'],
+  restored: ['已恢复并核验 {0} 条', 'Restored and verified {0} items', '{0} 件を復元し、確認しました'],
+  input: [
+    '需要本地 Bitwarden JSON 文件',
+    'Provide a local Bitwarden JSON export',
+    'ローカルの Bitwarden JSON ファイルを指定してください',
+  ],
+  previewImport: [
+    '拟导入 {0} 条，疑似重复 {1} 条，暂不支持 {2} 条',
+    '{0} items to import, {1} duplicates, {2} unsupported',
+    'インポート対象 {0} 件、重複 {1} 件、未対応 {2} 件',
+  ],
+  import: ['输入 import 确认', 'Type import to confirm', '確認するには import と入力'],
+  imported: ['已导入 {0} 条', 'Imported {0} items', '{0} 件をインポートしました'],
+  id: ['需要准确 ID', 'Specify an exact ID', '正確な ID を指定してください'],
+  remove: [
+    '永久删除 {0}？输入 delete 确认',
+    'Permanently delete {0}? Type delete to confirm',
+    '{0} を完全に削除しますか？ 確認するには delete と入力',
+  ],
+  otp: [
+    '动态验证码或一次性恢复码',
+    'Authenticator or one-time recovery code',
+    '認証コードまたは使い捨てのリカバリーコード',
+  ],
+  fresh: [
+    '输入新的动态验证码或未使用的恢复码',
+    'Enter a new authenticator code or an unused recovery code',
+    '新しい認証コードまたは未使用のリカバリーコードを入力',
+  ],
+  invalidCode: ['验证码格式不正确', 'Invalid code format', 'コードの形式が無効です'],
+  security: [
+    '两步验证 {0}，会话数 {1}，剩余恢复码 {2}',
+    'Two-step login: {0}. Sessions: {1}. Recovery codes left: {2}.',
+    '二段階認証 {0}、セッション数 {1}、残りのリカバリーコード {2}',
+  ],
+  enabled: ['已开启', 'on', '有効'],
+  disabled: ['未开启', 'off', '無効'],
+  newPassword: [
+    '新主密码（至少 14 个字符）',
+    'New master password (at least 14 characters)',
+    '新しいマスターパスワード（14 文字以上）',
+  ],
+  confirmPassword: ['确认新主密码', 'Confirm new master password', '新しいマスターパスワードを再入力'],
+  invalidPassword: [
+    '新主密码需要至少 14 个字符，且不能与旧密码相同',
+    'Choose a different master password of at least 14 characters',
+    '以前と異なる 14 文字以上のマスターパスワードが必要です',
+  ],
+  change: [
+    '更改主密码将注销所有会话。输入 change 确认',
+    'Changing your master password signs out all sessions. Type change to confirm',
+    'マスターパスワードを変更すると全セッションが終了します。確認するには change と入力',
+  ],
+  revoke: [
+    '注销所有会话，包括当前会话。输入 revoke 确认',
+    'Sign out all sessions, including this one. Type revoke to confirm',
+    '現在のセッションを含む全セッションを終了します。確認するには revoke と入力',
+  ],
+  changed: [
+    '主密码已更改，所有会话已注销。其他设备的旧离线快照仍需单独清除。',
+    'Master password changed. All sessions signed out. Remove old offline snapshots on each device.',
+    'マスターパスワードを変更し、全セッションを終了しました。各端末で以前のオフラインデータを削除してください。',
+  ],
+  revoked: [
+    '所有会话已注销。离线快照仍可用。',
+    'All sessions signed out. Offline snapshots are still available.',
+    '全セッションを終了しました。オフラインデータは引き続き利用できます。',
+  ],
+  exists: [
+    '目标文件已存在，请另选路径',
+    'Destination already exists. Choose a different path.',
+    '保存先は既に存在します。別のパスを選んでください。',
+  ],
+  failed: [
+    '操作失败，请检查连接、输入内容和账号状态',
+    'Operation failed. Check the connection, input and account status.',
+    '操作できませんでした。接続、入力内容、アカウントの状態を確認してください。',
+  ],
+}
+
+export function translator(lang) {
+  const index = { zh: 0, en: 1, ja: 2 }[lang]
+  return (key, ...values) => {
+    const template = messages[key]?.[index]
+    if (!template) throw Error('Missing translation: ' + key)
+    return template.replace(/\{(\d+)\}/g, (_, i) => String(values[i]))
+  }
+}
+
+// Never echo arbitrary server replies, failed input or file contents in the terminal.
+const libraryErrors = new Map([
+  ['请检查当前主密码和验证码，或重新登录', ['Check your current password and verification code, or sign in again', '現在のパスワードと認証コードを確認するか、再度ログインしてください']],
+  ['需要动态验证码或恢复码',['Enter a valid authenticator or recovery code', '有効な認証コードまたはリカバリーコードが必要です']],
+  ['Invalid folder name',['Invalid folder name','フォルダー名が無効です']],
+  [
+    '请输入 HTTPS 服务根地址',
+    ['Enter the HTTPS root URL of the service', 'サービスの HTTPS ルート URL を入力してください'],
+  ],
+  ['Invalid URL', ['Invalid server URL', 'サーバー URL が無効です']],
+  ['登录或参数错误', ['Invalid credentials or request', 'ログイン情報または入力内容が正しくありません']],
+  ['请重新登录', ['Sign in again', '再度ログインしてください']],
+  ['初始化码无效', ['Invalid setup code', '初期設定コードが無効です']],
+  [
+    '数据已变更，请刷新',
+    ['The data changed. Sync and try again.', 'データが変更されました。同期して再試行してください。'],
+  ],
+  ['不支持的条目', ['Unsupported item', '未対応の項目です']],
+  [
+    '请求过多，请稍后再试',
+    ['Too many attempts. Try again later.', '試行回数が多すぎます。後でもう一度お試しください。'],
+  ],
+  [
+    '主密码至少 14 个字符',
+    ['The master password needs at least 14 characters', 'マスターパスワードは 14 文字以上必要です'],
+  ],
+  [
+    '需要 Bitwarden 未加密的个人 JSON 导出文件',
+    [
+      'Provide an unencrypted personal Bitwarden JSON export',
+      '暗号化されていない Bitwarden 個人用 JSON が必要です',
+    ],
+  ],
+  [
+    '导出文件含重复文件夹 ID',
+    ['Duplicate folder ID in export', 'エクスポートファイルのフォルダー ID が重複しています'],
+  ],
+  ['导入预览已失效，请重新预览', ['Preview the import again', 'インポートを再確認してください']],
+  [
+    '请使用至少 14 个字符的独立备份密码',
+    [
+      'Use a separate backup password of at least 14 characters',
+      '14 文字以上のバックアップ専用パスワードが必要です',
+    ],
+  ],
+  [
+    '备份密码不正确或文件已损坏',
+    ['Incorrect backup password or damaged file', 'バックアップパスワードが違うか、ファイルが壊れています'],
+  ],
+  ['备份文件将超过 32 MiB', ['Backup would exceed 32 MiB', 'バックアップが 32 MiB を超えます']],
+  [
+    '存在不受支持的条目，已取消整份备份或恢复',
+    [
+      'Unsupported item. Backup or restore canceled.',
+      '未対応の項目が含まれるためバックアップまたは復元を中止しました。',
+    ],
+  ],
+  [
+    '目标密码库已变化，请重新预览备份',
+    [
+      'The target vault changed. Preview the backup again.',
+      '復元先に変更があります。バックアップを再確認してください。',
+    ],
+  ],
+  ['不支持的动态验证码配置', ['Unsupported authenticator configuration', '未対応の認証コード設定です']],
+  ['Authentication failed', ['Authentication failed', '認証に失敗しました']],
+])
+export class CliError extends Error {}
+export function describeError(error, lang) {
+  if (error instanceof CliError) return error.message
+  const t = translator(lang)
+  if (error.code === 'EEXIST') return t('exists')
+  const known = libraryErrors.get(error.message)
+  if (known) return lang === 'zh' ? error.message : known[lang === 'ja' ? 1 : 0]
+  const count = error.message?.match(/^(?:已确认导入|已收到) (\d+) 条/)
+  if (count)
+    return {
+      zh: '已确认写入 ' + count[1] + ' 条，请同步后重新预览。',
+      en: count[1] + ' writes confirmed. Sync and preview again.',
+      ja: count[1] + ' 件の書き込みを確認しました。同期して再確認してください。',
+    }[lang]
+  return t('failed')
+}

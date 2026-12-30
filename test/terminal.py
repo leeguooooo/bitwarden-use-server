@@ -5,6 +5,7 @@ import secrets
 import select
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 
 master = secrets.token_hex(16)
@@ -15,7 +16,7 @@ def drive(args, pairs, expected):
     reader, writer = pty.openpty()
     transcript = b''
     proc = subprocess.Popen(['node', 'cli/bwu.mjs', *args], stdin=writer,
-                            stdout=writer, stderr=writer, env={**os.environ, 'HOME': home})
+                            stdout=writer, stderr=writer, env={**os.environ, 'HOME': home, 'KEYTOMO_LANG':'zh-CN'})
     os.close(writer)
     try:
         for prompt, response in [*pairs, (expected, None)]:
@@ -30,6 +31,9 @@ def drive(args, pairs, expected):
                 os.write(reader, response.encode() + b'\r')
         assert proc.wait(timeout=5) == 0
         assert master.encode() not in transcript
+        for prompt,secret in pairs:
+            if '密码' in prompt or '初始化码' in prompt:
+                assert secret.encode() not in transcript
         if '--reveal' not in args:
             assert value.encode() not in transcript
     finally:
@@ -66,6 +70,16 @@ with tempfile.TemporaryDirectory() as home:
                          ('一次性初始化码',setup),('主密码',master),('再输入一次主密码',master)],'已连接')
         drive(['restore', str(backup)], auth + [('备份密码', backup_key), ('输入 restore 确认新增', 'restore')], '已恢复并核验')
         drive(['get','Demo','--reveal'], auth, value)
+        if '--account' in sys.argv:
+            drive(['security'], auth, '两步验证')
+            drive(['folder','create'], auth + [('文件夹名称','Fixture')], '-')
+            drive(['folder','list'], auth, 'Fixture')
+            drive(['revoke-sessions'], auth + [('输入 revoke 确认','revoke')], '所有会话已注销')
+            new = secrets.token_hex(16)
+            drive(['change-password'],auth + [('新主密码',new), ('确认新主密码',new), ('输入 change 确认','change')], '主密码已更改')
+            drive(['--lang','en','get','Demo','--reveal'], [('Master password', new)], value)
+            drive(['--lang','ja','get','Demo'], [('マスターパスワード', new)], '[redacted]')
+            print('CLI account, folders and locale overrides OK')
         print('CLI encrypted backup and cross-account restore OK')
         print('CLI setup, hidden input, add, redaction and reveal OK')
     finally:
