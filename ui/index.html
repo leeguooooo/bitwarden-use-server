@@ -11,123 +11,203 @@
     <main>
       <form id="auth" class="sheet" autocomplete="off">
         <div class="brand"><img src="mark.svg" alt="" /><span class="brand-name">KeyTomo</span></div>
-        <h1 id="title">解锁密码库</h1>
-        <p>请使用测试数据。主密码只在本机处理。</p>
-        <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev" /></label>
-        <label>邮箱<input id="email" type="email" required autocomplete="username" /></label>
-        <label>主密码<input id="pass" type="password" required autocomplete="current-password" /></label>
+        <label class="language"
+          ><span data-i18n="language">语言</span>
+          <select id="language" data-language>
+            <option value="" data-i18n="automatic">跟随系统</option>
+            <option lang="en" value="en">English</option>
+            <option lang="zh-CN" value="zh-CN">简体中文</option>
+            <option lang="ja" value="ja">日本語</option>
+          </select></label
+        >
+        <h1 id="title"><span data-i18n="unlockVault">解锁密码库</span></h1>
+        <p><span data-i18n="preview">请使用测试数据。主密码只在本机处理。</span></p>
+        <label
+          ><span data-i18n="server">服务器</span
+          ><input id="server" type="url" required placeholder="https://…workers.dev"
+        /></label>
+        <label
+          ><span data-i18n="email">邮箱</span><input id="email" type="email" required autocomplete="username"
+        /></label>
+        <label
+          ><span data-i18n="masterPassword">主密码</span
+          ><input id="pass" type="password" required autocomplete="current-password"
+        /></label>
         <div id="setupFields" hidden>
-          <label>确认主密码<input id="repeat" type="password" autocomplete="new-password" /></label>
-          <label>一次性初始化码<input id="code" type="password" /></label>
-          <p>请保存主密码。丢失后无法从服务器找回。</p>
+          <label
+            ><span data-i18n="confirmPassword">确认主密码</span
+            ><input id="repeat" type="password" autocomplete="new-password"
+          /></label>
+          <label><span data-i18n="setupCode">一次性初始化码</span><input id="code" type="password" /></label>
+          <p><span data-i18n="recoveryNotice">请保存主密码。丢失后无法从服务器找回。</span></p>
         </div>
-        <button class="primary" id="submit">解锁</button>
-        <button id="offline" type="submit" hidden>离线查看</button>
-        <button id="resume" type="button" hidden>使用 Touch ID 解锁</button>
-        <button type="button" id="mode">创建新密码库</button>
+        <button class="primary" id="submit"><span data-i18n="unlock">解锁</span></button>
+        <button id="offline" type="submit" hidden><span data-i18n="offline">离线查看</span></button>
+        <button id="resume" type="button" hidden>
+          <span data-i18n="unlockTouch">使用 Touch ID 解锁</span>
+        </button>
+        <button type="button" id="mode"><span data-i18n="createVault">创建新密码库</span></button>
       </form>
       <section id="vault" hidden>
         <aside>
           <div class="brand"><img src="mark.svg" alt="" /><span class="brand-name">KeyTomo</span></div>
-          <div class="filters" aria-label="筛选">
-            <h3>个人密码库</h3>
-            <button data-filter="all" data-icon="grid" aria-pressed="true">全部条目</button>
-            <button data-filter="favorite" data-icon="star">收藏</button>
-            <h3>安全检查</h3>
-            <button data-filter="reused" data-icon="layers">重复密码</button>
-            <button data-filter="short" data-icon="shield">少于 12 位</button>
+          <div class="filters" data-i18n-aria-label="filter" aria-label="筛选">
+            <h3><span data-i18n="personal">个人密码库</span></h3>
+            <button data-filter="all" data-icon="grid" aria-pressed="true">
+              <span data-i18n="all">全部条目</span>
+            </button>
+            <button data-filter="favorite" data-icon="star"><span data-i18n="favorites">收藏</span></button>
+            <h3><span data-i18n="security">安全检查</span></h3>
+            <button data-filter="reused" data-icon="layers"><span data-i18n="reused">重复密码</span></button>
+            <button data-filter="short" data-icon="shield"><span data-i18n="short">少于 12 位</span></button>
           </div>
           <div class="tools" id="tools">
-            <h3>工具</h3>
-            <button id="import" data-icon="import">导入条目</button>
-            <button id="connect" data-icon="phone">连接设备</button>
+            <h3><span data-i18n="tools">工具</span></h3>
+            <button id="import" data-icon="import"><span data-i18n="import">导入条目</span></button>
+            <button id="connect" data-icon="phone"><span data-i18n="connect">连接设备</span></button>
             <input id="file" type="file" accept=".json" hidden />
           </div>
           <div class="sky"></div>
           <footer>
-            <button id="settings" data-icon="gear" hidden>管理</button>
-            <button id="lock" data-icon="lock" hidden>锁定</button>
+            <button id="settings" data-icon="gear" hidden><span data-i18n="settings">管理</span></button>
+            <button id="lock" data-icon="lock" hidden><span data-i18n="lock">锁定</span></button>
           </footer>
         </aside>
         <header>
           <div class="search" data-icon="search">
-            <input type="search" id="query" placeholder="搜索名称、账号或网址" aria-label="搜索" /><kbd
-              >⌘ K</kbd
-            >
+            <input
+              type="search"
+              id="query"
+              data-i18n-placeholder="searchHint"
+              placeholder="搜索名称、账号或网址"
+              data-i18n-aria-label="search"
+              aria-label="搜索"
+            /><kbd>⌘ K</kbd>
           </div>
-          <button id="refresh" data-icon="sync" title="同步" aria-label="同步"></button>
-          <button id="add" class="primary" data-icon="plus">新建</button>
+          <button
+            id="refresh"
+            data-icon="sync"
+            data-i18n-title="sync"
+            title="同步"
+            data-i18n-aria-label="sync"
+            aria-label="同步"
+          ></button>
+          <button id="add" class="primary" data-icon="plus"><span data-i18n="add">新建</span></button>
         </header>
         <p id="network" hidden></p>
         <div class="split">
           <section class="list">
             <div class="heading">
-              <h1 id="group">全部条目</h1>
+              <h1 id="group"><span data-i18n="all">全部条目</span></h1>
               <small id="count"></small>
-              <button id="toolMenu" data-icon="more" aria-label="工具" aria-expanded="false"></button>
+              <button
+                id="toolMenu"
+                data-icon="more"
+                data-i18n-aria-label="tools"
+                aria-label="工具"
+                aria-expanded="false"
+              ></button>
             </div>
-            <nav id="rows" aria-label="密码库条目"></nav>
+            <nav id="rows" data-i18n-aria-label="items" aria-label="密码库条目"></nav>
           </section>
           <article id="detail"></article>
         </div>
       </section>
     </main>
+    <dialog id="mfa" aria-labelledby="mfaHeading">
+      <form id="mfaForm" autocomplete="off">
+        <h2 id="mfaHeading" data-i18n="mfaHeading">验证身份</h2>
+        <p data-i18n="mfaBody">输入验证器生成的动态验证码或一次性恢复码。</p>
+        <label
+          ><span data-i18n="mfaCode">验证码或恢复码</span>
+          <input
+            id="mfaInput"
+            type="password"
+            required
+            maxlength="128"
+            autocapitalize="none"
+            spellcheck="false"
+            autocomplete="one-time-code"
+        /></label>
+        <div class="bar">
+          <button id="mfaCancel" type="button" data-i18n="cancel">取消</button
+          ><button class="primary" data-i18n="verify">验证</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="preferences">
-      <h2>管理密码库</h2>
+      <h2><span data-i18n="manage">管理密码库</span></h2>
       <p id="description"></p>
-      <button id="cache">开启离线查看</button>
-      <button id="touch" hidden>启用 Touch ID</button>
-      <button id="export">创建加密备份</button>
-      <button id="restore">从加密备份恢复</button>
-      <p>备份只包含密码库条目。请将备份密码与文件分开保管。</p>
-      <button id="dismiss">返回</button>
+      <label class="language"
+        ><span data-i18n="language">语言</span>
+        <select id="settingsLanguage" data-language>
+          <option value="" data-i18n="automatic">跟随系统</option>
+          <option lang="en" value="en">English</option>
+          <option lang="zh-CN" value="zh-CN">简体中文</option>
+          <option lang="ja" value="ja">日本語</option>
+        </select></label
+      >
+      <button id="cache"><span data-i18n="enableCache">开启离线查看</span></button>
+      <button id="touch" hidden><span data-i18n="touch">启用 Touch ID</span></button>
+      <button id="export"><span data-i18n="export">创建加密备份</span></button>
+      <button id="restore"><span data-i18n="restore">从加密备份恢复</span></button>
+      <p><span data-i18n="backupNote">备份只包含密码库条目。请将备份密码与文件分开保管。</span></p>
+      <button id="dismiss"><span data-i18n="back">返回</span></button>
     </dialog>
     <dialog id="archive">
       <form id="archiveForm" autocomplete="off">
         <h2 id="archiveTitle"></h2>
         <label id="selectBackup"
-          >备份文件<input id="archiveFile" type="file" accept=".json,application/json"
+          ><span data-i18n="backupFile">备份文件</span
+          ><input id="archiveFile" type="file" accept=".json,application/json"
         /></label>
         <label
-          >独立备份密码<input
+          ><span data-i18n="backupPassword">独立备份密码</span
+          ><input
             id="archivePass"
             type="password"
             autocomplete="new-password"
             required
             minlength="14"
+            data-i18n-placeholder="minLength"
             placeholder="至少 14 个字符"
         /></label>
         <label id="verifyBackup"
-          >确认备份密码<input id="archiveAgain" type="password" autocomplete="new-password"
+          ><span data-i18n="confirmBackup">确认备份密码</span
+          ><input id="archiveAgain" type="password" autocomplete="new-password"
         /></label>
         <div class="bar">
-          <button type="button" id="archiveCancel">取消</button
-          ><button id="archiveSubmit" class="primary">下载备份</button>
+          <button type="button" id="archiveCancel"><span data-i18n="cancel">取消</span></button
+          ><button id="archiveSubmit" class="primary"><span data-i18n="download">下载备份</span></button>
         </div>
       </form>
     </dialog>
     <dialog id="editor">
       <form id="edit">
-        <h2>登录信息</h2>
-        <label>名称<input id="name" required maxlength="180" /></label>
-        <label>网址<input type="url" id="uri" placeholder="https://" /></label>
-        <label>账号<input id="user" autocomplete="off" /></label>
+        <h2><span data-i18n="login">登录信息</span></h2>
+        <label><span data-i18n="name">名称</span><input id="name" required maxlength="180" /></label>
+        <label><span data-i18n="url">网址</span><input type="url" id="uri" placeholder="https://" /></label>
+        <label><span data-i18n="username">账号</span><input id="user" autocomplete="off" /></label>
         <label
-          >密码<span class="bar"
+          ><span data-i18n="password">密码</span
+          ><span class="bar"
             ><input id="secret" type="password" autocomplete="new-password" /><button type="button" id="gen">
-              生成
+              <span data-i18n="generate">生成</span>
             </button></span
           ></label
         >
         <label
-          >动态验证码密钥（可选）<input
+          ><span data-i18n="otp">动态验证码密钥（可选）</span
+          ><input
             type="password"
             id="otp"
+            data-i18n-placeholder="otpHint"
             placeholder="Base32 或 otpauth://totp"
             autocomplete="off" /></label
-        ><label>备注<textarea id="notes" rows="3"></textarea></label>
+        ><label><span data-i18n="notes">备注</span><textarea id="notes" rows="3"></textarea></label>
         <div class="bar">
-          <button type="button" id="cancel">取消</button><button class="primary">保存</button>
+          <button type="button" id="cancel"><span data-i18n="cancel">取消</span></button
+          ><button class="primary"><span data-i18n="save">保存</span></button>
         </div>
       </form>
     </dialog>
@@ -135,9 +215,14 @@
       <h2 id="prompt"></h2>
       <p id="explain"></p>
       <label id="mapLabel" hidden
-        ><input type="checkbox" id="folders" /> 用加密自定义字段保留文件夹路径</label
+        ><input type="checkbox" id="folders" /><span data-i18n="mapFolders"
+          >用加密自定义字段保留文件夹路径</span
+        ></label
       >
-      <div class="bar"><button id="no">取消</button><button id="yes" class="primary">确认</button></div>
+      <div class="bar">
+        <button id="no"><span data-i18n="cancel">取消</span></button
+        ><button id="yes" class="primary"><span data-i18n="confirm">确认</span></button>
+      </div>
     </dialog>
     <output id="message" role="status" hidden></output>
     <script type="module" src="app.js"></script>

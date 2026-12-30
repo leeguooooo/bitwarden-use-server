@@ -10,6 +10,10 @@ for (const f of [
   'style.css',
   'app.js',
   'brand.js',
+  'messages.js',
+  'i18n.js',
+  'extras.js',
+  'storage.js',
   'client.js',
   'review.js',
   'totp.js',
@@ -28,7 +32,14 @@ for (const locale of ['en', 'zh_CN', 'zh_TW', 'ja']) {
   const dir = path + '_locales/' + locale
   mkdirSync(dir, { recursive: true })
   const label = brandName(locale)
-  const message = label === 'KeyTomo' ? 'KeyTomo · Preview' : label + ' · KeyTomo Preview'
+  const message =
+    locale === 'ja'
+      ? label + ' · KeyTomo プレビュー'
+      : locale === 'zh_CN'
+        ? label + ' · KeyTomo 预览版'
+        : locale === 'zh_TW'
+          ? label + ' · KeyTomo 預覽版'
+          : 'KeyTomo · Preview'
   writeFileSync(dir + '/messages.json', JSON.stringify({ appName: { message } }, null, 2))
 }
 writeFileSync(

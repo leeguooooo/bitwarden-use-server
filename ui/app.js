@@ -1,3 +1,5 @@
+import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
+import { setupExtras } from './extras.js'
 import { brandName, brandTitle } from './brand.js'
 import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
@@ -11,12 +13,18 @@ let paused,
 import { Vault } from './client.js'
 import { password, search, matches, preview, migrate } from './tools.js'
 const $ = (id) => document.getElementById(id)
-const brand = brandName(navigator.language)
-document.title = brandTitle(navigator.language)
-for (const name of document.querySelectorAll('.brand-name')) {
-  name.textContent = brand
-  if (brand !== 'KeyTomo') name.append(el('span', 'KeyTomo', 'wordmark'))
+function applyLanguage() {
+  document.documentElement.lang = locale
+  localize()
+  document.title = brandTitle(locale)
+  const brand = brandName(locale)
+  for (const name of document.querySelectorAll('.brand-name')) {
+    name.textContent = brand
+    if (brand !== 'KeyTomo') name.append(el('span', 'KeyTomo', 'wordmark'))
+  }
+  for (const picker of document.querySelectorAll('[data-language]')) picker.value = preference || ''
 }
+applyLanguage()
 const extension = location.protocol === 'chrome-extension:'
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 function menu(open) {
@@ -39,9 +47,16 @@ if (extension) document.documentElement.classList.add('popup')
 if (!/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector('kbd').textContent = 'Ctrl K'
 const web =
   !extension && ['https:', 'http:'].includes(location.protocol) && location.hostname !== 'tauri.localhost'
-$('server').value = web ? location.origin : localStorage.getItem('endpoint') || ''
+function saved(key) {
+  try {
+    return localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+$('server').value = web ? location.origin : saved('endpoint')
 $('server').readOnly = web
-$('email').value = localStorage.getItem('email') || ''
+$('email').value = saved('email')
 let vault,
   items = [],
   current,
@@ -67,7 +82,7 @@ function guard(fn) {
     try {
       await fn(event)
     } catch (e) {
-      say(e.message)
+      say(errorText(e))
     } finally {
       if (button) button.disabled = false
     }
@@ -107,6 +122,8 @@ function resetTimer() {
   if (vault) timer = setTimeout(() => lock(true), 120000)
 }
 function lock(automatic = false) {
+  extras.clear()
+  $('mfaInput').value = ''
   clearTimeout(codeTimer)
   menu(false)
   for (const node of document.querySelectorAll('.badge')) node.remove()
@@ -130,7 +147,7 @@ function lock(automatic = false) {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   $('edit').reset()
   $('count').textContent = ''
-  $('group').textContent = '全部条目'
+  $('group').textContent = t('all')
   $('query').value = $('file').value = $('pass').value = $('repeat').value = $('code').value = ''
   $('vault').hidden = $('lock').hidden = true
   $('auth').hidden = false
@@ -140,17 +157,23 @@ function lock(automatic = false) {
 }
 for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, resetTimer)
 window.addEventListener('pagehide', lock)
+window.addEventListener('keytomo:suspend', () => {
+  if (vault) lock(true)
+})
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && vault) lock(true)
 })
 $('lock').onclick = lock
 $('mode').onclick = () => {
   creating = !creating
+  renderMode()
+}
+function renderMode() {
   offlineOption()
   $('setupFields').hidden = !creating
-  $('mode').textContent = creating ? '已有密码库' : '创建新密码库'
-  $('submit').textContent = creating ? '创建并解锁' : '解锁'
-  $('title').textContent = creating ? '初始化私人密码库' : '解锁密码库'
+  $('mode').textContent = creating ? t('existing') : t('createVault')
+  $('submit').textContent = creating ? t('createUnlock') : t('unlock')
+  $('title').textContent = creating ? t('initialize') : t('unlockVault')
 }
 async function offlineOption() {
   const email = $('email').value.trim(),
@@ -170,13 +193,9 @@ if (web) {
   const lockedForm = $('auth')
   let touched = false
   for (const name of ['input', 'click'])
-    lockedForm.addEventListener(
-      name,
-      () => {
-        touched = true
-      },
-      { once: true },
-    )
+    lockedForm.addEventListener(name, (event) => {
+      if (!event.target.closest('.language')) touched = true
+    })
   new Vault(location.origin)
     .request('/v1/info')
     .then((info) => {
@@ -191,12 +210,33 @@ if (web) {
     })
     .catch(() => {})
 }
+function challenge() {
+  return new Promise((resolve) => {
+    const dialog = $('mfa'),
+      input = $('mfaInput')
+    let result = null
+    $('mfaForm').onsubmit = (event) => {
+      event.preventDefault()
+      if (!input.value.trim()) return
+      result = input.value.trim()
+      dialog.close()
+    }
+    $('mfaCancel').onclick = () => dialog.close()
+    dialog.onclose = () => {
+      input.value = ''
+      dialog.onclose = $('mfaForm').onsubmit = $('mfaCancel').onclick = null
+      resolve(result)
+      result = null
+    }
+    dialog.showModal()
+    input.focus()
+  })
+}
 $('auth').onsubmit = guard(async (event) => {
   const v = new Vault($('server').value.trim()),
     email = $('email').value.trim(),
     pass = $('pass').value
-  if (creating && (!$('code').value || pass !== $('repeat').value))
-    throw Error('检查初始化码和两次输入的主密码')
+  if (creating && (!$('code').value || pass !== $('repeat').value)) throw Error(t('checkSetup'))
   paused?.lock()
   paused = null
   $('resume').hidden = true
@@ -211,17 +251,31 @@ $('auth').onsubmit = guard(async (event) => {
   $('pass').value = $('repeat').value = $('code').value = ''
   if (v !== vault) return
   if (event.submitter === $('offline') && !creating) await v.unlockOffline(email, pass)
-  else await v.unlock(email, pass)
+  else {
+    try {
+      await v.unlock(email, pass)
+    } catch (error) {
+      if (error.code !== 'MFA_REQUIRED' || v !== vault) throw error
+      const code = await challenge()
+      if (v !== vault) return
+      if (!code) return lock()
+      await v.unlock(email, pass, code)
+    }
+  }
   if (v !== vault) return
-  localStorage.setItem('endpoint', v.origin)
-  localStorage.setItem('email', email)
+  try {
+    localStorage.setItem('endpoint', v.origin)
+    localStorage.setItem('email', email)
+  } catch {
+    /* The user may have disabled persistent storage. */
+  }
   account = email
   await enter()
 })
 $('resume').onclick = guard(async () => {
   const v = paused
   if (!v || $('server').value.trim() !== v.origin || account !== $('email').value.trim())
-    throw Error('请使用原来的服务和邮箱')
+    throw Error(t('original'))
   await v.resume(account)
   if (v !== paused || document.hidden) {
     v.lock()
@@ -246,10 +300,7 @@ async function refresh() {
   if (v !== vault) return
   items = data
   report = review(items)
-  $('network').textContent = v.offline
-    ? '离线只读 · ' + new Date(v.cachedAt).toLocaleString()
-    : v.cacheError || ''
-  $('network').hidden = !$('network').textContent
+  renderStatus(v)
   if (extension) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (v !== vault) return
@@ -258,19 +309,23 @@ async function refresh() {
   }
   render()
 }
+function renderStatus(v) {
+  $('network').textContent = v.offline
+    ? t('offlineAt', { date: new Date(v.cachedAt).toLocaleString(locale) })
+    : v.cacheError
+      ? errorText({ message: v.cacheError })
+      : ''
+  $('network').hidden = !$('network').textContent
+}
 $('connect').onclick = () =>
-  ask(
-    '连接 Bitwarden 客户端',
-    '在官方应用选择自托管，填入 ' +
-      vault.origin +
-      ' 后登录。现有 bwu 请先选择独立 RBW_PROFILE，再设置 base_url 和 email。',
-    () => navigator.clipboard.writeText(vault.origin),
+  ask(t('connectTitle'), t('connectBody', { origin: vault.origin }), () =>
+    navigator.clipboard.writeText(vault.origin),
   )
 $('connect').addEventListener('click', () => {
-  $('yes').textContent = '复制服务地址'
+  $('yes').textContent = t('copyAddress')
 })
 $('confirm').addEventListener('close', () => {
-  $('yes').textContent = '确认'
+  $('yes').textContent = t('confirm')
 })
 $('refresh').onclick = guard(refresh)
 $('query').oninput = () => render()
@@ -300,22 +355,22 @@ function render() {
     (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
   )
   $('count').textContent = extension
-    ? '本站 ' + results.filter((i) => matches(i, page)).length + ' · 共 ' + results.length + ' 条'
-    : results.length + ' 项'
+    ? t('countSite', { site: results.filter((i) => matches(i, page)).length, count: results.length })
+    : t(results.length === 1 ? 'oneItem' : 'count', { count: results.length })
   const rows = $('rows')
   rows.replaceChildren()
   if (!results.length) {
     const message = el('div', null, 'empty')
-    message.append(icon('search'), el('p', items.length ? '没有匹配的条目' : '新建或导入第一个条目'))
+    message.append(icon('search'), el('p', items.length ? t('noMatches') : t('start')))
     rows.append(message)
   }
   for (const item of results) {
     const row = button('', () => show(item), 'row')
     const label = el('span', item.name)
-    label.append(el('small', item.login?.username || '私人条目'))
+    label.append(el('small', item.login?.username || t('private')))
     row.append(emblem(item), label)
     if (item.favorite) row.append(icon('star', 'gold'))
-    if (matches(item, page)) row.append(el('small', '本站'))
+    if (matches(item, page)) row.append(el('small', t('site')))
     row.dataset.id = item.id
     rows.append(row)
   }
@@ -345,8 +400,8 @@ function show(item, selected = true) {
     const empty = el('div', null, 'empty')
     empty.append(
       icon('lock'),
-      el('h2', items.length ? '未选择条目' : '你的个人密码库'),
-      el('p', items.length ? '换个关键词或筛选条件试试' : '在这里查看保存的账号、密码和备注'),
+      el('h2', items.length ? t('unselected') : t('yourVault')),
+      el('p', items.length ? t('retry') : t('empty')),
     )
     box.append(empty)
     return
@@ -359,9 +414,12 @@ function show(item, selected = true) {
   const title = el('div', null, 'itemTitle')
   title.append(
     el('h2', item.name),
-    el('small', ['', '登录信息', '安全笔记', '银行卡', '身份信息', 'SSH 密钥'][item.type] || '私人条目'),
+    el(
+      'small',
+      ['', t('login'), t('secureNote'), t('card'), t('identity'), t('sshKey')][item.type] || t('private'),
+    ),
   )
-  const back = glyphButton('back', '返回列表', () => show(item, false))
+  const back = glyphButton('back', t('backList'), () => show(item, false))
   back.classList.add('back')
   head.append(back, emblem(item), title)
   box.append(head)
@@ -370,7 +428,7 @@ function show(item, selected = true) {
     target.dir = 'ltr'
     box.append(
       target,
-      button('填入此账号', (event) => fill(event, item), 'primary'),
+      button(t('fill'), (event) => fill(event, item), 'primary'),
     )
   }
   let group
@@ -387,26 +445,26 @@ function show(item, selected = true) {
     block.append(icon(kind), body)
     if (hidden) {
       let revealed = false
-      const toggle = glyphButton('eye', '显示' + label, () => {
+      const toggle = glyphButton('eye', t('show', { label }), () => {
         revealed = !revealed
         val.textContent = revealed ? value : '••••••••••••'
         val.classList.toggle('masked', !revealed)
         toggle.replaceChildren(icon(revealed ? 'hide' : 'eye'))
-        toggle.title = (revealed ? '隐藏' : '显示') + label
+        toggle.title = t(revealed ? 'hide' : 'show', { label })
         toggle.setAttribute('aria-label', toggle.title)
       })
       block.append(toggle)
     }
     block.append(
-      glyphButton('copy', '复制' + label, async () => {
+      glyphButton('copy', t('copy', { label }), async () => {
         await navigator.clipboard.writeText(value)
-        say('已复制到系统剪贴板')
+        say(t('copied'))
       }),
     )
     group.append(block)
   }
-  field('账号', item.login?.username, false, 'person')
-  field('密码', item.login?.password, true, 'key')
+  field(t('username'), item.login?.username, false, 'person')
+  field(t('password'), item.login?.password, true, 'key')
   if (item.login?.totp) {
     const result = el('span')
     const otp = el('div', null, 'bar')
@@ -414,54 +472,69 @@ function show(item, selected = true) {
       const { code, expires } = await totp(item.login.totp)
       if (!otp.isConnected || current !== item) return
       const left = Math.ceil((expires - Date.now()) / 1000)
-      result.textContent = code + ' · ' + Math.max(0, left) + ' 秒'
+      result.textContent = t('code', { code, seconds: Math.max(0, left) })
       codeTimer = setTimeout(() => {
         if (left > 1) read().catch(() => {})
-        else result.textContent = '已过期'
+        else result.textContent = t('expired')
       }, 1000)
     }
     otp.append(
-      button('查看动态验证码', async () => {
+      button(t('viewOTP'), async () => {
         clearTimeout(codeTimer)
         await read()
       }),
       result,
-      button('复制验证码', async () => {
+      button(t('copyOTP'), async () => {
         const { code } = await totp(item.login.totp)
         if (otp.isConnected && current === item) {
           await navigator.clipboard.writeText(code)
-          say('已复制动态验证码')
+          say(t('copiedOTP'))
         }
       }),
     )
     box.append(otp)
   }
   group = null
-  for (const u of item.login?.uris || []) field('网址', u.uri, false, 'globe')
+  for (const u of item.login?.uris || []) field(t('url'), u.uri, false, 'globe')
   group = null
-  field('备注', item.notes, true)
-  for (const f of item.fields || []) field(f.name || '自定义字段', f.value, true)
+  field(t('notes'), item.notes, true)
+  for (const f of item.fields || []) field(f.name || t('custom'), f.value, true)
   const labels = {
-    number: '卡号',
-    brand: '品牌',
-    cardholderName: '持卡人',
-    expMonth: '有效月',
-    expYear: '有效年',
-    code: '安全码',
-    firstName: '名字',
-    lastName: '姓氏',
-    phone: '电话',
-    email: '邮箱',
-    address1: '地址',
-    privateKey: '私钥',
-    publicKey: '公钥',
-    keyFingerprint: '指纹',
+    number: t('number'),
+    brand: t('brand'),
+    cardholderName: t('cardholder'),
+    expMonth: t('month'),
+    expYear: t('year'),
+    code: t('securityCode'),
+    firstName: t('first'),
+    lastName: t('last'),
+    phone: t('phone'),
+    email: t('email'),
+    address1: t('address'),
+    privateKey: t('privateKey'),
+    publicKey: t('publicKey'),
+    keyFingerprint: t('fingerprint'),
+    fingerprint: t('fingerprint'),
+    title: t('title'),
+    middleName: t('middleName'),
+    address2: t('address2'),
+    address3: t('address3'),
+    city: t('city'),
+    state: t('state'),
+    postalCode: t('postalCode'),
+    country: t('country'),
+    company: t('company'),
+    ssn: t('ssn'),
+    username: t('username'),
+    passportNumber: t('passport'),
+    licenseNumber: t('license'),
   }
   for (const [k, value] of Object.entries(item.card || item.identity || item.sshKey || {}))
-    field(labels[k] || k, value, true)
-  if (report.reused.has(item.id)) box.append(el('p', '这个密码也用于其他条目。请为每个账号设置不同的密码。'))
+    field(Object.hasOwn(labels, k) ? labels[k] : k, value, true)
+  if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))
   if (vault.offline) return
-  const star = glyphButton('star', item.favorite ? '取消收藏' : '收藏此条', async () => {
+  extras.detail(item)
+  const star = glyphButton('star', item.favorite ? t('unfavorite') : t('favorite'), async () => {
     const v = vault
     await v.save({ ...item, favorite: !item.favorite })
     if (v === vault) {
@@ -474,7 +547,7 @@ function show(item, selected = true) {
   if (item.favorite) star.firstChild.classList.add('gold')
   head.append(star)
   if (item.type === 1) {
-    const editButton = button('编辑', () => edit(item), 'editBtn')
+    const editButton = button(t('edit'), () => edit(item), 'editBtn')
     editButton.prepend(icon('edit'))
     head.append(editButton)
   }
@@ -484,11 +557,13 @@ function show(item, selected = true) {
     foot.append(
       el(
         'small',
-        '更新于 ' + date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }),
+        t('updated', {
+          date: date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' }),
+        }),
       ),
     )
-  const del = glyphButton('trash', '删除条目', () =>
-    ask('永久删除该条目？', '删除后无法撤销。', async () => {
+  const del = glyphButton('trash', t('remove'), () =>
+    ask(t('deletePrompt'), t('irreversible'), async () => {
       const v = vault
       await v.remove(item)
       if (v === vault) await refresh()
@@ -544,46 +619,45 @@ $('file').onchange = guard(async () => {
     file = $('file').files[0]
   $('file').value = ''
   if (!file) return
-  if (file.size > 20000000) throw Error('文件超过 20 MB')
+  if (file.size > 20000000) throw Error(t('tooLarge'))
   const raw = await file.text()
   if (v !== vault) return
   let json
   try {
     json = JSON.parse(raw)
   } catch {
-    throw Error('JSON 格式无效')
+    throw Error(t('badJSON'))
   }
   let plan = preview(json, items)
   const labels = {
-    invalid: '格式不支持',
-    shared: '组织条目',
-    deleted: '已删除',
-    reprompt: '需重新验证',
-    attachment: '附件',
-    passkey: '通行密钥',
-    folder: '文件夹',
-    unknown: '未知字段',
-    fieldConflict: '字段重名',
+    invalid: t('invalid'),
+    shared: t('shared'),
+    deleted: t('deleted'),
+    reprompt: t('reprompt'),
+    attachment: t('attachment'),
+    passkey: t('passkey'),
+    folder: t('folder'),
+    unknown: t('unknown'),
+    fieldConflict: t('fieldConflict'),
   }
   const update = () => {
-    $('prompt').textContent = '导入 ' + plan.items.length + ' 条？'
+    $('prompt').textContent = t(plan.items.length === 1 ? 'importOne' : 'importTitle', {
+      count: plan.items.length,
+    })
     const reasons = Object.entries(plan.reasons)
       .map(([key, n]) => (labels[key] || key) + ' ' + n)
-      .join('、')
-    $('explain').textContent =
-      '重复 ' +
-      plan.duplicates +
-      ' 条，跳过 ' +
-      plan.unsupported +
-      ' 条。' +
-      (reasons ? reasons + '。' : '') +
-      '映射文件夹 ' +
-      plan.mappedFolders +
-      ' 条。原文件不会上传。'
+      .join(locale === 'en' ? ', ' : '、')
+    $('explain').textContent = t('summary', {
+      duplicates: plan.duplicates,
+      skipped: plan.unsupported,
+      mapped: plan.mappedFolders,
+      reasons: reasons ? reasons + (locale === 'en' ? '. ' : '。') : '',
+    })
   }
   ask('', '', async () => {
     try {
-      say('已导入 ' + (await migrate(v, plan)) + ' 条')
+      const count = await migrate(v, plan)
+      say(t(count === 1 ? 'importedOne' : 'imported', { count }))
     } finally {
       if (v === vault) await refresh()
     }
@@ -623,23 +697,41 @@ document.addEventListener('keydown', (e) => {
   if (!e.isComposing && e.key === 'Enter' && e.target === $('query') && current) show(current)
 })
 
-$('settings').onclick = guard(async () => {
+async function renderSettings() {
   const v = vault,
     enabled = await v.hasOffline?.(account)
   if (v !== vault) return
   $('description').textContent = account + ' · ' + v.origin
-  $('cache').textContent = enabled ? '删除离线快照' : '开启离线查看'
+  $('cache').textContent = enabled ? t('clearCache') : t('enableCache')
   $('touch').hidden = !Vault.touchSupported?.() || v.offline || v.touchEnabled?.()
   $('export').hidden = (!web && !extension) || !!v.offline
-  $('preferences').showModal()
-})
+  if (!$('preferences').open) $('preferences').showModal()
+}
+$('settings').onclick = guard(renderSettings)
+for (const picker of document.querySelectorAll('[data-language]')) {
+  picker.onchange = guard(async () => {
+    setLocale(picker.value)
+    applyLanguage()
+    extras.languageChanged?.()
+    renderMode()
+    $('message').hidden = true
+    if (!$('vault').hidden && vault) {
+      const selected = $('detail').parentElement.classList.contains('selected')
+      const previous = current
+      renderStatus(vault)
+      render()
+      if (previous) show(previous, selected)
+      await renderSettings()
+    }
+  })
+}
 $('dismiss').onclick = () => $('preferences').close()
 $('touch').onclick = guard(async () => {
   const v = vault
   await v.enableTouch(account)
   if (v !== vault) return
   $('preferences').close()
-  say('已启用。自动锁定后可用 Touch ID，手动锁定将结束本次会话。')
+  say(t('touchEnabled'))
 })
 $('cache').onclick = guard(async () => {
   const v = vault,
@@ -649,19 +741,19 @@ $('cache').onclick = guard(async () => {
   if (enabled) await v.disableOffline(account)
   else {
     if (web) {
-      if (!navigator.serviceWorker) throw Error('此浏览器不支持离线打开')
+      if (!navigator.serviceWorker) throw Error(t('offlineUnsupported'))
       const reg = await navigator.serviceWorker.register('/sw.js')
       const installing = reg.installing
       if (installing)
         await new Promise((resolve, reject) => {
           const changed = () => {
             if (['activated', 'installed'].includes(installing.state)) resolve()
-            if (installing.state === 'redundant') reject(Error('无法保存离线页面'))
+            if (installing.state === 'redundant') reject(Error(t('cacheFailed')))
           }
           installing.addEventListener('statechange', changed)
           changed()
         })
-      if (!reg.active && !reg.waiting) throw Error('离线页面未就绪')
+      if (!reg.active && !reg.waiting) throw Error(t('notReady'))
     }
     if (v !== vault) return
     await v.enableOffline()
@@ -670,15 +762,15 @@ $('cache').onclick = guard(async () => {
   $('preferences').close()
   if (wasOffline) lock()
   else await refresh()
-  say(enabled ? '离线快照已删除' : '已保存只读加密快照')
+  say(enabled ? t('cacheDeleted') : t('cacheSaved'))
 })
 for (const mode of ['export', 'restore'])
   $(mode).onclick = () => {
     const restoring = mode === 'restore'
     $('preferences').close()
     $('archiveForm').reset()
-    $('archiveTitle').textContent = restoring ? '恢复密码库条目' : '创建加密备份'
-    $('archiveSubmit').textContent = restoring ? '预览恢复' : '下载备份'
+    $('archiveTitle').textContent = restoring ? t('restoreTitle') : t('export')
+    $('archiveSubmit').textContent = restoring ? t('previewRestore') : t('download')
     $('selectBackup').hidden = !restoring
     $('verifyBackup').hidden = restoring
     $('archiveFile').required = restoring
@@ -691,8 +783,8 @@ $('archiveForm').onsubmit = guard(async () => {
   const v = vault,
     pass = $('archivePass').value
   if ($('selectBackup').hidden) {
-    if (pass !== $('archiveAgain').value) throw Error('两次备份密码不一致')
-    const data = await createBackup(await v.list(), pass)
+    if (pass !== $('archiveAgain').value) throw Error(t('backupMismatch'))
+    const data = await createBackup(await v.list(), pass, v)
     if (v !== vault || !$('archive').open) return
     const link = el('a')
     link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
@@ -703,24 +795,26 @@ $('archiveForm').onsubmit = guard(async () => {
     return
   }
   const file = $('archiveFile').files[0]
-  if (!file || file.size > 32 * 1024 * 1024) throw Error('请选择 32 MiB 以内的备份')
-  const plan = await previewBackup(await file.text(), pass, await v.list())
+  if (!file || file.size > 32 * 1024 * 1024) throw Error(t('chooseBackup'))
+  const plan = await previewBackup(await file.text(), pass, await v.list(), v)
   if (v !== vault || !$('archive').open) return
   $('archive').close()
   if (!plan.items.length) {
-    say('所有条目都已存在')
+    say(t('exists'))
     return
   }
   ask(
-    '恢复 ' + plan.items.length + ' 条？',
-    '已跳过 ' + plan.duplicates + ' 条重复记录，保留现有条目。',
+    t(plan.items.length === 1 ? 'restoreOne' : 'restoreCount', { count: plan.items.length }),
+    t('skipCount', { count: plan.duplicates }),
     async () => {
       try {
         const count = await restoreBackup(v, plan)
-        if (v === vault) say('已恢复并核验 ' + count + ' 条')
+        if (v === vault) say(t(count === 1 ? 'restoredOne' : 'restored', { count }))
       } finally {
         if (v === vault) await refresh()
       }
     },
   )
 })
+
+const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock, say, guard, ask })
