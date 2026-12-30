@@ -11,8 +11,7 @@ from pathlib import Path
 assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
 assert os.environ['ANDROID_SERIAL'].startswith('emulator-')
 fixture = json.loads(Path('fixture.json').read_text())
-fixture['server'] = sys.argv[2]
-assert re.fullmatch(r'https://[a-z0-9-]+\.trycloudflare\.com',fixture['server'])
+assert re.fullmatch(r'https://bwu-[0-9a-f]{16}\.leeguooooo\.workers\.dev',fixture['server'])
 target='org.example.keytomotest'
 picker='com.leeguooooo.bwupreview'
 def adb(*args):

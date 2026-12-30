@@ -42,46 +42,12 @@ fi
 if [[ "${TARGET:-}" == fill ]]; then
   adb shell cmd autofill set log_level off
   umask 077
-  curl -fsSL --retry 2 https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 -o cloudflared
-  echo '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  cloudflared' | sha256sum -c -
-  chmod 700 cloudflared
-  node "$here/fixture.mjs" "$hash" &
-  fixture=$!
-  tunnel=''
-  cleanup() {
-    if [[ -n "$tunnel" ]]; then kill "$tunnel" 2>/dev/null || true; fi
-    kill "$fixture" 2>/dev/null || true
-    for temp in fixture.json tunnel.log; do if [[ -f "$temp" ]]; then unlink "$temp"; fi; done
-  }
-  trap cleanup EXIT
-  for _ in {1..30}; do
-    if [[ -s fixture.json ]]; then break; fi
-    sleep 1
-  done
-  local_url=$(jq -er .origin fixture.json)
-  ./cloudflared tunnel --no-autoupdate --protocol http2 --url "$local_url" >tunnel.log 2>&1 &
-  tunnel=$!
-  public=''
-  for _ in {1..30}; do
-    public=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -1 || true)
-    if [[ -n "$public" ]]; then break; fi
-    sleep 1
-  done
-  test -n "$public"
-  ready=0
-  for _ in {1..15}; do
-    status=$(curl --connect-timeout 4 --max-time 6 -s -o /dev/null -w "%{http_code}" "$public/v1/items" || true)
-    echo "Temporary HTTPS fixture status $status"
-    if [[ "$status" == 401 ]]; then ready=1;break;fi
-    sleep 2
-  done
-  [[ "$ready" == 1 ]]
-  adb shell dumpsys webviewupdate | grep -F 'Current WebView package' || true
-  adb shell ping -w 3 -c 1 "${public#https://}" 2>&1 | sed -E 's/[a-z0-9-]+[.]trycloudflare[.]com/fixture/g' | head -2 || true
+  trap 'if [[ -f fixture.json ]]; then unlink fixture.json; fi' EXIT
+  node "$here/fixture.mjs" "$hash"
   adb shell wm density 320
   adb shell am force-stop org.example.keytomotest
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-  if ! python3 "$here/fill.py" "$hash" "$public"; then
+  if ! python3 "$here/fill.py" "$hash"; then
     adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
     exit 1
   fi

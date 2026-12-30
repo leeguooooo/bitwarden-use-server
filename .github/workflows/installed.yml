@@ -6,6 +6,9 @@ on:
         description: Preview tag (Android also accepts a signed candidate draft)
         required: true
         type: string
+      fixture_url:
+        description: Optional temporary test origin, only for fill
+        type: string
       platform:
         type: choice
         options: [all, apple, android, edge, provider, fill]
@@ -86,6 +89,7 @@ jobs:
       - name: Boot an isolated Android emulator and inspect initial UI
         env:
           TARGET: ${{ inputs.platform }}
+          FIXTURE_URL: ${{ inputs.fixture_url }}
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_USER_HOME="$RUNNER_TEMP/keytomo-android"
