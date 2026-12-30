@@ -240,7 +240,7 @@ jobs:
           shasum -a 256 -c keytomo-server.tar.gz.sha256
           tar -xzf keytomo-server.tar.gz
           test "$(head -1 keytomo/RELEASE)" = "$VERSION"
-          cp test/legacy-profile.py test/interop.mjs keytomo/test/
+          cp test/legacy-profile.py test/interop.mjs test/interop-files.mjs keytomo/test/
       - name: Verify signed bitwarden-use and official Bitwarden CLI releases
         run: |
           cd "$RUNNER_TEMP"
@@ -262,7 +262,13 @@ jobs:
           openssl_dir=$(brew --prefix openssl@3)
           export PATH="$RUNNER_TEMP/legacy:$openssl_dir/bin:$PATH"
           python3 test/legacy-profile.py
-          BW_BIN="$RUNNER_TEMP/official/bw" node test/interop.mjs --bw --bwu
+          flags=(--bw --bwu)
+          # Only older, already-built candidates lack attachment-set support.
+          case "$VERSION" in
+            v0.[0-3].*|v0.4.0-preview.1|v0.4.1-preview.1) ;;
+            *) flags+=(--attached) ;;
+          esac
+          BW_BIN="$RUNNER_TEMP/official/bw" node test/interop.mjs "${flags[@]}"
   mac-cli:
     if: inputs.platform == 'mac-cli'
     permissions:

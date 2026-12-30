@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## 1PUX 跨库恢复后的三端互通 · 2026-12-31
+
+[提交 0c31900](https://github.com/leeguooooo/bitwarden-use-server/tree/0c319008f08e31f2112c422259c75c1127edbade) 在 macOS ARM64、Node 26.12.0 测试，使用回环服务、临时目录及独立合成账号。核对了官方 Bitwarden CLI 2026.11.2 与 bitwarden-use 0.12.9 的发行包摘要，以及旧版 CLI 和代理的代码签名。配置测试确认美国、欧洲、自托管配置分开，原有两份合成配置保持不变。
+
+- 从合成 1PUX 导入登录项、二进制附件和中文名空文件。导出加密备份，在另一套密钥下恢复，再次预览识别重复。官方 CLI 编辑备注后 KeyTomo 解密核对两份附件、隐藏字段、分区和密码。
+- 旧版 bwu 默认隐藏文件名，明确选择后可列出和下载，两份文件与源字节一致。修改用户名后，KeyTomo 和官方 CLI 均读到更新。旧版上传演练未改版本，确认上传后新客户端拒绝过期写入。刷新后编辑、下载、只移除新增文件，三端仍保留原两份附件。
+- 官方 CLI 的附件下载仍要求 Premium。测试未更改账户权益。这里验证的是本地源码服务上的指定客户端，未覆盖全部官方应用、云服务或商店版。
+
 ## 开发分支 1PUX 条目附件 · 2026-12-31
 
 [提交 0f07c57](https://github.com/leeguooooo/bitwarden-use-server/tree/0f07c57d5484ab7e8696e5d99fb597bd787cbdcc) 在隔离的远端 macOS 目录运行 369 项 Node 测试，全部通过，无跳过。解析器使用独立 ZIP 测试构造器，CLI 与 Chromium 使用 Python zipfile 生成的合成 1PUX v3 文件。

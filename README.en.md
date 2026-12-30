@@ -76,6 +76,8 @@ Open another terminal in the same directory and run `./bin/keytomo setup`. The p
 
 ## Attachments
 
+On the development branch, Bitwarden CLI 2026.11.2 and bitwarden-use 0.12.9 edited the same restored login with two files in a local test. The legacy CLI also uploaded and downloaded files. The official CLI required Premium for downloads. [Test scope](docs/verification.md)
+
 Use CLI 0.2.2 preview or this branch. Run `keytomo list` for the item ID. Use the attachment ID from the listing below. Downloads are plaintext and require a new private path. Deletion is permanent and requires typing `remove`. The official Bitwarden CLI requires Premium to download attachments.
 
 ```sh
