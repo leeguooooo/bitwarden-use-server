@@ -28,6 +28,12 @@ function wipe() {
 }
 clear.onclick = wipe
 window.addEventListener('pagehide',wipe)
+// Reopening a link in the same tab changes only the fragment. Start a new
+// document so a previous request can never render into the next recipient view.
+window.addEventListener('hashchange', () => {
+  wipe()
+  if (location.hash) location.reload()
+})
 document.addEventListener('visibilitychange',()=>{if (document.hidden && claim.disabled) wipe()})
 claim.onclick = async () => {
   if (!token || document.hidden || ended || claim.disabled) return
