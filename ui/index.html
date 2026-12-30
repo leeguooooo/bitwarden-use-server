@@ -410,7 +410,8 @@
         ></label>
         <label><span data-i18n="name">名称</span><input id="name" required maxlength="180" /></label>
         <fieldset id="loginFields">
-          <label><span data-i18n="url">网址</span><input type="url" id="uri" placeholder="https://" /></label>
+          <div id="sites"></div>
+          <button type="button" id="addSite" data-i18n="addSite"></button>
           <label><span data-i18n="username">账号</span><input id="user" autocomplete="off" /></label>
           <label
             ><span data-i18n="password">密码</span

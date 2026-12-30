@@ -1826,3 +1826,12 @@ output {
 #history summary { cursor: pointer; font-size: 14px; margin: 10px 0; }
 .historyRow { padding-block: 10px; border-block-start: 1px solid var(--line); }
 .historyRow > span, .historyRow > small { display: block; overflow-wrap: anywhere; margin-block: 6px; }
+.siteRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-block: 12px 6px;
+}
+.siteRow input { grid-column: 1/-1; }
+.siteRow select { min-width: 0; }
+#addSite { padding: 5px 10px; font-size: 13px; }

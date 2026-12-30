@@ -30,6 +30,7 @@ for (const f of [
   'generate.js',
   'fields.js',
   'templates.js',
+  'sites.js',
   'field-editor.js',
   'extension.js',
   'mark.svg',

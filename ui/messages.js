@@ -1,6 +1,14 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
   keepPrevious: ['本次更改时加密保留原密码', 'Keep the old password encrypted for this change', '今回の変更前のパスワードを暗号化して残す'],
+  addSite: ['添加网址', 'Add website', 'URL を追加'],
+  siteMatch: ['网址匹配方式', 'Website matching', 'URL の照合方法'],
+  siteOrigin: ['同一来源', 'Same origin', '同じオリジン'],
+  siteExact: ['完整网址', 'Exact URL', '完全一致'],
+  sitePrefix: ['网址开头', 'URL prefix', '前方一致'],
+  siteNever: ['禁止填充', 'Never fill', '入力しない'],
+  siteOriginal: ['保留原规则', 'Keep original rule', '元のルールを保持'],
+  siteInvalid: ['请填写不含账号密码的 HTTP 或 HTTPS 网址。仅 HTTPS 可填充。', 'Enter an HTTP or HTTPS URL without credentials. Filling requires HTTPS.', 'ユーザー情報のない HTTP または HTTPS URL を入力してください。入力補助は HTTPS のみです。'],
   templateLabel: ['安全笔记模板', 'Secure note template', 'セキュアノートのテンプレート'],
   templateApply: ['添加模板字段', 'Add template fields', 'テンプレートの項目を追加'],
   templateHint: ['模板保存为安全笔记和自定义字段。文档附件请在保存后上传。', 'Templates use secure notes and custom fields. Attach files after saving.', 'テンプレートはセキュアノートとカスタムフィールドとして保存されます。添付は保存後に追加できます。'],

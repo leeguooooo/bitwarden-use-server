@@ -6,12 +6,15 @@ import { totp } from './totp.js'
 let codeTimer
 import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
-let customEditor, templateId
+import { siteEditor } from './sites.js'
+let customEditor, templateId, sites
 function clearCustomEditor() {
   $('historyRows').replaceChildren()
   $('history').open = false
   $('history').hidden = true
   $('keepPrevious').checked = false
+  sites?.clear()
+  sites = null
   customEditor?.clear()
   customEditor = null
 }
@@ -732,7 +735,7 @@ function edit(item) {
   $('kind').disabled = !!item
   renderFields()
   $('name').value = item?.name || ''
-  $('uri').value = item?.login?.uris?.[0]?.uri || ''
+  sites = siteEditor(item?.login?.uris)
   $('user').value = item?.login?.username || ''
   $('secret').value = item?.login?.password || ''
   $('keepLabel').hidden = !item?.login?.password
@@ -820,9 +823,14 @@ $('edit').onsubmit = guard(async () => {
       item.login.totp = $('otp').value.trim() || null
       if (item.login.totp) await totp(item.login.totp)
     }
-    const uri = $('uri').value
-    if (uri !== (item.login.uris?.[0]?.uri || ''))
-      item.login.uris = [...(uri ? [{ uri, match: 1 }] : []), ...(item.login.uris || []).slice(1)]
+    if (currentVault !== vault || !$('editor').open || !sites) return
+    try {
+      const rules = sites.read()
+      if (rules.length || item.login.uris) item.login.uris = rules
+    } catch {
+      say(t('siteInvalid'))
+      return
+    }
   } else if (type === 2) item.secureNote = { type: 0 }
   else {
     const kind = itemKinds[type]
