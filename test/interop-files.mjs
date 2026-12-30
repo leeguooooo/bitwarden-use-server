@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { readFileSync,statSync } from 'node:fs'
+import { readFileSync,statSync,writeFileSync } from 'node:fs'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import { readImport, importPreview } from '../ui/migration.js'
@@ -110,6 +110,39 @@ export async function restoreForInterop(v) {
       assert.equal(final.login.username,'legacy-edit')
       assert.deepEqual(fields(final),baseline)
       assert.deepEqual(new Map(final.attachments.map(file=>[file.fileName,file.id])),ids)
+      const path=join(dir,'legacy-upload.bin')
+      const content=Buffer.of(255,192,0,1,10,13,127,128)
+      writeFileSync(path,content,{flag:'wx',mode:0o600})
+      const before=(await v.list()).find(row=>row.id===item.id)
+      await bwu('attachment','upload',item.id,path,'--dry-run')
+      assert.equal((await v.list()).find(row=>row.id===item.id).revisionDate,before.revisionDate)
+      await bwu('attachment','upload',item.id,path,'--yes')
+      const uploaded=(await v.list()).find(row=>row.id===item.id)
+      assert.notEqual(uploaded.revisionDate,before.revisionDate)
+      assert.equal(uploaded.attachments.length,3)
+      const created=uploaded.attachments.find(f=>f.fileName==='legacy-upload.bin')
+      assert.ok(created && content.equals(await v.storage().download(uploaded,created)))
+      await assert.rejects(v.save({...before,notes:'stale'}),error=>error.httpStatus===409)
+      await v.save({...uploaded,notes:'Fresh edit with all three attachments'})
+      await bw('sync')
+      const after=JSON.parse(await bw('get','item',item.id))
+      assert.equal(after.notes,'Fresh edit with all three attachments')
+      assert.deepEqual(fields(after),baseline)
+      const all=new Map(ids)
+      all.set(created.fileName,created.id)
+      assert.deepEqual(new Map(after.attachments.map(file=>[file.fileName,file.id])),all)
+      const refreshed=(await v.list()).find(row=>row.id===item.id)
+      const roundTrip=join(dir,'legacy-round-trip')
+      await bwu('attachment','download',item.id,created.id,'--output',roundTrip)
+      assert.ok(content.equals(readFileSync(roundTrip)))
+      await v.storage().removeAttachment(refreshed,refreshed.attachments.find(f=>f.id===created.id))
+      await bw('sync')
+      const kept=JSON.parse(await bw('get','item',item.id))
+      assert.deepEqual(new Map(kept.attachments.map(file=>[file.fileName,file.id])),ids)
+      const remaining=JSON.parse(await bwu('attachment','list',item.id))
+      assert.deepEqual(remaining.map(file=>file.id).sort(),[...ids.values()].sort())
+      await verify('legacy-edit',after.notes)
+      console.log('Legacy upload preview, binary upload, stale write refusal, fresh edit and selective removal OK')
       console.log('Legacy bwu masked and downloaded both files and its edit synced to both clients')
     },
   }
