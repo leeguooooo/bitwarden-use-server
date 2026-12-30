@@ -130,7 +130,9 @@ export async function taskCommand(args, vault, {home,principal,ask,t,lang,approv
     try {
       const reply = await vault.request(path,'POST',body,version ? {'if-match':version} : undefined)
       check(exact(reply,['ok']) && reply.ok === true)
-    } catch {
+    } catch (error) {
+      if ([400,401,403,404,409,413,422,428,429].includes(error?.httpStatus) || error?.code==='SESSION_ENDED')
+        throw new CliError(t('taskDenied'))
       throw new CliError(t('taskWriteUnknown'))
     }
   }

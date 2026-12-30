@@ -67,7 +67,7 @@ export async function ownerTasksRoute(db,u,method,path,version,input) {
           AND t.effective IN ('ready','requested','claimed'))<100`,
       id,action,expiresAt,u.id,resourceId,memberId,expected,expiresAt))
   }
-  const [,id,action]=path.match(/^\/v1\/team\/tasks\/([^/]+)\/(cancel|claim|finish)$/) || []
+  const [,id,action]=path.match(/^\/v1\/team\/tasks\/([^/]+)\/(cancel|claim|start|finish)$/) || []
   if (!uuid(id)) throw 404
   if (!version) throw 428
   if (!uuid(version)) throw 400
@@ -79,13 +79,26 @@ export async function ownerTasksRoute(db,u,method,path,version,input) {
     return commit(db.authorized(`UPDATE team_tasks SET state='canceled',finished_at=${clock}
       ${scope} IN ('ready','requested'))`,...args))
   }
-  exact(input,action==='claim' ? ['attemptId'] : ['attemptId','state'])
+  exact(input,action==='finish' ? ['attemptId','state'] : ['attemptId'])
   if (!uuid(input.attemptId)) throw 400
   if (action==='claim') {
     return commit(db.authorized(`UPDATE team_tasks SET state='claimed',claimed_at=${clock},attempt=?
       ${scope}='requested')`,input.attemptId,...args))
   }
+  if (action==='start') {
+    return commit(db.authorized(`INSERT OR IGNORE INTO team_task_starts(task_id,started_at)
+      SELECT t.id,${clock} FROM team_tasks t
+      JOIN team_active_members m ON m.id=t.member_id AND m.owner_id=t.owner_id
+      JOIN team_resources r ON r.owner_id=t.owner_id AND r.id=t.resource_id
+        AND r.version=t.version AND r.vault_id=t.vault_id AND r.environment=t.environment
+      WHERE t.id=? AND t.owner_id=? AND t.version=? AND t.state='claimed' AND t.attempt=?
+        AND t.claimed_at+20000>${clock} AND t.expires_at>${clock}
+        AND NOT EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id)`,
+      ...args,input.attemptId))
+  }
   if (!['succeeded','failed'].includes(input.state)) throw 400
   return commit(db.authorized(`UPDATE team_tasks SET state=?,finished_at=${clock},attempt=NULL
-    ${scope}='claimed') AND attempt=?`,input.state,...args,input.attemptId))
+    ${scope}='claimed') AND attempt=?
+    AND (?='failed' OR EXISTS(SELECT 1 FROM team_task_starts WHERE task_id=team_tasks.id))`,
+    input.state,...args,input.attemptId,input.state))
 }

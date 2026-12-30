@@ -147,10 +147,25 @@ export async function approveTask(home,principal,vault,task,{ask,t,lang}) {
   try {
     await checkPolicy()
     requireValue(Date.now()-started<20000)
+    const before=lstatSync(rule.executable,{bigint:true})
+    const dispatch=Date.now()
+    try { await submit('start',{attemptId}) }
+    catch (error) {
+      if (![400,401,403,404,409,422,428,429].includes(error?.httpStatus) && error?.code!=='SESSION_ENDED')
+        unknown()
+      deny()
+    }
+    // No more async work between receipt and spawn. A slow/missing start
+    // receipt must not allow a later replay, even if the server committed.
+    const after=lstatSync(rule.executable,{bigint:true})
+    requireValue(['dev','ino','ctimeNs','mtimeNs','size'].every(k=>before[k]===after[k]))
+    requireValue(Date.now()-dispatch<5000 && task.expiresAt>Date.now())
     await deliver(rule.executable,rule.argv,payload,t)
     state='succeeded'
-  } catch { /* Never include helper errors or its output in the response. */ }
-  finally { payload=null }
+  } catch (error) {
+    // The receipt remains unresolved and becomes unknown after 60 seconds.
+    if (error?.uncertain || error?.message===t('taskUnknown')) unknown()
+  } finally { payload=null }
   try { await submit('finish',{attemptId,state}) } catch { unknown() }
   if (state!=='succeeded') throw new CliError(t('taskFailed'))
 }

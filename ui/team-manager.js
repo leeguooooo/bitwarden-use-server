@@ -3,6 +3,75 @@ import { locale, t } from './i18n.js'
 const tr = (en,zh,ja) => locale === 'ja' ? ja : locale === 'zh-CN' ? zh : en
 export const teamTitle = () => tr('Team access','团队访问','チームアクセス')
 
+const tasksPath = '/v1/team/tasks'
+const taskId = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
+const scope = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)
+const operation = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(value)
+const timestamp = value => Number.isSafeInteger(value) && value >= 0 && value <= 253402300799999
+const taskState = () => ({
+  ready:tr('Available to request','可申请','申請可能'),
+  requested:tr('Awaiting approval','等待批准','承認待ち'),
+  claimed:tr('Claimed','已接手','引き受け済み'),
+  succeeded:tr('Succeeded','已成功','成功'),
+  failed:tr('Failed','已失败','失敗'),
+  canceled:tr('Canceled','已取消','キャンセル済み'),
+  expired:tr('Expired','已过期','期限切れ'),
+  invalid:tr('No longer valid','已失效','無効'),
+  unknown:tr('Outcome unknown','结果未知','結果不明'),
+})
+function requireTask(ok) {
+  if (!ok) throw Error('服务异常')
+}
+function taskSnapshot(snapshot, result) {
+  const {orgId,members,groups,resources}=snapshot
+  const unique = rows => Array.isArray(rows) && rows.every(row=>taskId(row?.id)) &&
+    new Set(rows.map(row=>row.id)).size === rows.length
+  const ids = rows => Array.isArray(rows) && rows.length<=32 && rows.every(taskId) &&
+    new Set(rows).size === rows.length
+  requireTask(taskId(orgId) && unique(members) && unique(resources) && unique(groups))
+  requireTask(resources.every(r=>taskId(r.version) && scope(r.vaultId) && scope(r.environment) &&
+    ids(r.memberIds) && (r.directIds === undefined || ids(r.directIds))))
+  requireTask(groups.every(g=>ids(g.resourceIds) && ids(g.memberIds)))
+  requireTask(members.every(m=>typeof m.label==='string' && m.label.trim() && m.label.length<=100 &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(m.label)))
+  if (!result) return
+  const keys=['id','memberId','resourceId','version','vaultId','environment','action','state',
+    'createdAt','expiresAt','requestedAt','claimedAt','finishedAt']
+  requireTask(result.orgId===orgId && Object.keys(result).length===2 &&
+    unique(result.tasks) && result.tasks.length<=200)
+  const states=taskState()
+  for (const row of result.tasks) {
+    requireTask(Object.keys(row).length===keys.length && keys.every(k=>Object.hasOwn(row,k)) &&
+      taskId(row.memberId) && taskId(row.resourceId) && taskId(row.version) && scope(row.vaultId) &&
+      scope(row.environment) && operation(row.action) && typeof row.state==='string' && Object.hasOwn(states,row.state))
+    requireTask(timestamp(row.createdAt) && timestamp(row.expiresAt) && row.expiresAt>row.createdAt &&
+      row.expiresAt-row.createdAt<=3600000)
+    let previous=row.createdAt
+    for (const value of [row.requestedAt,row.claimedAt,row.finishedAt]) {
+      if (value===null) continue
+      requireTask(timestamp(value) && value>=previous)
+      previous=value
+    }
+    const claimed=['claimed','unknown','succeeded','failed'].includes(row.state)
+    requireTask((row.claimedAt!==null)===claimed &&
+      (row.finishedAt!==null)===['succeeded','failed','canceled'].includes(row.state))
+    if (row.state==='ready') requireTask(row.requestedAt===null)
+    if (row.state==='requested' || claimed) requireTask(row.requestedAt!==null)
+    if (row.requestedAt!==null) requireTask(row.requestedAt<row.expiresAt)
+    if (claimed) requireTask(row.claimedAt<row.expiresAt)
+  }
+}
+function canRequest(snapshot,resource,member) {
+  const now=Date.now()
+  const live=m=>m?.active===true && (m.expiresAt===null || (timestamp(m.expiresAt) && m.expiresAt>now))
+  const staff=m=>live(m) && m.kind==='employee' && m.sponsorId===null
+  if (!resource || !live(member) || !(staff(member) ||
+    (member.kind==='guest' && member.expiresAt!==null &&
+      staff(snapshot.members.find(m=>m.id===member.sponsorId))))) return false
+  return !resource.memberIds.includes(member.id) && !resource.directIds?.includes(member.id) &&
+    !snapshot.groups.some(g=>g.resourceIds.includes(resource.id) && g.memberIds.includes(member.id))
+}
+
 export function setupTeam({element:el, view, button, field, submit, say, clear, ask, getVault}) {
   const staff = () => tr('Member','成员','メンバー')
   const guest = () => tr('Guest','访客','ゲスト')
@@ -132,6 +201,183 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     if (previous) main.append(button(removeGroupLabel(),()=>confirmUpdate(true),'danger'))
   }
   const removeGroupLabel=()=>tr('Delete reader group','删除读者组','閲覧グループを削除')
+  const manageTasks=()=>tr('One-time tasks','一次性任务','一度限りのタスク')
+  const refreshTasks=()=>tr('Refresh tasks','刷新任务','タスクを更新')
+  const cancelTask=()=>tr('Cancel task','取消任务','タスクをキャンセル')
+  const pending=new WeakSet()
+  const taskHint=()=>tr(
+    'A grant lets a member request one action. Bind and approve it locally with the CLI on a trusted computer. Once claimed, it cannot be canceled.',
+    '授权只允许成员申请一次操作。请在可信机器上用命令行完成本机绑定和批准。接手后无法取消。',
+    '許可されたメンバーは操作を1回だけ申請できます。信頼できる端末のCLIで紐付けと承認を行ってください。引き受け後はキャンセルできません。')
+  const changed=()=>tr('Access or task changed. Refresh before continuing.',
+    '权限或任务有变，请刷新核对。','権限またはタスクが変わりました。更新して確認してください。')
+  const working=()=>tr('Saving…','正在保存…','保存中…')
+  function taskSummary(task,person) {
+    const box=el('div',null,{className:'ownerTaskSummary'})
+    box.append(el('strong',task.action),el('span',task.vaultId+' / '+task.environment),
+      el('span',(person?.label || staff())+' · '+task.memberId),
+      el('small',tr('Variable','变量','変数')+' · '+task.resourceId),
+      el('small',tr('Version','版本','バージョン')+' · '+task.version),
+      el('small',tr('Task','任务','タスク')+' · '+task.id))
+    return box
+  }
+  function taskTime(row) {
+    const text=[]
+    for(const [key,title] of [
+      ['createdAt',tr('Created','创建','作成')],['expiresAt',tr('Expires','截止','期限')],
+      ['requestedAt',tr('Requested','申请','申請')],['claimedAt',tr('Claimed','接手','引き受け')],
+      ['finishedAt',tr('Finished','结束','終了')],
+    ]) if (row[key]!=null) text.push(title+' · '+new Date(row[key]).toLocaleString(locale))
+    return text.join('\n')
+  }
+  function reviewTask(team,snapshot,task,minutes) {
+    const grant=minutes!==undefined
+    const title=grant?tr('Confirm grant','确认授权','許可を確定'):tr('Confirm cancellation','确认取消','キャンセルを確定')
+    const {v,main,live}=view(title)
+    main.append(el('p',taskHint()),taskSummary(task,snapshot.members.find(m=>m.id===task.memberId)))
+    main.append(el('small',grant
+      ? tr('Minutes to request and claim','申请和接手有效分钟数','申請と引き受けの有効時間（分）')+' · '+minutes
+      : taskState()[task.state]+'\n'+taskTime(task),{className:'ownerTaskTimes'}))
+    const status=el('p',null,{role:'status'})
+    const back=button(manageTasks(),()=>taskManager(team))
+    let sent=false
+    const confirm=button(title,async event=>{
+      if (!event.isTrusted || !live() || sent || pending.has(v)) return
+      sent=true
+      pending.add(v)
+      confirm.hidden=true
+      back.disabled=true
+      status.textContent=working()
+      let started=false
+      try {
+        let suffix='', body, headers
+        if (grant) {
+          // Recheck metadata only. The server checks eligibility again in the write.
+          const latest=await team.overview({history:false})
+          if (!live()) return
+          taskSnapshot(latest)
+          const resource=latest.resources.find(r=>r.id===task.resourceId)
+          const member=latest.members.find(m=>m.id===task.memberId)
+          requireTask(latest.orgId===snapshot.orgId && canRequest(latest,resource,member) &&
+            resource.vaultId===task.vaultId && resource.environment===task.environment &&
+            resource.version===task.version && member.label===snapshot.members.find(m=>m.id===task.memberId)?.label)
+          const {id,memberId,resourceId,version,action}=task
+          body={id,memberId,resourceId,version,action,expiresAt:Date.now()+minutes*60000}
+        } else {
+          requireTask(['ready','requested'].includes(task.state) && task.expiresAt>Date.now())
+          suffix='/'+task.id+'/cancel'
+          headers={'if-match':task.version}
+        }
+        if (!live()) return
+        started=true
+        const result=await v.request(tasksPath+suffix,'POST',body,headers)
+        requireTask(result?.ok===true && Object.keys(result).length===1)
+      } catch (error) {
+        if (!live()) return
+        status.textContent=!started || error?.httpStatus===409 ? changed() :
+          tr('Result unconfirmed. Refresh and check this task ID before taking any further action.',
+            '结果未确认。请刷新并核对这条任务编号，勿重复提交。',
+            '結果が未確認です。再送せず、更新してこのタスクIDを確認してください。')
+        back.textContent=refreshTasks()
+        return
+      } finally {
+        pending.delete(v)
+        if (live()) back.disabled=false
+      }
+      if (live()) await taskManager(team,grant?tr('Task granted','授权成功','許可しました'):tr('Task canceled','任务已取消','キャンセルしました'))
+    },grant?'primary':'danger')
+    main.append(status,back,confirm)
+    back.focus()
+  }
+  function grantForm(main,live,team,snapshot) {
+    const form=el('form',null,{className:'ownerTaskGrant',autocomplete:'off'})
+    form.onsubmit=event=>event.preventDefault()
+    const project=select(form,tr('Project and environment','项目和环境','プロジェクトと環境'),
+      [['','—'],...snapshot.resources.map(r=>[r.id,r.vaultId+' / '+r.environment+' · '+r.id])])
+    const member=select(form,tr('Requester','申请人','申請者'),[])
+    project.required=member.required=true
+    project.name='resourceId'
+    member.name='memberId'
+    const action=field(form,tr('Action name','操作名','操作名'),'text',{
+      name:'action',maxLength:48,placeholder:'check-status',spellcheck:false,autocapitalize:'off',
+    })
+    form.append(el('small',tr('Start with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.',
+      '小写英文字母开头，限小写字母、数字和短横线，最多 48 个字符。',
+      '小文字の英字で始め、英小文字、数字、ハイフンで48文字以内にしてください。')))
+    const minutes=field(form,tr('Valid for (minutes)','有效期（分钟）','有効時間（分）'),'number',{
+      name:'minutes',min:1,max:60,step:1,value:'10',
+    })
+    const note=el('p',null,{role:'status'})
+    const selected=()=>snapshot.resources.find(r=>r.id===project.value)
+    const review=button(tr('Review grant','核对授权','許可内容を確認'),event=>{
+      if (!event.isTrusted || !live() || !form.reportValidity()) return
+      const r=selected(), m=snapshot.members.find(m=>m.id===member.value)
+      if (!canRequest(snapshot,r,m)) return say(changed())
+      if (!operation(action.value) || !/^(?:[1-9]|[1-5][0-9]|60)$/.test(minutes.value)) {
+        const invalid=operation(action.value)?minutes:action
+        invalid.focus()
+        return say(tr('Check the action name and duration.','请核对操作名和有效期。','操作名と有効時間を確認してください。'))
+      }
+      reviewTask(team,snapshot,{id:crypto.randomUUID(),memberId:m.id,resourceId:r.id,version:r.version,
+        vaultId:r.vaultId,environment:r.environment,action:action.value},Number(minutes.value))
+    },'primary')
+    project.onchange=()=>{
+      const r=selected()
+      const candidates=snapshot.members.filter(m=>canRequest(snapshot,r,m))
+      member.replaceChildren(new Option('—',''),...candidates.map(m=>new Option(m.label+' · '+m.id,m.id)))
+      member.disabled=review.disabled=!candidates.length
+      note.textContent=r && !candidates.length
+        ? tr('No eligible requester. Choose an active member without direct or group access to this variable.',
+          '暂无符合条件的申请人。只允许未直接或通过组读取此变量的有效成员。',
+          '対象者がいません。直接またはグループ経由の閲覧権限がない有効なメンバーのみ選べます。') : ''
+    }
+    project.onchange()
+    form.append(note,review)
+    main.append(form)
+  }
+  async function taskManager(team,notice='') {
+    const {v,main,live}=view(manageTasks())
+    const status=el('p',notice,{role:'status'})
+    const toolbar=el('div',null,{className:'teamActions'})
+    const reload=button(refreshTasks(),()=>taskManager(team))
+    toolbar.append(reload,button(cancel(),home))
+    main.append(toolbar,status)
+    if (pending.has(v)) { status.textContent=working(); return }
+    let result,snapshot
+    try {
+      result=await v.request(tasksPath)
+      if (!live()) return
+      snapshot=await team.overview({history:false})
+      if (!live()) return
+      requireTask(result)
+      taskSnapshot(snapshot,result)
+    } catch (error) {
+      if (live()) status.textContent=error?.httpStatus===404
+        ? tr('This server does not support tasks yet.','当前服务尚不支持任务。','サーバーがタスクに対応していません。')
+        : tr('Cannot verify tasks. Refresh to check again.','无法核对任务，请刷新。','タスクを確認できません。更新してください。')
+      return
+    }
+    main.append(el('p',taskHint()))
+    grantForm(main,live,team,snapshot)
+    main.append(el('h3',tr('Recent tasks (up to 200)','最近任务（最多 200 条）','最近のタスク（最大200件）')))
+    if (!result.tasks.length) main.append(el('p',tr('No tasks yet','暂无任务','タスクはありません')))
+    const names=new Map(snapshot.members.map(m=>[m.id,m]))
+    const states=taskState()
+    for (const row of result.tasks) {
+      const card=el('section',null,{className:'ownerTask'})
+      const state=el('strong',states[row.state],{className:'ownerTaskState'})
+      card.append(state,taskSummary(row,names.get(row.memberId)),el('small',taskTime(row),{className:'ownerTaskTimes'}))
+      if (['ready','requested'].includes(row.state) && row.expiresAt>Date.now()) {
+        card.append(button(cancelTask(),event=>{
+          if (!event.isTrusted || !live() || pending.has(v)) return
+          if (row.expiresAt<=Date.now()) return say(changed())
+          reviewTask(team,snapshot,row)
+        },'danger'))
+      }
+      main.append(card)
+    }
+  }
+
   async function home() {
     const {v,main,live}=view(teamTitle())
     const team=await v.team()
@@ -147,6 +393,9 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     toolbar.append(button(add(),()=>invite(team,members)),button(addSecret(),()=>edit(team,snapshot), 'primary'))
     toolbar.append(button(newGroup(),()=>readerGroup(team,snapshot)))
     toolbar.append(button(logTitle(),()=>activity(team)))
+    toolbar.append(button(manageTasks(),event=>{
+      if (event.isTrusted && live()) return taskManager(team)
+    }))
     main.append(toolbar, el('h3',tr('Variables','环境变量','環境変数')+' · '+resources.length))
     for (const r of resources) {
       const card=el('div',null,{className:'teamResource'})

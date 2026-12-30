@@ -173,6 +173,8 @@ try {
   const mutate=(id,action,payload)=>v.request('/v1/team/tasks/'+id+'/'+action,'POST',payload,{'if-match':testItem.version})
   const attempts=await Promise.allSettled([mutate(taskId,'claim',{attemptId}),mutate(taskId,'claim',{attemptId})])
   assert.equal(attempts.filter(row=>row.status==='fulfilled').length,1)
+  await mutate(taskId,'start',{attemptId})
+  await assert.rejects(mutate(taskId,'start',{attemptId}))
   await mutate(taskId,'finish',{attemptId,state:'succeeded'})
   assert.equal((await memberTasks(host,resetLink))[0].state,'succeeded')
   await requestTask(staleId)

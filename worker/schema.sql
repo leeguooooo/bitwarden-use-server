@@ -453,3 +453,10 @@ CREATE VIEW IF NOT EXISTS team_task_status AS
      THEN 'invalid'
    ELSE t.state END AS effective
  FROM team_tasks t;
+
+-- Claiming a task does not yet allow a helper to start. Record the final
+-- permission check once, immediately before handing the payload to the helper.
+CREATE TABLE IF NOT EXISTS team_task_starts (
+ task_id TEXT PRIMARY KEY NOT NULL REFERENCES team_tasks(id) ON DELETE CASCADE,
+ started_at INTEGER NOT NULL
+);

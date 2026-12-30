@@ -62,6 +62,9 @@ test('request-only grants never create an envelope or disclose values and cannot
   assert.equal((await find(id)).state,'claimed')
   await assert.rejects(post(id,'cancel'))
   await assert.rejects(post(id,'finish',{attemptId:randomUUID(),state:'succeeded'}))
+  await assert.rejects(post(id,'finish',{attemptId,state:'succeeded'}))
+  await post(id,'start',{attemptId})
+  await assert.rejects(post(id,'start',{attemptId}))
   await post(id,'finish',{attemptId,state:'succeeded'})
   assert.equal((await find(id)).state,'succeeded')
   await assert.rejects(post(id,'finish',{attemptId,state:'failed'}))
@@ -190,7 +193,7 @@ test('lost claim and result replies are not replayed and cannot trigger a second
   t.after(()=>rmSync(home,{recursive:true,force:true}))
   writeFileSync(join(home,'profile.json'),JSON.stringify(principal),{mode:0o600})
   const send=owner.request.bind(owner)
-  for (const lost of ['claim','finish']) {
+  for (const lost of ['claim','start','finish']) {
     const id=await grant()
     await request(id)
     const task={...await find(id),orgId:b.orgId}
@@ -208,8 +211,55 @@ test('lost claim and result replies are not replayed and cannot trigger a second
     await assert.rejects(approveTask(home,principal,owner,task,{ask,t:tr,lang:'en'}),
       e=>e.message===tr('taskUnknown'))
     assert.equal(claims,1)
-    assert.equal(results,lost==='claim'?0:1)
-    assert.equal((await find(id)).state,lost==='claim'?'claimed':'succeeded')
+    assert.equal(results,lost==='finish'?1:0)
+    assert.equal((await find(id)).state,lost==='finish'?'succeeded':'claimed')
     owner.request=send
   }
+})
+
+test('a claimed request is stopped before dispatch when the sponsor leaves or the version changes',async t=>{
+  const {a,b,grant,request,post,team,resource,db,owner}=await setup(t)
+  const attemptId=randomUUID()
+  const first=await grant()
+  await request(first)
+  await post(first,'claim',{attemptId})
+  await team.put({...resource,previous:resource,fields:[['DEMO_KEY','new']],memberIds:[]})
+  await assert.rejects(post(first,'start',{attemptId}))
+  const item=await team.put({vaultId:'sample',environment:'production',fields:[['DEMO_KEY','different']],memberIds:[]})
+  const second=await grant({resourceId:item.id,version:item.version})
+  await request(second)
+  assert.equal(db.prepare('SELECT member_id FROM team_tasks WHERE id=?').get(second).member_id,b.memberId)
+  const tx=async operation=>owner.request(root+'/'+second+'/'+operation,'POST',{attemptId},{'if-match':item.version})
+  await tx('claim')
+  await team.revoke(a.memberId)
+  await assert.rejects(tx('start'))
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM team_task_starts').get().n,0)
+})
+
+test('a queued owner session expiring at the database cannot consume a task',async t=>{
+  const {db,grant,request,post}=await setup(t)
+  const id=await grant()
+  await request(id)
+  db.function('unixepoch',()=>Math.floor(Date.now()/1000)+86400)
+  await assert.rejects(post(id,'claim',{attemptId:randomUUID()}))
+  assert.equal(db.prepare('SELECT state FROM team_tasks WHERE id=?').get(id).state,'requested')
+})
+
+test('a broken helper pipe waits for process close, then reports uncertainty',async()=>{
+  const {EventEmitter}=await import('node:events')
+  const {waitForDelivery}=await import('../cli/agent.mjs')
+  const child=new EventEmitter()
+  child.pid=1
+  child.stdin=new EventEmitter()
+  let attempts=0,settled=false
+  child.kill=()=>{attempts++}
+  child.stdin.end=()=>{}
+  const outcome=waitForDelivery(child,Buffer.from('fixture')).finally(()=>{settled=true})
+  child.emit('spawn')
+  child.stdin.emit('error',Error('synthetic'))
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(settled,false)
+  assert.equal(attempts,1)
+  child.emit('close',null,'SIGKILL')
+  await assert.rejects(outcome,e=>e.uncertain===true)
 })

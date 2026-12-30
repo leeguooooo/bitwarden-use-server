@@ -1964,3 +1964,15 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 #guideRows h3 { overflow-wrap: anywhere; font-size: 16px; margin: 4px 0; }
 .guideLine { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-block: 10px; }
 .guideLine button { font-size: 13px; white-space: normal; color: var(--violet); }
+
+#vaultTools .ownerTaskGrant :is(input,select) { max-width: 100%; min-width: 0; }
+#vaultTools .ownerTaskGrant label { min-width: 0; }
+.ownerTask {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.ownerTaskSummary { display: grid; gap: 4px; margin-block: 10px; overflow-wrap: anywhere; }
+.ownerTaskSummary strong { font-family: ui-monospace, monospace; }
+.ownerTaskState { padding: 4px 9px; font-size: 13px; border-radius: 8px; color: var(--violet); background: var(--mist); }
+.ownerTaskTimes { display: block; color: var(--dim); white-space: pre-line; }

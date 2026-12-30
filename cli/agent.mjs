@@ -100,21 +100,41 @@ export async function deliver(path, args, secret, t) {
       timeout: 30000,
       killSignal: 'SIGKILL',
     })
-    await new Promise((resolve, reject) => {
-      let sent = false
-      const fail = () => reject(new CliError(t('agentFailed')))
-      child.once('error', fail)
-      child.stdin.once('error', fail)
-      child.once('close', (status) => (status === 0 && sent ? resolve() : fail()))
-      child.stdin.end(data, (err) => {
-        sent = !err
-      })
-    })
-  } catch {
-    throw new CliError(t('agentFailed'))
+    await waitForDelivery(child,data)
+  } catch (error) {
+    throw Object.assign(new CliError(t('agentFailed')), {uncertain: error?.uncertain===true})
   } finally {
     data.fill(0)
   }
+}
+
+// A closed pipe does not establish the outcome of a launched program.
+// Do not acknowledge an operation until the direct child has closed.
+export function waitForDelivery(child,data) {
+  return new Promise((resolve,reject)=>{
+    let sent=false, broken=false, spawned=false
+    child.once('spawn',()=>{spawned=true})
+    const interrupt=()=>{
+      if (broken) return
+      broken=true
+      if (child.pid && child.exitCode==null && child.signalCode==null) {
+        try { child.kill('SIGKILL') } catch { /* still wait for close */ }
+      }
+    }
+    child.on('error',interrupt)
+    child.stdin.on('error',interrupt)
+    child.once('close',(status,signal)=>{
+      if (status===0 && sent && !broken && !signal) return resolve()
+      const uncertain=spawned && (broken || !sent || !!signal || status==null)
+      reject(Object.assign(Error('Helper closed'),{uncertain}))
+    })
+    try {
+      child.stdin.end(data,error=>{
+        if (error) interrupt()
+        else sent=true
+      })
+    } catch { interrupt() }
+  })
 }
 
 export async function runOnce(home, principal, args, items, ask, t) {

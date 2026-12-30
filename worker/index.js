@@ -162,7 +162,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   db.authorized = (sql, ...args) =>
     db(
       sql +
-        ' AND EXISTS (SELECT 1 FROM owner o JOIN sessions s ON s.access=? WHERE o.id=? AND o.stamp=? AND s.expires>?)',
+        ' AND EXISTS (SELECT 1 FROM owner o JOIN sessions s ON s.access=? WHERE o.id=? AND o.stamp=? AND s.expires>max(?,unixepoch()))',
       ...args,
       access,
       u.id,
