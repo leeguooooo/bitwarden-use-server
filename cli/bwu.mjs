@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
+import { versionCommand, versionArgs } from './versions.mjs'
 import { shelfCommand, validShelfArgs } from './shelf.mjs'
 import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
@@ -144,6 +145,7 @@ function help() {
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  sessions | revoke-session <ID>')
+  console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
@@ -201,6 +203,7 @@ async function main() {
     (cmd === 'revoke-session' && args.length === 1 && /^[a-f0-9]{32}$/.test(args[0])) ||
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
+    (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
     (cmd === 'attachment' && validAttachmentArgs(args)) ||
     (cmd === 'run' && validRunArgs(args)) ||
@@ -237,6 +240,7 @@ async function main() {
     return
   }
   pass = null
+  if (cmd === 'versions') return versionCommand(args, vault, { ask, safe, t })
   if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })
   if (cmd === 'sessions' || cmd === 'revoke-session') {
     const rows = await vault.sessions()

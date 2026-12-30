@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
@@ -152,7 +153,8 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     return result
   }
   const device = p.match(/^\/v1\/devices(?:\/([a-f0-9]{32}))?$/)
-  if (device) {
+  const history = p.match(/^\/v1\/items\/([a-f0-9-]{36})\/versions(?:\/([a-f0-9]{32}))?$/)
+  if (device || history) {
     if (searchParams.size) throw 400
     if (req.body) {
       // Some adapters expose an empty DELETE request as a zero-byte stream.
@@ -166,6 +168,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
         }
       }
     }
+    if (history) return changed(versionsRoute(db, u, m, history[1], history[2], req.headers.get('if-match')))
     return changed(devicesRoute(db, u, access, m, device[1]))
   }
   const shelf = p.match(/^\/v1\/shelf\/(archive|trash)(?:\/([a-f0-9-]{36})(?:\/(move|restore))?)?$/)

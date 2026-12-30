@@ -7,6 +7,7 @@ let codeTimer
 import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
 import { profileList, rememberProfile } from './profiles.js'
+import { clearLargeType, largeType } from './large-type.js'
 import { siteEditor } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
@@ -182,6 +183,7 @@ function resetTimer() {
 }
 let sessionCheck
 function lock(automatic = false) {
+  clearLargeType()
   clearTimeout(sessionCheck)
   $('folderFilter').replaceChildren()
   $('folderFilter').hidden = true
@@ -550,6 +552,11 @@ function show(item, selected = true) {
         toggle.setAttribute('aria-label', toggle.title)
       })
       block.append(toggle)
+    }
+    if (hidden && typeof value === 'string') {
+      block.append(glyphButton('enlarge', t('largeType', { label }), () => {
+        if (vault && current === item && !document.hidden) largeType(label, value)
+      }))
     }
     block.append(
       glyphButton('copy', t('copy', { label }), async () => {

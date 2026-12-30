@@ -35,7 +35,7 @@ try {
   await page.click('#settings')
   await page.selectOption('#settingsLanguage', 'zh-CN')
   await page.click('#dismiss')
-  await page.getByRole('button', { name: '显示密码' }).waitFor()
+  await page.getByRole('button', { name: '显示密码', exact: true }).waitFor()
   await page.click('#lock')
   await page.getByText('解锁密码库', { exact: true }).waitFor()
   console.log('Language persistence, live selection and unchanged vault content OK')

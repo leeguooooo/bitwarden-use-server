@@ -1,5 +1,5 @@
 import { duplicateItem } from './backup.js'
-import { locale } from './i18n.js'
+import { locale, t } from './i18n.js'
 
 // Only this module owns the dynamic dialogs. Never interpret vault values as HTML.
 const text = (...variants) => variants[locale === 'ja' ? 2 : locale === 'en' ? 1 : 0]
@@ -10,6 +10,11 @@ function element(tag, value, attrs = {}) {
   return node
 }
 const translations = () => ({
+  versions: text('条目版本', 'Item versions', '項目の履歴'),
+  enableVersions: text('开启版本记录', 'Start version history', '履歴を有効化'),
+  clearVersions: text('关闭并清除历史版本', 'Turn off and erase versions', '履歴を無効化して削除'),
+  inspectVersion: text('查看更改', 'Review changes', '変更を確認'),
+  restoreVersion: text('恢复此版本', 'Restore this version', 'この版を復元'),
   archive: text('归档', 'Archive', 'アーカイブ'),
   trash: text('回收站', 'Trash', 'ゴミ箱'),
   archiveInfo: text('归档后不再参与填充或常规备份。', 'Archived items are excluded from autofill and regular backups.', 'アーカイブは自動入力と通常のバックアップの対象外です。'),
@@ -324,6 +329,60 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(form)
     }
   }
+  async function versions(item) {
+    const { main, v, live } = view(labels.versions)
+    const state = await v.versions(item)
+    if (!live()) return
+    const notice = text(
+      '仅在开启后记录字段修改，最多保存 50 个旧版本，可能含密码和验证码密钥。附件、文件夹和版本列表不在版本快照内。常规备份不含版本列表。',
+      'Record field edits from now on. Up to 50 old versions may include passwords and verification secrets. Files and folders stay separate. Regular backups exclude this version list.',
+      '有効化後の変更を最大 50 件保存します。パスワードや認証用シークレットを含みます。添付、フォルダーと履歴一覧は対象外です。通常のバックアップに履歴一覧は含まれません。')
+    main.append(element('p', item.name), element('p', notice))
+    const action = state.enabled ? labels.clearVersions : labels.enableVersions
+    main.append(button(action, () => {
+      if (!live()) return
+      clear()
+      ask(action, state.enabled ? text('所有已存版本会永久清除。', 'All saved versions will be erased permanently.', '保存した履歴は完全に削除されます。') : notice, async () => {
+        if (v !== getVault()) return
+        await v.versionTracking(item, !state.enabled)
+        if (v === getVault()) await refresh()
+      })
+    }, state.enabled ? 'danger' : ''))
+    if (state.enabled && !state.data.length) main.append(element('p', labels.emptyShelf))
+    for (const version of state.data) {
+      const row = element('div', null, { className: 'shelfRow' })
+      const date = new Date(version.savedAt).toLocaleString(locale)
+      row.append(element('strong', date), button(labels.inspectVersion, async () => {
+        const old = await v.readVersion(item, version.id)
+        if (!live()) return
+        const { main: preview, live: valid } = view(labels.inspectVersion)
+        preview.append(element('strong', old.name), element('p', date))
+        const properties = [
+          ['name', item.name, old.name], ['notes', item.notes, old.notes], ['password', item.login?.password, old.login?.password],
+          ['username', item.login?.username, old.login?.username], ['url', item.login?.uris, old.login?.uris],
+          ['custom', item.fields, old.fields], ['passwordHistory', item.passwordHistory, old.passwordHistory],
+          ['otp',item.login?.totp,old.login?.totp], ['card',item.card,old.card],
+          ['identity',item.identity,old.identity], ['sshKey',item.sshKey,old.sshKey], ['favorites',item.favorite,old.favorite],
+        ]
+        const changes = properties.filter(([,now,then]) => JSON.stringify(now ?? null) !== JSON.stringify(then ?? null))
+        preview.append(element('p', text('有变化的字段', 'Changed fields', '変更した項目') + ' · ' + (changes.map(([k]) => t(k)).join(' / ') || '—')))
+        preview.append(button(labels.restoreVersion, () => {
+          if (!valid()) return
+          clear()
+          ask(labels.restoreVersion, text(
+            '替换当前内容，保留现有文件夹和附件。不会修改网站上的密码。',
+            'Replace the current fields and keep the present folder and attachments. Website passwords will not change.',
+            '内容を復元し、現在のフォルダーと添付を保持します。サイトのパスワードは変わりません。'
+          ), async () => {
+            if (getVault() !== v) return
+            await v.restoreVersion(item, version.id)
+            if (getVault() === v) await refresh()
+          })
+        }), button(labels.versions, () => versions(item)))
+      }))
+      main.append(row)
+    }
+  }
   async function files(item) {
     const { main, v, live } = view(labels.storage)
     const storage = v.storage()
@@ -374,6 +433,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
+    main.append(button(labels.versions, () => versions(item)))
     const duplicate = text('创建副本', 'Duplicate item', '項目を複製')
     main.append(button(duplicate, () => {
       if (!live()) return

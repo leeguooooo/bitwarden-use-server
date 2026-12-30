@@ -397,6 +397,7 @@ export class Vault {
     return items
   }
   async save(item) {
+    const generation = this.#generation
     if (this.offline) throw Error('离线模式只读')
     const key = item.key ? await open(this.#key, item.key) : random(64)
     // Only send fields covered by the vault codec. Avoid echoing plaintext
@@ -415,12 +416,62 @@ export class Vault {
     ]) {
       if (item[k] != null) editable[k] = item[k]
     }
-    const body = await transform(key, editable, false)
-    body.key = item.key || (await seal(this.#key, key))
+    let body
+    try {
+      body = await transform(key, editable, false)
+      if (generation !== this.#generation) throw Error('已锁定')
+      body.key = item.key || (await seal(this.#key, key))
+      if (generation !== this.#generation) throw Error('已锁定')
+    } finally {
+      key.fill(0)
+    }
     body.folderId = item.folderId ?? null
     return item.id
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })
       : this.request('/v1/items', 'POST', body)
+  }
+  #versionsPath(item) {
+    if (!this.#token || !this.#key || this.offline) throw Error('请先在线登录')
+    if (!/^[a-f0-9-]{36}$/.test(item?.id) || !item.revisionDate) throw Error('登录或参数错误')
+    return '/v1/items/' + item.id + '/versions'
+  }
+  async versions(item) {
+    const generation = this.#generation
+    const result = await this.request(this.#versionsPath(item))
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (result.revisionDate !== item.revisionDate) throw Error('数据已变更，请刷新')
+    return result
+  }
+  async versionTracking(item, enable) {
+    if (typeof enable !== 'boolean') throw Error('登录或参数错误')
+    return this.request(this.#versionsPath(item), enable ? 'POST' : 'DELETE', undefined, {
+      'if-match': item.revisionDate,
+    })
+  }
+  async readVersion(item, id) {
+    if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) throw Error('登录或参数错误')
+    const generation = this.#generation
+    const row = await this.request(this.#versionsPath(item) + '/' + id)
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (row.id !== item.id || !row.revisionDate) throw Error('数据已变更，请刷新')
+    const key = row.key ? await open(this.#key, row.key) : this.#key
+    try {
+      const source = await transform(key, row, true)
+      if (generation !== this.#generation) throw Error('已锁定')
+      const { name, favorite, type, notes, login, card, identity, sshKey, secureNote, fields, passwordHistory } = source
+      return { name, favorite, type, notes, login, card, identity, sshKey, secureNote, fields, passwordHistory }
+    } finally {
+      if (row.key) key.fill(0)
+    }
+  }
+  async restoreVersion(item, id) {
+    const generation = this.#generation
+    const snapshot = await this.readVersion(item, id)
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (snapshot.login?.fido2Credentials?.length || item.login?.fido2Credentials?.length ||
+        (!item.key && item.attachments?.length)) throw Error('不支持的条目')
+    // Keep the current folder, attachment key and optimistic concurrency guard.
+    return this.save({ ...snapshot, id: item.id, key: item.key, folderId: item.folderId, revisionDate: item.revisionDate })
   }
   #shelfPath(bucket, item, action) {
     if (!this.#token || this.offline || !this.#key) throw Error('请先在线登录')

@@ -150,3 +150,54 @@ CREATE TRIGGER IF NOT EXISTS device_refreshed AFTER UPDATE OF access ON sessions
  WHEN OLD.access<>NEW.access BEGIN
  UPDATE session_devices SET refreshed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE access=NEW.access;
 END;
+
+-- Opt-in per active item. The policy survives a move between entries and
+-- shelf_entries, so it is bound to its owner rather than either storage table.
+CREATE TABLE IF NOT EXISTS version_policies (
+ entry_id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), revision TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS version_policy_owner ON version_policies(owner_id);
+CREATE TABLE IF NOT EXISTS entry_versions (
+ id TEXT PRIMARY KEY NOT NULL,
+ entry_id TEXT NOT NULL REFERENCES version_policies(entry_id) ON DELETE CASCADE,
+ body TEXT NOT NULL, revision TEXT NOT NULL, saved_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS versions_by_item ON entry_versions(entry_id,revision);
+
+-- Changing retention also advances the active item's concurrency token.
+-- Disabling immediately removes the policy and cascades to all older versions.
+CREATE TRIGGER IF NOT EXISTS versions_enabled AFTER INSERT ON version_policies BEGIN
+ UPDATE entries SET updated=NEW.revision WHERE id=NEW.entry_id;
+END;
+CREATE TRIGGER IF NOT EXISTS versions_disabled AFTER UPDATE OF enabled ON version_policies
+ WHEN NEW.enabled=0 BEGIN
+ UPDATE entries SET updated=NEW.revision WHERE id=NEW.entry_id;
+ DELETE FROM version_policies WHERE entry_id=NEW.entry_id;
+END;
+
+-- Both native and compatible clients write the same active body. Changes to
+-- timestamps alone (e.g. an attachment upload) must not generate snapshots.
+CREATE TRIGGER IF NOT EXISTS versions_capture AFTER UPDATE OF body ON entries
+ WHEN OLD.body<>NEW.body AND EXISTS(
+  SELECT 1 FROM version_policies p JOIN owner o ON o.id=p.owner_id
+  WHERE p.entry_id=OLD.id AND p.enabled=1
+ ) BEGIN
+ INSERT INTO entry_versions(id,entry_id,body,revision,saved_at)
+ VALUES(lower(hex(randomblob(16))),OLD.id,OLD.body,OLD.updated,strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+ DELETE FROM entry_versions WHERE id IN (
+  SELECT id FROM entry_versions WHERE entry_id=OLD.id ORDER BY revision DESC LIMIT -1 OFFSET 50
+ );
+END;
+
+-- A move inserts the destination before deleting the source. A permanent
+-- deletion leaves neither destination nor reason to retain the old versions.
+CREATE TRIGGER IF NOT EXISTS versions_active_deleted AFTER DELETE ON entries
+ WHEN NOT EXISTS(SELECT 1 FROM shelf_entries WHERE id=OLD.id) BEGIN
+ DELETE FROM version_policies WHERE entry_id=OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS versions_shelf_deleted AFTER DELETE ON shelf_entries
+ WHEN NOT EXISTS(SELECT 1 FROM entries WHERE id=OLD.id) BEGIN
+ DELETE FROM version_policies WHERE entry_id=OLD.id AND owner_id=OLD.owner_id;
+END;

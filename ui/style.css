@@ -1835,3 +1835,37 @@ output {
 .siteRow input { grid-column: 1/-1; }
 .siteRow select { min-width: 0; }
 #addSite { padding: 5px 10px; font-size: 13px; }
+
+dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
+.largeTypeHeader, .largeTypeNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.largeTypeHeader h2 { overflow-wrap: anywhere; margin: 0; }
+.largeTypeHeader button { flex-shrink: 0; }
+.largeTypeHint, .largeTypeIndex, .largeTypeNav span { color: var(--dim); }
+.largeTypeGrid {
+  margin: 16px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr));
+  list-style: none;
+  gap: 6px;
+}
+.largeTypeCell {
+  display: flex;
+  gap: 8px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 2px 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: var(--mist);
+  border-radius: 8px;
+}
+.largeTypeGlyph { font: 600 1.85rem/1.4 ui-monospace, Menlo, Consolas, monospace; }
+.largeTypeDigit .largeTypeGlyph { color: var(--violet); text-decoration: underline; text-underline-offset: 4px; }
+.largeTypeSpace .largeTypeGlyph { font-size: 1rem; }
+.largeTypeIndex { font-variant-numeric: tabular-nums; }

@@ -1,5 +1,6 @@
 // All paths are local constants. Site names and URLs never become SVG or image requests.
 const strokes = {
+  enlarge: 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M9 15l3-7 3 7m-5-2h4',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   star: 'M12 2.5l3 6.2 7 1-5 4.9 1.2 6.9-6.2-3.3-6.2 3.3L7 14.6l-5-4.9 7-1z',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',

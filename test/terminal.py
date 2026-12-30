@@ -77,6 +77,8 @@ with tempfile.TemporaryDirectory() as home:
                 drive([bucket, 'list'], auth, 'Demo')
                 drive([bucket, 'restore', item], auth + [('输入 restore 确认','restore')], '已恢复')
                 drive(['get', 'Demo', '--reveal'], auth, value)
+            drive(['versions','enable',item], auth + [('输入 enable 确认','enable')], '条目版本已更新')
+            drive(['versions','disable',item], auth + [('输入 disable 确认','disable')], '条目版本已更新')
             path = Path(home, 'test file.bin')
             path.write_bytes(bytes(range(256)))
             result = drive(['attachment', 'upload', item, str(path)], auth, '已上传附件')
