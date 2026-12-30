@@ -40,4 +40,4 @@ python3 scripts/package.py --version v0.1.0-preview.1
 - 官方 [Node.js v24.24.0](https://nodejs.org/dist/v24.24.0/) 的四份 tar.gz 在脚本中固定了 [SHA-256](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)。更新时核验官方发布签名与校验表后再更换。可提前将完整官方压缩包放在 `.local/node-cache`，命中缓存仍会验证。
 - 输出目录包含平台命令行包、keytomo-server.tar.gz、keytomo-extension.zip、install.sh、每份文件的 .sha256 和 SHA256SUMS。服务端源码包需要单独安装 Node，附有部署模板与静态页面，不包含账户状态。扩展压缩包根目录有 manifest.json。
 - 归档只读取允许的源码路径，固定条目顺序、时间、权限和归属。比较可重复构建时请使用同一提交、标签、Node、Python 和压缩库版本。分发前解包确认无本地配置和凭据，检查 RELEASE 中的提交号，再用每个目标操作系统实测。
-- GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用只读仓库权限。产物保留 7 天，工作流不会创建标签、发布版本、部署或上传应用商店。
+- GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用 contents:write 将文件上传到该提交对应的既有私有草稿。若目标不是草稿或提交不匹配会停止。工作流不会创建标签、发布版本、部署或上传应用商店。

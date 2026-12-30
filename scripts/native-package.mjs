@@ -1,4 +1,5 @@
 // Run in a clean checkout on a build host. Only the specified commit enters the package.
+import { installAndroidProvider } from './android-provider.mjs'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -58,7 +59,17 @@ export async function pack(platform) {
   const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const dirty = execFileSync(
     'git',
-    ['status', '--porcelain', '--', 'ui', 'package.json', 'src-tauri', 'scripts/native-package.mjs'],
+    [
+      'status',
+      '--porcelain',
+      '--',
+      'ui',
+      'package.json',
+      'src-tauri',
+      'scripts/native-package.mjs',
+      'scripts/android-provider.mjs',
+      'scripts/ios-provider.mjs',
+    ],
     { cwd: root, encoding: 'utf8' },
   )
   if (dirty) throw Error('Commit all native input changes before packaging')
@@ -87,6 +98,7 @@ export async function pack(platform) {
       join(tmp, 'inputs.tar'),
       rev,
       'package.json',
+      'scripts/ios-provider.mjs',
       'src-tauri',
       'ui',
     )
@@ -115,6 +127,11 @@ export async function pack(platform) {
     let file
     if (platform === 'android') {
       protectAndroid(join(tmp, 'src-tauri/gen/android'))
+      installAndroidProvider(
+        join(tmp, 'src-tauri/gen/android'),
+        join(tmp, 'src-tauri/android-provider'),
+        join(tmp, 'ui'),
+      )
       tauri('android', 'build', '--ci', '--target', 'aarch64', '--apk')
       const apk = single(
         globSync('src-tauri/gen/android/app/build/outputs/apk/**/*-unsigned.apk', { cwd: tmp }),
@@ -126,8 +143,10 @@ export async function pack(platform) {
     } else {
       let app
       if (platform === 'ios') {
+        if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs')
         tauri('ios', 'build', '--ci', '--target', 'aarch64-sim', '--no-sign')
         app = join(tmp, 'src-tauri/gen/apple/build/arm64-sim/KeyTomo.app')
+        if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs', '--verify', app)
       } else {
         tauri('build', '--ci', '--no-sign', '--bundles', 'app', '--target', targets.macos)
         app = join(tmp, 'src-tauri/target', targets.macos, 'release/bundle/macos/KeyTomo.app')

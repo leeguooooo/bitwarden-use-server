@@ -24,7 +24,7 @@ cd keytomo
 npm run dev
 ```
 
-Open the URL printed in your terminal. Enter a test email, a test master password of at least 14 characters and the one-time setup code. The server listens on loopback and stores records in memory. Stopping the process clears the vault. The current interface is in Simplified Chinese.
+Open the URL printed in your terminal. Enter a test email, a test master password of at least 14 characters and the one-time setup code. The server listens on loopback and stores records in memory. Stopping the process clears the vault. Select English, Japanese or Simplified Chinese on the login screen or in settings.
 
 Open another terminal in the same directory and run `./bin/keytomo setup`. The previous `./bin/keytuft` and `./bin/bwu` commands still work. Choose 1 to connect to this server. Choose 2 to deploy to a Cloudflare account you control with Wrangler. Choose 3 to configure an isolated profile for an existing installation of bitwarden-use. Option 3 leaves your data on the original service.
 
@@ -43,9 +43,11 @@ Each command prompts for the master password. The CLI masks passwords unless you
 - **Browser**. Run `npm run extension` and load the unpacked dist/extension directory. Choose an account explicitly. KeyTomo checks the exact HTTPS origin and the active document before filling and does not submit the form.
 - **Bitwarden**. Create the owner account in KeyTomo first. Select [self-hosted](https://bitwarden.com/help/change-client-environment/) and paste the HTTPS root URL. The official CLI and Chrome extension have been tested with personal logins. See the verification record for boundaries.
 - **Migration**. Preview an unencrypted personal Bitwarden export with `./bin/keytomo import ./sample.json`. Add `--map-folders` to preserve folder paths as encrypted custom fields. Keep plaintext exports out of source control and cloud storage.
-- **Recovery**. Use a separate backup password. After initializing a destination vault, run `./bin/keytomo restore ./backup.json`. Review the counts before confirming. The client checks that restored records can be read back. The backup excludes server configuration, sessions and attachments.
+- **Recovery**. Use a separate backup password. After initializing a destination vault, run `./bin/keytomo restore ./backup.json`. Review the counts before confirming. The client checks that restored records can be read back. The encrypted backup includes individual records, folder paths and attachments. Server configuration, sessions and empty folders are excluded.
 - **Offline**. Enable an encrypted read-only snapshot on a trusted device. Check the snapshot date before using it. Sign in online to make changes.
 
-KeyTomo does not currently provide organization sharing, attachments, native folders, passkey autofill, account recovery, master-password changes or a second factor for its own login. The macOS and iOS builds are development artifacts. There is no signed release.
+Use Account security to change your master password, end all sessions or enroll an independent TOTP authenticator. Keep all eight single-use recovery codes offline. Each code still requires the master password. After using a recovery code, you have five minutes to turn off two-step login with the master password.
+
+The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The iOS and Android password providers still need device testing. KeyTomo does not currently provide organization sharing, native passkey autofill or a way to retrieve a forgotten master password. The macOS and iOS builds are development artifacts. There is no signed release.
 
 KeyTomo is an independent project and is not affiliated with Bitwarden.

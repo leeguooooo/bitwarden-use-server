@@ -24,7 +24,7 @@ DIGESTS = {
 }
 FIXED = [
     'package.json', 'README.md', 'README.en.md', 'SECURITY.md', 'CLOUD.md',
-    'BACKUP.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
+    'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',
