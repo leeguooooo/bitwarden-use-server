@@ -1764,3 +1764,7 @@ output {
     transition: none !important;
   }
 }
+
+#vaultTools button.danger { color: #a32332; border-color: #ce5261; }
+#vaultTools button.primary.danger { background: #9e1d2d; color: white; }
+#vaultTools strong { overflow-wrap: anywhere; }

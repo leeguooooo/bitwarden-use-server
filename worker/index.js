@@ -57,7 +57,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       salt: null,
     }
   if (!env.PEPPER || env.PEPPER.length < 40) throw 503
-  const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke)$/)
+  const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke|delete)$/)
   if (m === 'POST' && (security || ['/v1/setup', '/identity/connect/token'].includes(p))) {
     if (
       env.AUTH_LIMIT &&
@@ -66,6 +66,9 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       throw 429
   }
   if (m === 'POST' && ['/v1/setup', '/identity/connect/token'].includes(p)) {
+    // A setup request received before deletion cannot wait for the owner slot
+    // to become empty while its body is still streaming.
+    if (p === '/v1/setup' && (await db('SELECT 1 FROM owner').first())) throw 409
     const data = await body(req)
     if (p === '/v1/setup')
       return register(db, env.PEPPER, JSON.parse(data), req.headers.get('x-setup'), env.SETUP)
@@ -100,6 +103,20 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     Math.floor(Date.now() / 1000),
   ).first()
   if (!u) throw 401
+  // A body stream or upload can outlive this owner. Bind every personal-data
+  // statement to the original session at SQL execution time, not only at entry.
+  // All writes include a WHERE clause; inserts use INSERT ... SELECT ... WHERE.
+  db.authorized = (sql, ...args) =>
+    db(
+      sql +
+        ' AND EXISTS (SELECT 1 FROM owner o JOIN sessions s ON s.access=? WHERE o.id=? AND o.stamp=? AND s.expires>?)',
+      ...args,
+      access,
+      u.id,
+      u.stamp,
+      Math.floor(Date.now() / 1000),
+    )
+  db.read = (sql, ...args) => db.authorized('SELECT * FROM (' + sql + ') WHERE 1', ...args)
   if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
   if (m === 'POST' && security) {
     // The session is valid, but re-authentication for this specific operation can fail.
@@ -150,8 +167,11 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     const { userKeyId } = JSON.parse(await body(req))
     if (typeof userKeyId !== 'string' || userKeyId.length !== 32) throw 400
     if (
-      !(await db('UPDATE owner SET key_id=? WHERE key_id IS NULL OR key_id=?', userKeyId, userKeyId).run())
-        .meta.changes
+      !(
+        await db
+          .authorized('UPDATE owner SET key_id=? WHERE (key_id IS NULL OR key_id=?)', userKeyId, userKeyId)
+          .run()
+      ).meta.changes
     )
       throw 409
     return {}

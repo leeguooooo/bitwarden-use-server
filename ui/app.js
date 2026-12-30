@@ -942,4 +942,18 @@ $('archiveForm').onsubmit = guard(async () => {
   )
 })
 
-const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock, say, guard, ask })
+function afterDeletion(v) {
+  if (v !== vault) return
+  if (saved('endpoint') === v.origin && saved('email') === account) {
+    try {
+      localStorage.removeItem('email')
+      localStorage.removeItem('endpoint')
+    } catch {}
+  }
+  lock()
+  $('email').value = ''
+  if (!web) $('server').value = ''
+  creating = web
+  renderMode()
+}
+const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock, say, guard, ask, afterDeletion })

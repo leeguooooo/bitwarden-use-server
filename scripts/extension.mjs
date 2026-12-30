@@ -36,15 +36,17 @@ for (const locale of ['en', 'zh_CN', 'zh_TW', 'ja']) {
   const dir = path + '_locales/' + locale
   mkdirSync(dir, { recursive: true })
   const label = brandName(locale)
-  const message =
-    locale === 'ja'
-      ? label + ' · KeyTomo プレビュー'
-      : locale === 'zh_CN'
-        ? label + ' · KeyTomo 预览版'
-        : locale === 'zh_TW'
-          ? label + ' · KeyTomo 預覽版'
-          : 'KeyTomo · Preview'
-  writeFileSync(dir + '/messages.json', JSON.stringify({ appName: { message } }, null, 2))
+  const [name, description] = {
+    en: ['KeyTomo – Self-hosted Password Manager', 'Open your own KeyTomo vault, find accounts and fill the login you select on a matching HTTPS site.'],
+    zh_CN: [label + ' · KeyTomo 自托管密码管理器', '连接自己的 KeyTomo 密码库，查找账号，在匹配的 HTTPS 网站上选择并填入登录信息。'],
+    zh_TW: ['KeyTomo 自架密碼管理器', '連接自己的 KeyTomo 密碼庫，搜尋帳號，並在相符的 HTTPS 網站填入選取的登入資料。'],
+    ja: [label + ' · KeyTomo パスワードマネージャー', '自分の KeyTomo サーバーに接続し、アカウントを検索。HTTPS サイトに一致するログイン情報を選んで入力できます。'],
+  }[locale]
+  if (name.length > 75 || description.length > 132) throw Error('Extension metadata is too long')
+  writeFileSync(dir + '/messages.json', JSON.stringify({
+    appName: { message: name },
+    appDescription: { message: description },
+  }, null, 2))
 }
 writeFileSync(
   path + 'manifest.json',
@@ -53,14 +55,16 @@ writeFileSync(
       manifest_version: 3,
       name: '__MSG_appName__',
       default_locale: 'en',
+      description: '__MSG_appDescription__',
+      homepage_url: 'https://keytomo.leeguoo.com/',
       icons: { 32: 'icons/32x32.png', 128: 'icons/128x128.png' },
-      version: '0.2.0',
+      version: '0.3.2',
       minimum_chrome_version: '106',
       content_security_policy: {
         extension_pages:
           "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https: http://localhost:* http://127.0.0.1:*",
       },
-      action: { default_popup: 'index.html' },
+      action: { default_popup: 'index.html', default_title: '__MSG_appName__' },
       permissions: ['activeTab', 'scripting'],
       commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+U' } } },
     },

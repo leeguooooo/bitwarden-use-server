@@ -177,6 +177,10 @@ export class Vault {
   revokeSessions(pass, code = '') {
     return this.#change('revoke', pass, { code })
   }
+  async deleteAccount(pass, confirmation, code = '') {
+    if (confirmation !== 'DELETE') throw Error('请输入 DELETE 确认永久删除')
+    return this.#change('delete', pass, { confirmation, code })
+  }
   async changePassword(pass, newPass, code = '') {
     if (typeof newPass !== 'string' || newPass.trim().length < 14) throw Error('新主密码至少 14 个字符')
     if (pass === newPass) throw Error('新旧主密码不能相同')
@@ -200,20 +204,30 @@ export class Vault {
       }
     }
     if (generation !== this.#generation) throw Error('已锁定')
-    await this.request('/v1/security/' + action, 'POST', { currentHash: current.hash, ...params })
+    const token = this.#token
+    const reply = await this.request('/v1/security/' + action, 'POST', {
+      currentHash: current.hash,
+      ...params,
+    })
+    if (action === 'delete' && reply?.deleted !== true) throw Error('请重新登录')
     // The server has already ended every session, including this one.
-    if (generation === this.#generation) {
-      this.#token = null
+    if (generation === this.#generation || this.#pausedToken === token || this.#token === token) {
+      this.#token = this.#pausedToken = null
       this.lock()
     }
-    if (action === 'password' && this.#storage) {
+    const result = action === 'delete' ? { deleted: true, locked: true } : { locked: true }
+    if (action === 'password' || action === 'delete') {
+      if (!this.#storage) {
+        // CLI has no local snapshots. A WebView may instead have denied storage access.
+        return typeof window === 'undefined' ? result : { ...result, clearOfflineManually: true }
+      }
       try {
         await this.disableOffline(email)
       } catch {
-        return { locked: true, clearOfflineManually: true }
+        return { ...result, clearOfflineManually: true }
       }
     }
-    return { locked: true }
+    return result
   }
   async hasOffline(email) {
     try {

@@ -65,15 +65,17 @@ export const mfaChallenge = {
 }
 
 // A single account-wide limit supplements the per-IP Wrangler binding.
-async function reserveAttempt(db) {
+async function reserveAttempt(db, u) {
   const time = now()
   const attempt = await db(
-    `INSERT INTO mfa_window VALUES(1,?,1)
+    `INSERT INTO mfa_window SELECT 1,?,1 FROM owner WHERE id=? AND stamp=?
     ON CONFLICT(singleton) DO UPDATE SET
       attempts=CASE WHEN until_time<=? THEN 1 ELSE attempts+1 END,
       until_time=CASE WHEN until_time<=? THEN excluded.until_time ELSE until_time END
     WHERE attempts<10 OR until_time<=?`,
     time + 60,
+    u.id,
+    u.stamp,
     time,
     time,
     time,
@@ -109,10 +111,26 @@ export async function enable(db, pepper, key, u, access, b) {
   ).run()
   if (!added.meta.changes) throw 409
 }
+// Deletion consumes the factor by removing it in the final guarded transaction.
+// A concurrent redemption must not make the same step valid again.
+export async function deletionFactor(db, pepper, u, code) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw 401
+  await reserveAttempt(db, u)
+  const factor = await db(
+    'SELECT seed, generation, last_step FROM mfa WHERE EXISTS(SELECT 1 FROM owner WHERE id=? AND stamp=?)',
+    u.id,
+    u.stamp,
+  ).first()
+  if (!factor) throw 401
+  const counter = await verifyTotp(await readSeed(pepper, u.id, factor.seed), code)
+  if (counter <= factor.last_step) throw 401
+  return { generation: factor.generation, counter }
+}
+
 export async function consume(db, pepper, key, u, token) {
   if (typeof token !== 'string' || token.length > 80) throw 401
   const code = token.trim().toLowerCase()
-  await reserveAttempt(db)
+  await reserveAttempt(db, u)
   const factor = await db('SELECT * FROM mfa WHERE singleton=1').first()
   if (!factor) throw 401
   const recovery = /^[a-f0-9]{32}$/.test(code)

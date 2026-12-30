@@ -1,4 +1,4 @@
-import { consume, enable, mfaChallenge } from './mfa.js'
+import { consume, enable, mfaChallenge, deletionFactor } from './mfa.js'
 const enc = new TextEncoder()
 const url64 = (bytes) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -190,22 +190,67 @@ export async function login(db, secret, u, form, origin) {
 
 export async function securityStatus(db, u) {
   // Include sessions that can still rotate their refresh token after access expires.
-  const row = await db(
-    `SELECT COUNT(*) AS sessions,
+  const row = await db
+    .read(
+      `SELECT COUNT(*) AS sessions,
     (SELECT recovery FROM mfa WHERE singleton=1) AS codes FROM sessions WHERE expires>?`,
-    Math.floor(Date.now() / 1000) - 604800,
-  ).first()
+      Math.floor(Date.now() / 1000) - 604800,
+    )
+    .first()
+  if (!row) throw 401
   return {
     twoFactorEnabled: !!u.mfa_enabled,
+    canDeleteAccount: true,
     sessions: row.sessions,
     recoveryCodesRemaining: row.codes ? JSON.parse(row.codes).length : 0,
   }
+}
+
+// The personal database has a singleton owner. Remove the authenticated owner
+// first, then purge dependants only while that row is absent. D1 runs the entire
+// batch in one transaction. Failure of any statement restores all prior rows.
+// No new columns or migrations are required for a previously provisioned D1.
+async function deleteOwner(db, secret, u, access, b) {
+  if (b.confirmation !== 'DELETE') throw 400
+  const factor = u.mfa_enabled ? await deletionFactor(db, secret, u, b.code) : null
+  const remove = db(
+    `DELETE FROM owner WHERE id=? AND stamp=?
+     AND EXISTS (SELECT 1 FROM sessions WHERE access=? AND expires>?)
+     AND ${
+       factor
+         ? 'EXISTS (SELECT 1 FROM mfa WHERE generation=? AND last_step<?)'
+         : 'NOT EXISTS (SELECT 1 FROM mfa)'
+     }`,
+    u.id,
+    u.stamp,
+    access,
+    Math.floor(Date.now() / 1000),
+    ...(factor ? [factor.generation, factor.counter] : []),
+  )
+  const tables = [
+    'file_tickets',
+    'files',
+    'entries',
+    'folders',
+    'recovery_sessions',
+    'session_channels',
+    'sessions',
+    'mfa_window',
+    'mfa',
+  ]
+  const [result] = await db.batch([
+    remove,
+    ...tables.map((table) => db(`DELETE FROM ${table} WHERE NOT EXISTS (SELECT 1 FROM owner)`)),
+  ])
+  if (!result.meta.changes) throw 409
+  return { deleted: true, locked: true }
 }
 
 export async function updateSecurity(db, secret, u, access, action, b) {
   if (!b || typeof b !== 'object' || !validHash(b.currentHash)) throw 400
   const key = await hmac(secret)
   await authenticate(key, u, u.email, b.currentHash)
+  if (action === 'delete') return deleteOwner(db, secret, u, access, b)
   if (action === 'enable') {
     await enable(db, secret, key, u, access, b)
     return { locked: true }

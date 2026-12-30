@@ -116,6 +116,12 @@ try {
     'Workerd migration, folder, encrypted attachment, MFA, revoke, replay denial, password rotation OK',
   )
   assert.equal((await v.list()).length, 0)
+  assert.equal((await v.security()).canDeleteAccount, true)
+  const deleted = await v.deleteAccount(next, 'DELETE')
+  assert.equal(deleted.deleted, true)
+  assert.equal((await v.request('/v1/info')).registration, true)
+  await assert.rejects(v.unlock(email, next))
+  console.log('D1 confirmed account deletion and session invalidation')
   await v.lock()
   console.log('Wrangler local Worker + D1 + static assets CRUD OK')
 } finally {

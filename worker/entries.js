@@ -18,7 +18,7 @@ const cipher = (row, files) => ({
 })
 export async function list(db) {
   const files = await attachments(db)
-  return (await db('SELECT * FROM entries ORDER BY created,id').all()).results.map((row) =>
+  return (await db.read('SELECT * FROM entries ORDER BY created,id').all()).results.map((row) =>
     cipher(row, files),
   )
 }
@@ -73,7 +73,7 @@ function validate(b, user) {
   return item
 }
 export async function entries(db, user, method, id, b, version) {
-  const old = id && (await db('SELECT * FROM entries WHERE id=?', id).first())
+  const old = id && (await db.read('SELECT * FROM entries WHERE id=?', id).first())
   if (id && !old) throw 404
   if (method === 'GET')
     return old
@@ -89,7 +89,10 @@ export async function entries(db, user, method, id, b, version) {
       throw 409
   }
   if (old && method === 'DELETE') {
-    if (!(await db('DELETE FROM entries WHERE id=? AND updated=?', id, old.updated).run()).meta.changes)
+    if (
+      !(await db.authorized('DELETE FROM entries WHERE id=? AND updated=?', id, old.updated).run()).meta
+        .changes
+    )
       throw 409
     return {}
   }
@@ -98,9 +101,10 @@ export async function entries(db, user, method, id, b, version) {
   const previous = old ? JSON.parse(old.body) : null
   item.folderId = Object.hasOwn(b, 'folderId') ? b.folderId : previous?.folderId ?? null
   if (!old && b.attachments?.length) throw 422
-  const replacements = old && (previous.key !== item.key || b.attachments2 != null)
-    ? await replacementFiles(db, id, b.attachments2, version, item.key)
-    : null
+  const replacements =
+    old && (previous.key !== item.key || b.attachments2 != null)
+      ? await replacementFiles(db, id, b.attachments2, version, item.key)
+      : null
   // Allocate distinct versions even when multiple edits happen in one second.
   const updated = new Date(
     Math.max(Math.floor(Date.now() / 1000) * 1000, old ? Date.parse(old.updated) + 1000 : 0),
@@ -115,7 +119,7 @@ export async function entries(db, user, method, id, b, version) {
   const guard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
   const args = [item.folderId, item.folderId]
   const stmt = old
-    ? db(
+    ? db.authorized(
         'UPDATE entries SET body=?,updated=? WHERE id=? AND updated=? AND ' + guard,
         row.body,
         updated,
@@ -123,18 +127,29 @@ export async function entries(db, user, method, id, b, version) {
         old.updated,
         ...args,
       )
-    : db('INSERT INTO entries SELECT ?,?,?,? WHERE ' + guard, row.id, row.body, updated, updated, ...args)
+    : db.authorized(
+        'INSERT INTO entries SELECT ?,?,?,? WHERE ' + guard,
+        row.id,
+        row.body,
+        updated,
+        updated,
+        ...args,
+      )
   if (replacements) {
     // D1 batches are transactional. Both updates use the same version and
     // folder preconditions. Updating name/wrapped never fires the data trigger.
     // Upload and delete do change the parent revision, invalidating stale edits.
-    const metadata = db(
+    const metadata = db.authorized(
       `UPDATE files SET (name,wrapped) = (
          SELECT json_extract(value,'$.fileName'),json_extract(value,'$.key')
          FROM json_each(?) WHERE key=files.id
        ) WHERE entry_id=? AND data IS NOT NULL AND
        EXISTS (SELECT 1 FROM entries WHERE id=? AND updated=? AND ${guard})`,
-      replacements, id, id, old.updated, ...args,
+      replacements,
+      id,
+      id,
+      old.updated,
+      ...args,
     )
     const [, saved] = await db.batch([metadata, stmt])
     if (!saved.meta.changes) throw 409

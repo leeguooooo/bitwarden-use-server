@@ -17,6 +17,7 @@ const translations = () => ({
   close: text('关闭', 'Close', '閉じる'),
   enable: text('开启两步验证', 'Enable two-step login', '二段階認証を有効にする'),
   disable: text('关闭两步验证', 'Disable two-step login', '二段階認証を無効にする'),
+  erase: text('删除账户', 'Delete account', 'アカウントを削除'),
   revoke: text('退出所有设备', 'Sign out all devices', '全端末からログアウト'),
   change: text('修改主密码', 'Change master password', 'マスターパスワードを変更'),
   save: text('保存', 'Save', '保存'),
@@ -29,7 +30,7 @@ const translations = () => ({
 })
 let labels = translations()
 
-export function setupExtras({ getVault, refresh, lock, say, guard, ask }) {
+export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDeletion }) {
   const $ = (id) => document.getElementById(id)
   const panel = element('dialog', null, { id: 'vaultTools' })
   document.body.append(panel)
@@ -100,6 +101,44 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask }) {
     for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
+    main.append(button(labels.erase, () => eraseAccount(status), 'danger'))
+  }
+  function eraseAccount(status) {
+    const { main, v, live } = view(labels.erase)
+    if (status.canDeleteAccount !== true) {
+      main.append(element('p', text('此服务器不支持删除账户，请先更新服务端。',
+        'Update this server to enable account deletion.',
+        'アカウントを削除するにはサーバーを更新してください。')))
+      return
+    }
+    const form = element('form')
+    main.append(element('strong', $('description').textContent), element('p', text(
+      '这会永久删除本服务上的账户、条目、文件夹和附件，并退出所有设备。请先备份。其他设备的离线副本、独立备份、本机通行密钥及云服务历史备份不会自动删除。',
+      'Permanently delete this account, items, folders and attachments on this server and sign out all devices. Back up first. Offline copies on other devices, separate backups, device passkeys and hosting snapshots remain.',
+      'このサーバーのアカウント、項目、フォルダー、添付ファイルを完全に削除し、全端末からログアウトします。事前にバックアップしてください。別端末のオフラインコピー、独立したバックアップ、端末のパスキー、クラウドの履歴は残ります。',
+    )), form)
+    const password = field(form, labels.current)
+    const otp = status.twoFactorEnabled ? field(form, labels.otp, 'password', {
+      inputMode: 'numeric', pattern: '[0-9]{6}',
+    }) : null
+    const confirmation = field(form, text('输入 DELETE 确认永久删除', 'Type DELETE to confirm permanent deletion',
+      '完全に削除するには DELETE と入力'), 'text', { pattern: 'DELETE', spellcheck: false, autocapitalize: 'off' })
+    submit(form, text('永久删除', 'Delete permanently', '完全に削除'), async () => {
+      if (!live() || confirmation.value !== 'DELETE') return
+      try {
+        const result = await v.deleteAccount(password.value, confirmation.value, otp?.value || '')
+        if (!result?.deleted) throw Error()
+        if (v !== getVault()) return
+        clear()
+        afterDeletion(v)
+        say(result.clearOfflineManually
+          ? text('账户已删除，请手动清除本机离线副本。','Account deleted. Clear this device’s offline copy manually.','削除しました。この端末のオフラインコピーは手動で消去してください。')
+          : text('账户已删除。', 'Account deleted.', 'アカウントを削除しました。'))
+      } finally {
+        form.reset()
+      }
+    })
+    form.querySelector('button').classList.add('danger')
   }
   async function securityAction(mode, status) {
     const { main, v, live } = view(labels[mode])
