@@ -37,6 +37,21 @@ test('team members can only read the selected encrypted environment, without per
   for (const value of ['Example operator','synthetic-production','synthetic-testing',a.token,a.secret,b.token,b.secret,'KEY_ONE'])
     assert.ok(!dump.includes(value))
   assert.deepEqual(await team.read(prod),liveFields)
+  await assert.rejects(team.read({...prod,memberIds:[b.memberId]}))
+  await assert.rejects(team.put({vaultId:'web',environment:'staging',fields:liveFields,memberIds:[a.memberId],previous:prod}))
+  const saved = await owner.request('/v1/team/resources/'+prod.id)
+  const {ownerWrapped}=saved
+  await assert.rejects(owner.request('/v1/team/resources/'+prod.id,'PUT',{
+    id:prod.id,version:crypto.randomUUID(),vaultId:'web',environment:'staging',ownerWrapped,envelopes:[]
+  },{'if-match':prod.version}))
+  const originalRequest=owner.request.bind(owner)
+  owner.request=async (...args)=>{
+    const result=await originalRequest(...args)
+    if (result.ownerWrapped) result.memberIds=[b.memberId]
+    return result
+  }
+  await assert.rejects(team.read({...prod,memberIds:[b.memberId]}))
+  owner.request=originalRequest
   const [visible]=await memberResources(origin,a)
   assert.equal(visible.id,prod.id)
   assert.equal((await memberResources(origin,b))[0].id,stage.id)
@@ -51,6 +66,8 @@ test('team members can only read the selected encrypted environment, without per
   await assert.rejects(memberRead(origin,a,prod))
   await assert.rejects(team.remove(prod))
   assert.equal((await memberResources(origin,a)).length,0)
+  await assert.rejects(memberRead(origin,b,prod))
+  assert.equal((await team.overview()).events.length,1)
   assert.deepEqual(await memberRead(origin,b,rotated),[['KEY_ONE','changed']])
   await owner.lock()
   await assert.rejects(team.overview())

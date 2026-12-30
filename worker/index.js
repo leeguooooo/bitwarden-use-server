@@ -102,7 +102,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     if (!match) throw 401
     if (searchParams.size) throw 400
     try { if (await body(req, 0)) throw 400 } catch { throw 400 }
-    return memberTeam(db,match[1],m,p)
+    return memberTeam(db,match[1],m,p,req.headers.get('if-match'))
   }
   const claim = p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim$/)
   if (p.startsWith('/v1/shares/') && p.endsWith('/claim') && !claim) throw 404

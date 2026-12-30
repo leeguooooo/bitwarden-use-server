@@ -45,7 +45,7 @@ async function setup(t) {
     envelopes: subjects.map((m) => ({ memberId: m.id, ciphertext: randomBytes(72).toString('base64url') })),
   })
   const list = (m) => memberTeam(sql, m.token, 'GET', '/v1/member')
-  const claim = (m, r, executor = sql) => memberTeam(executor, m.token, 'POST', receivePath + r.id)
+  const claim = (m, r, executor = sql) => memberTeam(executor, m.token, 'POST', receivePath + r.id, r.version)
   const revoke = (m) => owner('DELETE', memberPath + '/' + m.id)
   const put = (before, after) => owner('PUT', resourcePath + '/' + before.id, after, before.version)
   const remove = (r) => owner('DELETE', resourcePath + '/' + r.id, null, r.version)

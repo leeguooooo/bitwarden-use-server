@@ -154,10 +154,10 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
   const envelopes = validateResource(input)
   if (input.id !== id) throw 422
   return write(db.authorized(
-    `UPDATE team_resources SET vault_id=?,environment=?,version=?,owner_wrapped=?,envelopes=?
-     WHERE id=? AND owner_id=? AND version=? AND ${allowed}`,
-    input.vaultId, input.environment, input.version, input.ownerWrapped, envelopes,
-    id, owner, ifMatch, input.version, envelopes, owner,
+    `UPDATE team_resources SET version=?,owner_wrapped=?,envelopes=?
+     WHERE id=? AND owner_id=? AND version=? AND vault_id=? AND environment=? AND ${allowed}`,
+    input.version, input.ownerWrapped, envelopes,
+    id, owner, ifMatch, input.vaultId, input.environment, input.version, envelopes, owner,
   ))
 }
 
@@ -188,7 +188,7 @@ function canRead(row, resource) {
 
 const granted = `EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id)`
 
-export async function memberTeam(db, token, method, path) {
+export async function memberTeam(db, token, method, path, expectedVersion) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw 401
   const list = method === 'GET' && path === '/v1/member'
   const target = path.match(/^\/v1\/member\/resources\/([^/]+)$/)?.[1]
@@ -214,6 +214,8 @@ export async function memberTeam(db, token, method, path) {
   if (list) return { orgId, memberId, resources }
   if (!resources.length) throw 404
   const resource = resources[0]
+  if (!expectedVersion) throw 428
+  if (resource.version !== expectedVersion) throw 409
   // The read and audit share one SQL statement. Do not fetch any ciphertext
   // before rechecking the live token, sponsor, envelope and exact version.
   const receipt = await db(

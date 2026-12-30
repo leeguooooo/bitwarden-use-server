@@ -103,9 +103,11 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     form.onsubmit = guard(async () => {
       if (form.dataset.busy) return
       form.dataset.busy = '1'
+      form.inert = true
       try {
         await fn()
       } finally {
+        form.inert = false
         delete form.dataset.busy
       }
     })

@@ -59,11 +59,11 @@ export function parseMemberLink(hash) {
   return Object.freeze({orgId,memberId,token,secret})
 }
 
-async function requestMember(origin,credentials,path,method) {
+async function requestMember(origin,credentials,path,method,expectedVersion) {
   validOrigin(origin)
   check(/^[a-f0-9]{64}$/.test(credentials?.token))
   const res=await fetch(origin+'/v1/member'+path,{
-    headers:{authorization:'Team '+credentials.token},method,cache:'no-store',
+    headers:{authorization:'Team '+credentials.token,...(expectedVersion?{'if-match':expectedVersion}:{})},method,cache:'no-store',
     credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(20000),
   })
   if (!res.ok) throw Error('Team access unavailable')
@@ -77,7 +77,7 @@ export async function memberResources(origin,credentials) {
 }
 export async function memberRead(origin,credentials,resource) {
   check(validResource(resource))
-  const row = await requestMember(origin,credentials,'/resources/'+resource.id,'POST')
+  const row = await requestMember(origin,credentials,'/resources/'+resource.id,'POST',resource.version)
   const {orgId,memberId,secret} = credentials
   check(['id','version','environment','vaultId'].every(k=>row[k]===resource[k]))
   const box=bytes64(row.ciphertext)
@@ -114,8 +114,12 @@ export function teamClient(vault,getKey) {
       return payload
     } finally { data.fill(0) }
   }
-  const memberData=(orgId,m)=>unpack(['team-member-v1',orgId,m.id],m.wrapped)
-  const resourceBinding=(orgId,r)=>['team-resource-v1',orgId,r.id,r.version,r.vaultId,r.environment]
+  const memberData=(orgId,m)=>unpack(['team-member-v1',orgId,m.id,m.kind,m.sponsorId,m.expiresAt],m.wrapped)
+  function resourceBinding(orgId,r) {
+    check(Array.isArray(r.memberIds) && r.memberIds.every(id=>typeof id==='string' && uuid.test(id)))
+    check(new Set(r.memberIds).size===r.memberIds.length)
+    return ['team-resource-v1',orgId,r.id,r.version,r.vaultId,r.environment,[...r.memberIds].sort()]
+  }
   return {
     async overview() {
       const result=await request()
@@ -140,7 +144,7 @@ export function teamClient(vault,getKey) {
       const raw=random(32),secret=url64(raw)
       raw.fill(0)
       const tokenHash=url64(await crypto.subtle.digest('SHA-256',utf8.encode(token)))
-      const wrapped=await pack(['team-member-v1',orgId,id],{label:label.trim(),secret})
+      const wrapped=await pack(['team-member-v1',orgId,id,kind,sponsorId,expiresAt],{label:label.trim(),secret})
       await request('/members','POST',{id,kind,sponsorId,expiresAt,tokenHash,wrapped})
       return {id,link:vault.origin+'/team#v1.'+[orgId,id,token,secret].join('.')}
     },
@@ -152,21 +156,22 @@ export function teamClient(vault,getKey) {
       check(validResource(resource))
       const {orgId}=await request()
       const row=await request('/resources/'+resource.id)
-      check(row.version===resource.version)
+      check(JSON.stringify(resourceBinding(orgId,row))===JSON.stringify(resourceBinding(orgId,resource)))
       const fields=await unpack(resourceBinding(orgId,resource),row.ownerWrapped)
       verifyFields(fields)
       return fields
     },
     async put({vaultId,environment,fields,memberIds,previous=null}) {
       check(Array.isArray(memberIds) && memberIds.length<=32 && memberIds.length===new Set(memberIds).size)
-      check(!previous || validResource(previous))
+      check(!previous || (validResource(previous) && vaultId===previous.vaultId && environment===previous.environment))
+      memberIds=[...memberIds]
       const r={id:previous?.id || crypto.randomUUID(),vaultId,environment,version:crypto.randomUUID()}
       check(validResource(r))
       verifyFields(fields)
       const plain=utf8.encode(JSON.stringify(fields))
       try {
         const {orgId,members}=await request()
-        const ownerWrapped=await pack(resourceBinding(orgId,r),JSON.parse(decode(plain)))
+        const ownerWrapped=await pack(resourceBinding(orgId,{...r,memberIds}),JSON.parse(decode(plain)))
         const envelopes=[]
         for (const memberId of memberIds) {
           const m=members.find(member=>member.id===memberId && member.active)
