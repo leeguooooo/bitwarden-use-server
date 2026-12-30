@@ -1,3 +1,4 @@
+import { duplicateItem } from './backup.js'
 import { locale } from './i18n.js'
 
 // Only this module owns the dynamic dialogs. Never interpret vault values as HTML.
@@ -373,6 +374,21 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
+    const duplicate = text('创建副本', 'Duplicate item', '項目を複製')
+    main.append(button(duplicate, () => {
+      if (!live()) return
+      clear()
+      ask(duplicate, text(
+        '将在原文件夹复制全部字段、密码历史、验证码密钥和附件。两个条目会生成相同的验证码。',
+        'Copy fields, password history, verification secrets and attachments into the same folder. Both entries generate the same codes.',
+        '同じフォルダーに項目、パスワード履歴、認証用シークレットと添付ファイルを複製します。認証コードは同じです。'
+      ), async () => {
+        if (v !== getVault()) return
+        const suffix = text('副本', 'copy', 'コピー')
+        await duplicateItem(v, item, item.name + ' (' + suffix + ')')
+        if (v === getVault()) await refresh()
+      })
+    }))
     main.append(button(labels.moveArchive, () => {
       if (!live()) return
       clear()

@@ -1,6 +1,7 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
   keepPrevious: ['本次更改时加密保留原密码', 'Keep the old password encrypted for this change', '今回の変更前のパスワードを暗号化して残す'],
+  duplicateUnverified: ['副本未能核验，请先同步并检查条目和附件，再决定是否重试。', 'Copy not verified. Sync and check items and attachments before retrying.', '複製を確認できません。再試行の前に同期し、項目と添付ファイルを確認してください。'],
   addSite: ['添加网址', 'Add website', 'URL を追加'],
   siteMatch: ['网址匹配方式', 'Website matching', 'URL の照合方法'],
   siteOrigin: ['同一来源', 'Same origin', '同じオリジン'],

@@ -322,3 +322,41 @@ export async function restoreBackup(vault, plan) {
   }
   return saved
 }
+
+// Project onto the same portable representation as backup/restore. The source
+// ID and encryption key never become inputs to the create request.
+export async function duplicateItem(vault, original, name) {
+  if (!vault || vault.offline || !original?.id || !original.revisionDate ||
+      original.login?.fido2Credentials?.length || typeof name !== 'string' || !name.trim())
+    throw unsupported()
+  const fresh = (await vault.list()).find(row => row.id === original.id)
+  if (!fresh || fresh.revisionDate !== original.revisionDate) throw Error('数据已变更，请刷新')
+  if (fresh.login?.fido2Credentials?.length) throw unsupported()
+  const [source] = await snapshot([fresh], vault)
+  const { files, folderName, ...content } = source
+  const current = await vault.request('/v1/items/' + fresh.id)
+  if (current.revisionDate !== fresh.revisionDate) throw Error('数据已变更，请刷新')
+  try {
+    let row = await vault.save({ ...content, name, folderId: fresh.folderId ?? null })
+    if (!row.id || row.id === original.id || !row.key || row.key === fresh.key) throw Error()
+    const id = row.id, wrapped = row.key
+    for (const file of files || []) {
+      const bytes = decode(file.data)
+      try {
+        await vault.storage().upload(row, new File([bytes], file.name))
+      } finally {
+        bytes.fill(0)
+      }
+      row = await vault.request('/v1/items/' + id)
+      if (row.id !== id || row.key !== wrapped) throw Error()
+    }
+    const saved = (await vault.list()).find(item => item.id === id)
+    if (!saved || saved.folderId !== fresh.folderId || saved.key !== wrapped) throw Error()
+    const [readBack] = await snapshot([saved], vault)
+    if (fingerprint(readBack) !== fingerprint({ ...source, name })) throw Error()
+    return id
+  } catch {
+    // A write may have succeeded before a timeout. Never retry or erase a potentially edited copy.
+    throw Error('副本未能核验，请先同步并检查条目和附件，再决定是否重试。')
+  }
+}
