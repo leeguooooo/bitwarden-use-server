@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Preview tag (Android also accepts a signed candidate draft)
+        description: Preview tag or signed candidate draft
         required: true
         type: string
       fixture_url:
@@ -19,6 +19,9 @@ env:
   VERSION: ${{ inputs.version }}
 jobs:
   apple:
+    # Only the download step sees the token. Reading draft assets requires push access.
+    permissions:
+      contents: write
     if: inputs.platform == 'apple' || inputs.platform == 'all'
     runs-on: macos-15
     timeout-minutes: 20
@@ -30,8 +33,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$VERSION" --pattern SHA256SUMS --pattern 'KeyTomo-*-macOS-arm64.zip' --pattern 'KeyTomo-*-apple-ios-sim-unsigned.tar.gz'
-          grep -E 'macOS-arm64.zip$|apple-ios-sim-unsigned.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-macOS-arm64.zip' --pattern 'KeyTomo-*-apple-ios-sim-unsigned.tar.gz'
+          grep '  KeyTomo-.*-macOS-arm64[.]zip$' SHA256SUMS | shasum -a 256 -c -
+          grep '  KeyTomo-.*-apple-ios-sim-unsigned[.]tar[.]gz$' SHA256SUMS | shasum -a 256 -c -
       - name: Verify macOS trust and launch without vault credentials
         run: |
           mkdir mac
@@ -131,6 +136,9 @@ jobs:
           adb logcat -d -s AndroidRuntime:E | tail -24
           exit 1
   edge:
+    # Only the download step sees the token. Reading draft assets requires push access.
+    permissions:
+      contents: write
     if: inputs.platform == 'edge' || inputs.platform == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -142,10 +150,11 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Get the published extension
+      - name: Download the candidate extension
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern keytomo-extension.zip
           grep '  keytomo-extension.zip$' SHA256SUMS | sha256sum -c -
           mkdir -p dist
@@ -160,6 +169,9 @@ jobs:
           node test/extension-installed.mjs
           node test/extension-browser.mjs
   legacy:
+    # Draft download only, with checkout credentials disabled.
+    permissions:
+      contents: write
     if: inputs.platform == 'legacy' || inputs.platform == 'all'
     runs-on: macos-15
     timeout-minutes: 12
@@ -171,7 +183,7 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Download published server and check its digest
+      - name: Download candidate server and check its digest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

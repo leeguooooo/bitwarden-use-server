@@ -1,6 +1,6 @@
 # KeyTomo 功能与发布验收矩阵
 
-**基线 2026-12-31 · `rewrite` · [e2b13aa](https://github.com/leeguooooo/bitwarden-use-server/tree/e2b13aa2faea7b76a40f89683032f57e38811fdf)**
+**基线 2026-12-31 · `rewrite` · [705c30f](https://github.com/leeguooooo/bitwarden-use-server/tree/705c30f6ce04419841800b0ee732f5f3a08d812b)**
 
 当前可验证的核心是单人自托管库。[数据表](../worker/schema.sql)限制每个部署只有一位所有者。家庭、企业和机器身份都需要新增隔离、授权和密钥分发能力。现有桌面包、浏览器扩展、移动端和命令行的验证程度各不相同。暂时只用合成数据。
 
@@ -15,19 +15,19 @@
 | 编号 | 对照功能与官方来源 | 基线与证据 | 验收条件 |
 |---|---|---|---|
 | P01 | [登录、笔记、银行卡、身份、SSH 密钥](https://support.1password.com/item-categories/) | 已实现五类基础条目，[界面](../ui/app.js)和[读写](../ui/client.js) | 每类新增、修改、重新解锁、跨端读取与删除，逐字段比对 |
-| P02 | [其他条目模板](https://support.1password.com/item-categories/) | 缺失独立密码、文档、API 凭据、银行账户、加密钱包、数据库、驾照、邮箱、病历、会员、户外许可、护照、奖励计划、服务器、社会保障号、软件许可、无线路由器 | 每类单独测创建、搜索、复制、导入和恢复。兼容端不能编辑的字段应保留或明确阻止写入 |
-| P03 | [字段与分区](https://support.1password.com/custom-fields/)、[条目操作](https://support.1password.com/1password-com-items/) | 部分。可显示导入的自定义字段，[客户端](../ui/client.js)保留字段。完整编辑、排序、关联条目、放大显示待补 | 可编辑、隐藏、重排和重新打开各类字段，链接目标删除后安全提示 |
-| P04 | [搜索](https://support.1password.com/search-1password/)、[收藏与标签](https://support.1password.com/favorites-tags/) | 部分。[搜索](../ui/tools.js)、收藏、[文件夹](../STORAGE.md)已实现。导入的标签是字段，缺少标签树和高级筛选 | 多语言组合筛选、嵌套标签、批量归类和取消收藏后跨端一致 |
+| P02 | [其他条目模板](https://support.1password.com/item-categories/) | 部分。[17 个三语模板](../ui/templates.js)生成带自定义字段的安全笔记。支持字段加密和备份往返，未形成独立文档类型。模板创建后按安全笔记编辑。 | 每类单独测创建、搜索、复制、导入和恢复。兼容端不能编辑的字段应保留或明确阻止写入 |
+| P03 | [字段与分区](https://support.1password.com/custom-fields/)、[条目操作](https://support.1password.com/1password-com-items/) | 部分。[字段编辑](../ui/field-editor.js)可新增、修改、排序、移除文本、隐藏文本和布尔值。保留只读链接及未知类型。缺少分区、关联条目和放大显示。 | 可编辑、隐藏、重排和重新打开各类字段，链接目标删除后安全提示 |
+| P04 | [搜索](https://support.1password.com/search-1password/)、[收藏与标签](https://support.1password.com/favorites-tags/) | 部分。[组合查询](../ui/tools.js)覆盖标题、账号、类型、标签层级、收藏和附件。支持从 1Password 导入的文本标签。缺少批量归类和标签树管理。 | 多语言组合筛选、嵌套标签、批量归类和取消收藏后跨端一致 |
 | P05 | [多个库与集合](https://support.1password.com/collections/) | 缺失。外部服务配置与个人文件夹没有独立授权边界 | 同名条目分属不同账户与库，切换、复制、移动、全局搜索均遵守成员权限 |
 | P06 | [密码生成](https://1password.com/features)、[未保存密码恢复](https://support.1password.com/recover-unsaved-password/) | 部分。[共享生成器](../ui/generate.js)已接入网页和 [CLI](../cli/generate.mjs)，可调长度、字符类别和 PIN。缺可记忆口令与生成历史，各发行包待验 | 各端验证长度、字符规则、随机来源和禁止组合。历史仅在解锁后可见，可清除，不进入日志 |
 | P07 | [动态验证码](https://1password.com/features) | 已实现[条目 TOTP](../ui/totp.js)显示、复制及 CLI 读取。账户自身 MFA 另见 P14 | 用固定时钟验证时间边界和失效输入，锁定后清除显示，独立验自动填入 |
 | P08 | [附件和独立文档](https://support.1password.com/files/) | 部分。[网页和 CLI 附件](../STORAGE.md)单个上限 1 MiB，缺少独立文档工作流 | 验证边界大小、二进制往返、权限变化、取消上传、下载票据失效和跨库恢复 |
-| P09 | [历史版本](https://support.1password.com/item-history/)、[归档与最近删除](https://support.1password.com/archive-delete-items/) | 缺失完整历史、归档及 30 天回收站。[当前删除立即生效](../SECURITY.md)，迁移保留的历史字段不能替代版本库 | 改密后查看旧版本、还原、归档排除填充、删除后恢复、到期清理与永久删除均同步 |
+| P09 | [历史版本](https://support.1password.com/item-history/)、[归档与最近删除](https://support.1password.com/archive-delete-items/) | 部分。支持可选加密旧密码、[归档和 30 天回收站](shelf.md)。编辑器中可把旧密码填回。仍缺完整条目版本历史。旧客户端和 remove 命令仍永久删除。备份不含归档与回收站。 | 改密后查看旧版本、还原、归档排除填充、删除后恢复、到期清理与永久删除均同步 |
 | P10 | [外部共享链接](https://support.1password.com/share-items/) | 缺失。附件票据仅在已有会话中使用 | 测无需账户的限时分享、指定收件人验证、次数限制、撤销、到期与分享记录。清楚说明已复制的内容无法收回 |
-| P11 | [安全检查与提醒](https://support.1password.com/watchtower/) | 部分。[本地检查](../ui/review.js)只认重复密码及长度不足 12。缺少泄露、弱口令、过期、重复条目、MFA 和通行密钥建议 | 每种风险分别用正反例，复核修复后消失、忽略与重新提醒。检查网络请求不发送条目明文 |
+| P11 | [安全检查与提醒](https://support.1password.com/watchtower/) | 部分。[本地检查](../ui/review.js)包括重复密码、少于 12 位、HTTP 网址、银行卡本月到期和过期。未验证弱密码强度、重复条目、泄露或网站对 MFA、通行密钥的支持。 | 每种风险分别用正反例，复核修复后消失、忽略与重新提醒。检查网络请求不发送条目明文 |
 | P12 | [旅行模式](https://support.1password.com/travel-mode/) | 缺失个人与管理员控制 | 仅保留旅行许可库，核对客户端缓存、扩展、搜索与离线副本，显示未联机设备状态，恢复后核验条目 |
 | P13 | [应急资料](https://support.1password.com/emergency-kit/)、[账户恢复码](https://support.1password.com/recovery-codes/) | 部分。[加密备份](../BACKUP.md)可恢复至新库。无遗忘主密码后的原库恢复，MFA 恢复码不能解开原库 | 新设备和丢失主设备分别演练，旧恢复凭据失效，实际解密抽样条目和附件，防止恢复资料误上传 |
-| P14 | [账户安全与设备](https://support.1password.com/1password-glossary/)、[硬件第二因素](https://support.1password.com/security-key/) | 部分。[账户 MFA、改密、全端撤销、注销账户](../worker/auth.js)已实现。缺少硬件第二因素、单设备管理、可信设备扫码和密码库通行密钥登录 | 新设备须确认，错误因素、过期凭据与重复使用被拒绝。撤销单设备不影响其他设备，明确离线副本限制 |
+| P14 | [账户安全与设备](https://support.1password.com/1password-glossary/)、[硬件第二因素](https://support.1password.com/security-key/) | 部分。账户支持 TOTP、恢复码、[单会话撤销](devices.md)、全端撤销、改密和账户删除。每个会话只代表一次登录。无实体安全密钥第二因素。 | 新设备须确认，错误因素、过期凭据与重复使用被拒绝。撤销单设备不影响其他设备，明确离线副本限制 |
 | P15 | [账户密码与 Secret Key](https://1password.com/pricing/personal) | 缺失独立账户秘密这一层。当前采用[兼容的个人库协议](../SECURITY.md) | 新旧客户端共存和恢复路径须先独立评审，升级前后逐条验证，保留原库可恢复性 |
 | P16 | [导入](https://support.1password.com/import/)、[导出](https://support.1password.com/export/) | 部分。[迁移](../MIGRATION.md)支持 Apple、1Password、浏览器 CSV、1PUX v3 部分类别及 Bitwarden 个人明文 JSON。自有加密备份有容量和类型限制 | 跨格式统计成功、重复和跳过，验证附件、历史、标签、文件夹、通行密钥和组织数据不能静默丢失。取消不写入 |
 | P17 | [邮箱别名](https://support.1password.com/fastmail/)、[虚拟支付卡](https://support.1password.com/privacy-cards/) | 缺失合作服务接入 | 分别以授权沙箱验证创建、填入、管理和解绑。无服务或地区资格时说明限制 |
@@ -40,18 +40,18 @@
 |---|---|---|---|
 | C01 | Web | 部分。[同一套界面](../ui/)已有 Chromium 合成回归，其余引擎待验 | Chrome、Edge、Brave、Firefox、Safari 分别实测正常与无网络打开、升级缓存、跨标签退出和下载 |
 | C02 | macOS | 部分。[历史公证包](verification.md)覆盖 Apple Silicon，[Touch ID](../NATIVE.md)待签名真机验证 | Intel 与 Apple Silicon 分别安装、公证回读，验证指纹变更、系统锁屏、菜单栏和系统填充 |
-| C03 | Windows 桌面 | 缺失可验收的发行包和 Windows Hello 路径 | x64、ARM64 分别验证签名安装、升级、Hello、快捷键和卸载后数据处理 |
-| C04 | Linux 桌面 | 缺失可验收的桌面发行包。CLI 单列 | 目标发行版分别验证安装更新、桌面密钥环、系统锁定和窗口切换 |
+| C03 | Windows 桌面 | 部分。Windows x64 可生成 NSIS 安装包。安装与窗口检查见[桌面工作流](../.github/workflows/desktop.yml)。未完成签名、系统解锁、升级及商店验证。 | x64、ARM64 分别验证签名安装、升级、Hello、快捷键和卸载后数据处理 |
+| C04 | Linux 桌面 | 部分。Ubuntu 24.04 x64 已验证 DEB 安装与可见窗口。未验证其他发行版、登录操作、桌面密钥环及升级。 | 目标发行版分别验证安装更新、桌面密钥环、系统锁定和窗口切换 |
 | C05 | iPhone、iPad | 待验。[凭据提供扩展](../IOS.md)已有源码与历史签名检查 | 两类真机分别安装商店候选包，在原生应用与 Safari 验证密码、验证码、Face ID、取消、横竖屏和重启 |
 | C06 | Android | 部分。[旧版真机](../ANDROID.md)完成特定应用密码填充。新版生物识别与通行密钥待验 | 不同系统及厂商实测签名关联、原生应用、浏览器、后台、更新及凭据提供方切换 |
 | C07 | watchOS | 缺失 Apple Watch 应用及手表解锁路径 | 配对、仅选定条目、离线锁定、取消配对与丢失设备处理 |
 | C08 | Chrome、Edge、Brave 扩展 | 部分。[MV3](../EXTENSION.md)支持 Chrome、Edge 手动填充，Brave 待验 | 各浏览器从实际发布渠道安装，核对最小权限、解锁、跳转、域名匹配和版本更新 |
-| C09 | Safari、Firefox 扩展 | 缺失各自交付与安装验收 | Safari 在 macOS、iOS、iPadOS 分测，Firefox 独立签名安装并验证平台权限 |
+| C09 | Safari、Firefox 扩展 | 部分。Firefox 153+ 专用包在 Firefox 161 中临时安装、建库、保存和重登通过。未验证实际站点填充或 AMO 签名。Safari 独立扩展待实现。 | Safari 在 macOS、iOS、iPadOS 分测，Firefox 独立签名安装并验证平台权限 |
 | C10 | [自动保存和填充](https://support.1password.com/getting-started-browser/)、[站点规则](https://support.1password.com/autofill-behavior/) | 部分。只对匹配 HTTPS 来源显式填入登录。缺多步、自动保存更新、卡片、地址、API 凭据和第三方登录方式记忆 | 合成站点分别验证保存、更新、同站多账号、验证码、第三方提供商、拒绝不可信页面。不得降低已有来源约束 |
 | C11 | [快速访问与系统填充](https://support.1password.com/quick-access/) | 部分。应用内搜索与扩展快捷键已实现，缺系统级快捷面板及跨应用填入 | 每个桌面系统核对目标应用身份、焦点切换、复制后超时清理及不覆盖用户新剪贴板 |
 | C12 | [网站通行密钥](https://1password.com/features) | 部分。[iOS](../IOS.md)和[Android](../ANDROID.md)设备绑定实验。无跨设备同步、浏览器端保存填入或完整迁移 | 真机注册、重登、删除、换机恢复、域名与应用关联不符时拒绝，明确不可迁移凭据 |
 | C13 | 离线与联网恢复 | 部分。[离线快照](../OFFLINE.md)可选且只读，无离线编辑和冲突合并 | 分端验证断网重启、撤销后再联网、缓存过期、并发修改与失败重试，禁止旧副本覆盖新数据 |
-| C14 | [CLI](https://www.1password.dev/cli) | 部分。[macOS 与 Linux ARM64、x64](PACKAGING.md)有历史安装记录，Windows 缺少发行验收 | 三系统分别验证安装、升级、摘要、非交互拒绝、三语、旧命令及配置兼容 |
+| C14 | [CLI](https://www.1password.dev/cli) | 部分。macOS 和 Linux 的 ARM64、x64 分别安装并执行 CLI 合成流程。Windows x64 和 ARM64 验证 ZIP 哈希、架构、三种命令入口和 PIN。Windows 登录、升级和程序授权尚未验收。 | 三系统分别验证安装、升级、摘要、非交互拒绝、三语、旧命令及配置兼容 |
 
 ## 家庭、组织和服务端
 
@@ -61,7 +61,7 @@
 |---|---|---|---|
 | T01 | [家庭与指定成员共享](https://support.1password.com/family-sharing/) | 缺失 | 邀请、确认、退出和移除可追踪。家庭成员只读被授权库，组织者不能直接打开个人私库 |
 | T02 | [家庭组织者](https://support.1password.com/family-organizer/)、[访客](https://support.1password.com/guests/) | 缺失 | 组织者协助恢复、代理人接替、访客限库和转正式成员分别测试，恢复后旧会话失效 |
-| T03 | [用户组、角色与库权限](https://support.1password.com/explore/business/) | 缺失产品集成。[权限判定和离职复查](team-policy.md)只有纯函数，尚未接入路由 | 对成员、组和访客分别验查看、取值、修改、删除、分享、导出、管理权限。组变更、拒绝规则和过期立即生效 |
+| T03 | [用户组、角色与库权限](https://support.1password.com/explore/business/) | 部分。[权限判断](team-policy.md)及[演示路由](team-audit.md)已接入，默认关闭。仅使用服务端合成数据，未提供真实多用户组织权限与密钥分发。 | 对成员、组和访客分别验查看、取值、修改、删除、分享、导出、管理权限。组变更、拒绝规则和过期立即生效 |
 | T04 | [企业策略和 SSO](https://support.1password.com/explore/business/) | 缺失 | 覆盖身份提供方登录、首次设备注册、强制 MFA、锁定规则、禁用用户、身份服务不可用和应急管理员恢复 |
 | T05 | [自动开通与目录同步](https://1password.com/pricing/business) | 缺失 | 逐项记录 Entra ID、Okta、Google Workspace、OneLogin、Rippling、JumpCloud 等适配结果。SCIM 开通、改组、停用和重复事件需幂等 |
 | T06 | [安全仪表板和报告](https://support.1password.com/reports/) | 缺失 | 按库、成员、服务账号核对使用记录、风险、域名事件及未管理凭据。没有数据和数据过期必须单列，不能算作安全 |

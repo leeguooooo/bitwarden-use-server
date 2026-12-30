@@ -1,5 +1,14 @@
 # KeyTomo 验证记录
 
+## 0.4.0-preview.1 草稿 · 2026-12-31
+
+[候选源码 705c30f](https://github.com/leeguooooo/bitwarden-use-server/tree/705c30f6ce04419841800b0ee732f5f3a08d812b) 仍只用于合成测试。以下是开发和安装记录，不能作为独立安全审计、线上部署或应用商店发布的证明。
+
+- [综合回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52800993427)通过 141 项 Node 测试，另验证伪终端交互、D1 本地迁移、会话撤销、归档与回收站、附件恢复、账户删除、三语浏览器界面、Chrome 扩展、官方 Bitwarden CLI 和官方 Chrome 扩展互通。Rust 依赖公告检查通过。Firefox 161 临时安装成功，使用一次性本机库验证创建、保存、锁定、重启页面和解锁，未验收 Firefox 真实站点填充。
+- [打包](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52800974923)后从私有草稿[重新下载](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52801392827)。macOS 与 Linux 在 ARM64 和 x64 上安装运行，检查兼容入口并使用隔离库走终端流程。Windows 两种架构均验证下载摘要、运行时架构、三个命令入口和 PIN 生成。未验证 Windows 登录、原地升级和本机程序授权。
+- [桌面构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52801014730)验证 Windows x64 NSIS 安装和窗口句柄、Ubuntu 24.04 x64 DEB 安装和 X11 可见窗口。两平台均运行了本地 URL 导航检查。两包均未签名，未做真实设备端到端交互。
+- 旧版客户端的永久删除语义保持不变。新服务端要先更新数据库脚本，归档与回收站不包含在常规加密导出中。团队功能仍为单用户部署上的权限演示。
+
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
 ## 0.3.1 界面更新
