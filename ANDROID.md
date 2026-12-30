@@ -25,6 +25,8 @@
 
 `node --test test/android-provider.test.mjs` 验证绑定筛选、拒绝错误目标、生成工程权限与静态资源依赖。尚需用两套不同证书的测试包分别检查系统授权、可见性、同包名替换、双账号选择、取消、后台切换、超时、网络故障、无 WebView 兼容功能和一次性填入。此测试不等于 Kotlin 编译通过或平台安全审计。
 
+0.2.1 的[已发布 APK 验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163170963139)在 Android 15 模拟器上覆盖了取消、证书不匹配条目过滤和确认后两个字段的内容校验。首次运行未显示填充入口，重跑通过。详见[验证记录](docs/verification.md)。
+
 ## Android 14+ 本机通行密钥预览
 
 此功能走 [Android Credential Manager 提供方接口](https://developer.android.com/identity/sign-in/credential-provider)，与 Android 12 的登录项填充分开。Android 13 及以下不会启用通行密钥服务。无需修改服务器或提交应用白名单。先用可删除的测试账号验证，并保留其他登录方式。

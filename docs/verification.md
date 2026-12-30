@@ -2,6 +2,14 @@
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
+## 0.2.1 Android 补丁
+
+[签名 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 对应 002b3dc。服务端仍使用 0.2.0-preview.1。[兼容与安全回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52714919772) 通过 65 项测试以及浏览器和服务端集成检查。
+
+- [首次运行](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163166635095) 在测试表单没有看到系统填充入口，原因未确定。
+- [同一版本重跑](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163170963139) 在 Android 15 模拟器上通过。测试先校验发布包摘要和目标应用签名，取消后两栏保持为空。随后从临时 Cloudflare 实例读取两个合成条目，选择页排除了证书不匹配的条目。用户确认后，测试应用验证用户名和密码都与预期一致。
+- 已移除本次临时 Worker、通知命名空间、D1 与本地测试文件。数据库清单与创建前一致，临时地址返回 404。该测试没有在真机执行，也未覆盖生物识别或通行密钥。
+
 ## 0.2.0-preview.1 发布后验收
 
 标签指向 e61061e。发布版测试只使用一次性合成数据。以下记录不包含任何账号密钥或可重用令牌。
