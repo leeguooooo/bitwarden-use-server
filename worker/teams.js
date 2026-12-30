@@ -184,7 +184,9 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
   return write(db.authorized(
     `UPDATE team_resources SET version=?,owner_wrapped=?,envelopes=?
      WHERE id=? AND owner_id=? AND version=? AND vault_id=? AND environment=? AND ${allowed}
-       AND NOT EXISTS(SELECT 1 FROM team_resource_direct WHERE resource_id=team_resources.id)`,
+       AND NOT EXISTS(SELECT 1 FROM team_resource_direct WHERE resource_id=team_resources.id)
+       AND NOT EXISTS(SELECT 1 FROM team_groups g,json_each(g.resource_ids) j
+         WHERE g.owner_id=team_resources.owner_id AND j.value=team_resources.id)`,
     input.version, input.ownerWrapped, envelopes,
     id, owner, ifMatch, input.vaultId, input.environment, input.version, envelopes, owner,
   ))
@@ -215,7 +217,16 @@ function canRead(row, resource) {
   }, request, Date.now()).allowed
 }
 
-const granted = `EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id)`
+// Require both an encrypted envelope and a live source of permission. A
+// missing grant-source table row must not resurrect inherited permissions.
+const linkedGroups = `SELECT 1 FROM team_groups g,json_each(g.resource_ids) link
+  WHERE g.owner_id=r.owner_id AND link.value=r.id`
+const granted = `EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=m.id)
+  AND CASE WHEN EXISTS(${linkedGroups}) THEN
+    EXISTS(SELECT 1 FROM team_resource_direct d WHERE d.resource_id=r.id AND (
+      EXISTS(SELECT 1 FROM json_each(d.member_ids) direct WHERE direct.value=m.id)
+      OR EXISTS(${linkedGroups} AND EXISTS(SELECT 1 FROM json_each(g.member_ids) gm WHERE gm.value=m.id))))
+  ELSE NOT EXISTS(SELECT 1 FROM team_resource_direct d WHERE d.resource_id=r.id) END`
 
 export async function memberTeam(db, token, method, path, expectedVersion) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw 401
@@ -413,6 +424,9 @@ async function rewrite(db, state, groups, updates, change) {
     if (!before || before.version !== previousVersion || before.vaultId !== vaultId ||
         before.environment !== environment || versions.has(version) || previousVersion === version) throw 409
     versions.add(version)
+    // A partially restored database must not promote inherited readers to
+    // direct readers merely because their grant-source mapping is missing.
+    if (state.groups.some((g) => g.resourceIds.includes(id)) !== (before.directIds !== undefined)) throw 409
     // A group operation cannot change live direct grants, including a direct
     // grant that also arrives through a group. A standalone PUT may edit them.
     if (!directIds.every(live)) throw 409
