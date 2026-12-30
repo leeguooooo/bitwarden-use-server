@@ -85,6 +85,53 @@ export class Vault {
     this.#storage = storage
     Object.defineProperty(this, 'origin', { value: endpoint(url), enumerable: true })
   }
+  // Only an authenticated online session can use this device's generation log.
+  // Its key is derived from the vault key, never the offline unlock material.
+  #historyEpoch = 0
+  async generated(action, arg) {
+    const epoch = this.#historyEpoch
+    const generation = this.#generation
+    const store = this.#storage
+    const id = 'kt:generated:v1:' + this.#cacheId
+    const check = () => {
+      if (epoch !== this.#historyEpoch || !store || !this.#key || !this.#cacheId || !this.#token || this.offline ||
+          generation !== this.#generation || Date.now() >= this.#expires) throw Error('已锁定')
+    }
+    check()
+    if (action === 'clear') {
+      this.#historyEpoch++
+      store.removeItem(id)
+      return
+    }
+    const previous = store.getItem(id)
+    if (previous !== null && previous.length > 32768) throw Error()
+    const key = await cacheKey(this.#key, id)
+    const rows = previous === null ? [] : (await decryptSnapshot(key, id, previous)).items
+    const now = Date.now()
+    const fresh = row => row.at <= Date.now() && Date.now() - row.at < 86400000
+    const items = rows.filter(fresh)
+    if (action === 'add') {
+      if (!['password', 'pin', 'words'].includes(arg.mode) ||
+          typeof arg.value !== 'string' || !/^[!-~]{1,256}$/.test(arg.value)) throw Error()
+      items.unshift({ id: crypto.randomUUID(), at: now, mode: arg.mode, value: arg.value })
+      items.splice(10)
+    } else if (!['list', 'recover'].includes(action)) throw Error()
+    const changed = action === 'add' || rows.length !== items.length
+    const encrypted = changed && items.length
+      ? await encryptSnapshot(key, id, items, new Date(now).toISOString()) : null
+    check()
+    if (previous !== store.getItem(id)) throw Error()
+    if (changed) {
+      if (encrypted) store.setItem(id, encrypted)
+      else store.removeItem(id)
+    }
+    if (action === 'recover') {
+      const row = items.find(item => item.id === arg && fresh(item))
+      if (!row) throw Error()
+      return row.value
+    }
+    return items.map(({ id, at, mode }) => ({ id, at, mode }))
+  }
   async team() {
     const generation = this.#generation
     const { teamClient } = await import('./team-client.js')
@@ -247,6 +294,7 @@ export class Vault {
       // A missing response may follow a committed reset. Do not issue it again,
       // and never clear a different session that has since logged in.
       if (this.#token === token || this.#pausedToken === token) {
+        try { if (this.#cacheId) this.#storage?.removeItem('kt:generated:v1:' + this.#cacheId) } catch {}
         try { if (this.#cacheId) this.#storage?.removeItem(this.#cacheId) } catch {}
         this.lock()
         this.onSessionEnded?.()
@@ -266,7 +314,8 @@ export class Vault {
         return typeof window === 'undefined' ? result : { ...result, clearOfflineManually: true }
       }
       try {
-        await this.disableOffline(email)
+        try { this.#storage.removeItem('kt:generated:v1:' + await cacheId(this.origin, email)) }
+        finally { await this.disableOffline(email) }
       } catch {
         return { ...result, clearOfflineManually: true }
       }

@@ -11,6 +11,7 @@ import { clearLargeType, largeType } from './large-type.js'
 import { siteEditor, currentSite } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
+  resetGenerated()
   $('historyRows').replaceChildren()
   $('history').open = false
   $('history').hidden = true
@@ -843,6 +844,55 @@ $('useCurrentSite').onclick = guard(async (event) => {
   $('user').focus()
 })
 $('add').onclick = () => edit(null)
+let generationView = 0
+function resetGenerated() {
+  generationView++
+  $('genRows').replaceChildren()
+  $('genStatus').textContent = ''
+}
+async function generatedAction(action, arg) {
+  const active = vault, editor = customEditor, before = $('secret').value
+  const view = ++generationView
+  const valid = () => view === generationView && active && active === vault && editor === customEditor &&
+    $('editor').open && !$('loginFields').disabled
+  if (!valid()) return
+  $('genStatus').textContent = ''
+  try {
+    const result = await active.generated(action, arg)
+    if (!valid()) return
+    if (action === 'recover') {
+      if ($('secret').value !== before) return
+      $('secret').type = 'password'
+      $('secret').value = result
+      $('secret').focus()
+      return
+    }
+    $('genRows').replaceChildren()
+    if (!result?.length) {
+      $('genStatus').textContent = t('genEmpty')
+      return
+    }
+    for (const { id, at, mode } of result) {
+      const row = el('div', null, 'historyRow')
+      const kind = mode === 'pin' ? 'PIN' : t(mode === 'words' ? 'genWords' : 'password')
+      const use = button(t('usePrevious'), () => generatedAction('recover', id))
+      use.type = 'button'
+      row.append(el('small', kind + ' · ' + new Date(at).toLocaleString(locale)), use)
+      $('genRows').append(row)
+    }
+  } catch {
+    if (!valid()) return
+    $('genRows').replaceChildren()
+    $('genStatus').textContent = t(action === 'add' ? 'genNotSaved' : 'genUnavailable')
+  }
+}
+$('genList').onclick = guard(() => generatedAction('list'))
+$('genClear').onclick = () => {
+  const editor = customEditor
+  ask(t('genClear'), t('genClearHint'), () => {
+    if (editor === customEditor) return generatedAction('clear')
+  })
+}
 $('genMode').onchange = updateGeneratorMode
 function updateGeneratorMode() {
   const mode = $('genMode').value
@@ -859,7 +909,7 @@ $('genSymbols').onchange = () => {
   $('genExtended').disabled = !$('genSymbols').checked
   if ($('genExtended').disabled) $('genExtended').checked = false
 }
-$('gen').onclick = () => {
+$('gen').onclick = guard(async () => {
   const value = $('genLength').value
   const length = /^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0
   const mode = $('genMode').value
@@ -869,14 +919,16 @@ $('gen').onclick = () => {
     extendedSymbols: $('genExtended').checked, avoidAmbiguous: $('genAvoid').checked,
   }
   try {
-    $('secret').value = generatePassword(options)
+    const value = generatePassword(options)
     $('secret').type = 'password'
+    $('secret').value = value
+    if ($('genKeep').checked) await generatedAction('add', {mode, value})
     $('genError').hidden = true
   } catch {
     $('generator').open = true
     $('genError').hidden = false
   }
-}
+})
 $('cancel').onclick = () => $('editor').close()
 $('editor').onclose = () => {
   clearCustomEditor()
