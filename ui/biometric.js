@@ -11,7 +11,11 @@ export function supported() {
 
 function channel(action) {
   if (!supported()) throw Error('当前环境不支持 Touch ID')
-  return globalThis.__TAURI_INTERNALS__.invoke('biometric', { action })
+  let locale = globalThis.navigator?.language || 'en'
+  try {
+    locale = globalThis.localStorage?.getItem('keytomo.locale') || locale
+  } catch {}
+  return globalThis.__TAURI_INTERNALS__.invoke('biometric', { action, locale })
 }
 
 async function deviceKey(action, usage) {

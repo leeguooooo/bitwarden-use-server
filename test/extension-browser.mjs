@@ -33,7 +33,7 @@ try {
   }
   console.log('Chromium synthetic form checks passed')
   // Exercise the popup with Chrome APIs stubbed, independently of a user profile.
-  const popup = await browser.newPage({ viewport: { width: 400, height: 590 } })
+  const popup = await browser.newPage({ locale:'zh-CN',viewport: { width: 400, height: 590 } })
   popup.setDefaultTimeout(2500)
   popup.on('pageerror', (e) => console.error(e.message))
   const manifest = JSON.parse(readFileSync('dist/extension/manifest.json', 'utf8'))
@@ -41,7 +41,7 @@ try {
   assert.equal(manifest.host_permissions, undefined)
   await popup.route('**/*', (r) => {
     const file = new URL(r.request().url()).pathname.slice(1)
-    if (!/^[a-z]+\.(js|html|css|svg)$/.test(file)) return r.abort()
+    if (!/^[a-z0-9]+\.(js|html|css|svg)$/.test(file)) return r.abort()
     let body = readFileSync('dist/extension/' + file, 'utf8')
     if (file === 'app.js') body = body.replace(/location\.protocol\s*===\s*['"]chrome-extension:['"]/, 'true')
     if (file === 'client.js')

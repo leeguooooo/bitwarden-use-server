@@ -1,0 +1,323 @@
+import { locale } from './i18n.js'
+
+// Only this module owns the dynamic dialogs. Never interpret vault values as HTML.
+const text = (...variants) => variants[locale === 'ja' ? 2 : locale === 'en' ? 1 : 0]
+function element(tag, value, attrs = {}) {
+  const node = document.createElement(tag)
+  if (value != null) node.textContent = value
+  Object.assign(node, attrs)
+  return node
+}
+const translations = () => ({
+  account: text('账户安全', 'Account security', 'アカウントの安全性'),
+  folders: text('管理文件夹', 'Manage folders', 'フォルダー管理'),
+  storage: text('文件夹和附件', 'Folder and attachments', 'フォルダーと添付ファイル'),
+  current: text('当前主密码', 'Current master password', '現在のマスターパスワード'),
+  otp: text('验证器中的新验证码', 'Fresh authenticator code', '認証アプリの新しいコード'),
+  close: text('关闭', 'Close', '閉じる'),
+  enable: text('开启两步验证', 'Enable two-step login', '二段階認証を有効にする'),
+  disable: text('关闭两步验证', 'Disable two-step login', '二段階認証を無効にする'),
+  revoke: text('退出所有设备', 'Sign out all devices', '全端末からログアウト'),
+  change: text('修改主密码', 'Change master password', 'マスターパスワードを変更'),
+  save: text('保存', 'Save', '保存'),
+  remove: text('删除', 'Delete', '削除'),
+  download: text('下载', 'Download', 'ダウンロード'),
+  upload: text('上传附件', 'Upload attachment', 'ファイルを添付'),
+  folder: text('文件夹', 'Folder', 'フォルダー'),
+  folderName: text('文件夹名称', 'Folder name', 'フォルダー名'),
+  create: text('新建文件夹', 'Create folder', 'フォルダーを作成'),
+})
+let labels = translations()
+
+export function setupExtras({ getVault, refresh, lock, say, guard, ask }) {
+  const $ = (id) => document.getElementById(id)
+  const panel = element('dialog', null, { id: 'vaultTools' })
+  document.body.append(panel)
+  let generation = 0
+  function clear() {
+    generation++
+    panel.close()
+    panel.replaceChildren()
+  }
+  panel.addEventListener('close', () => {
+    if (!panel.open) clear()
+  })
+  function button(label, action, cls = '') {
+    const b = element('button', label, { type: 'button', className: cls })
+    b.onclick = guard(action)
+    return b
+  }
+  function view(title) {
+    const v = getVault()
+    if (!v || v.offline) throw Error('请先在线登录')
+    const stamp = ++generation
+    const live = () => panel.open && v === getVault() && generation === stamp
+    $('preferences').close()
+    const main = element('div', null, { className: 'toolBody' })
+    const header = element('div', null, { className: 'bar' })
+    header.append(element('h2', title), button(labels.close, clear))
+    panel.replaceChildren(header, main)
+    if (!panel.open) panel.showModal()
+    return { main, v, live }
+  }
+  function field(form, label, type = 'password', extra = {}) {
+    const input = element('input', null, { type, required: true, autocomplete: 'off', ...extra })
+    const wrapper = element('label', label)
+    wrapper.append(input)
+    form.append(wrapper)
+    return input
+  }
+  function submit(form, label, fn) {
+    const b = element('button', label, { type: 'submit', className: 'primary' })
+    form.append(b)
+    form.onsubmit = guard(async () => {
+      if (form.dataset.busy) return
+      form.dataset.busy = '1'
+      try {
+        await fn()
+      } finally {
+        delete form.dataset.busy
+      }
+    })
+  }
+  async function security() {
+    const { main, v, live } = view(labels.account)
+    const status = await v.security()
+    if (!live()) return
+    main.append(
+      element(
+        'p',
+        [
+          text('在线会话', 'Sessions', 'セッション') + ' ' + status.sessions,
+          status.twoFactorEnabled
+            ? text('剩余恢复码', 'Remaining recovery codes', '残りの復旧コード') +
+              ' ' +
+              status.recoveryCodesRemaining
+            : text('尚未开启两步验证', 'Two-step login is off', '二段階認証は無効です'),
+        ].join(' · '),
+      ),
+    )
+    for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
+      main.append(button(labels[mode], () => securityAction(mode, status)))
+    }
+  }
+  async function securityAction(mode, status) {
+    const { main, v, live } = view(labels[mode])
+    const form = element('form')
+    let enrollment, next, repeat, challenge
+    if (mode === 'enable') {
+      enrollment = await v.beginTotp()
+      if (!live()) return
+      main.append(
+        element(
+          'p',
+          text(
+            '把下方密钥手动添加到验证器。请离线保存一次性恢复码。',
+            'Add this key to your authenticator. Save the single-use recovery codes offline.',
+            'このキーを認証アプリに追加し、使い捨ての復旧コードをオフラインで保管してください。',
+          ),
+        ),
+        element('code', enrollment.secret),
+        element('pre', enrollment.recoveryCodes.join('\n')),
+      )
+      field(
+        form,
+        text('已单独保存恢复码', 'I saved the recovery codes separately', '復旧コードを別に保存しました'),
+        'checkbox',
+      )
+    }
+    main.append(
+      element(
+        'p',
+        text(
+          '确认后所有设备都会退出，请重新登录。',
+          'This signs out all devices. Sign in again afterwards.',
+          '実行後はすべての端末で再ログインが必要です。',
+        ),
+      ),
+      form,
+    )
+    const current = field(form, labels.current)
+    if (mode === 'change') {
+      next = field(
+        form,
+        text(
+          '新主密码，至少 14 个字符',
+          'New master password, 14+ characters',
+          '新しいマスターパスワード、14文字以上',
+        ),
+        'password',
+        { minLength: 14 },
+      )
+      repeat = field(form, text('确认新主密码', 'Repeat new password', '新しいパスワードを確認'))
+    }
+    if (status.twoFactorEnabled || enrollment) {
+      const optional = mode === 'disable'
+      if (optional)
+        form.append(
+          element(
+            'p',
+            text(
+              '刚使用恢复码登录时可留空。',
+              'Leave blank only after a fresh recovery-code login.',
+              '復旧コードでログインした直後のみ空欄にできます。',
+            ),
+          ),
+        )
+      challenge = field(form, labels.otp, 'password', {
+        required: !optional,
+        inputMode: 'numeric',
+        pattern: '[0-9]{6}',
+      })
+    }
+    submit(form, labels[mode], async () => {
+      if (!live()) return
+      if (next && next.value !== repeat.value) {
+        say(text('两次密码不一致', 'Passwords do not match', 'パスワードが一致しません'))
+        return
+      }
+      const pass = current.value,
+        code = challenge?.value.trim() || ''
+      try {
+        let result
+        if (mode === 'enable') await v.enableTotp(pass, enrollment, code)
+        else if (mode === 'disable') await v.disableTotp(pass, code)
+        else if (mode === 'change') result = await v.changePassword(pass, next.value, code)
+        else await v.revokeSessions(pass, code)
+        if (v === getVault()) {
+          clear()
+          lock()
+          if (result?.clearOfflineManually)
+            say(
+              text(
+                '请手动清除旧离线快照',
+                'Manually clear the old offline snapshot',
+                '古いオフラインデータを手動で削除してください',
+              ),
+            )
+          else
+            say(
+              text(
+                '已退出，请重新登录。验证码请等下一轮。',
+                'Signed out. Use a fresh code to sign in again.',
+                'ログアウトしました。新しいコードでログインしてください。',
+              ),
+            )
+        }
+      } finally {
+        form.reset()
+      }
+    })
+  }
+  async function manage() {
+    const { main, v, live } = view(labels.folders)
+    const storage = v.storage()
+    const folders = await storage.folders()
+    if (!live()) return
+    for (const folder of [...folders, null]) {
+      const form = element('form')
+      const input = field(form, labels.folderName, 'text', { value: folder?.name || '', maxLength: 160 })
+      submit(form, folder ? labels.save : labels.create, async () => {
+        if (!live() || !input.value.trim()) return
+        if (folder) await storage.renameFolder(folder, input.value.trim())
+        else await storage.createFolder(input.value.trim())
+        if (live()) await manage()
+      })
+      if (folder)
+        form.append(
+          button(labels.remove, () => {
+            clear()
+            ask(
+              labels.remove + ' · ' + folder.name,
+              text('条目将移到未分类。', 'Items will be unfiled.', '項目は未分類になります。'),
+              async () => {
+                await storage.removeFolder(folder)
+                if (v === getVault()) await refresh()
+              },
+            )
+          }),
+        )
+      main.append(form)
+    }
+  }
+  async function files(item) {
+    const { main, v, live } = view(labels.storage)
+    const storage = v.storage()
+    const folders = await storage.folders()
+    if (!live()) return
+    const folderField = element('label', labels.folder)
+    const picker = element('select')
+    picker.append(new Option(text('未分类', 'Unfiled', '未分類'), ''))
+    for (const folder of folders) picker.append(new Option(folder.name, folder.id))
+    picker.value = item.folderId || ''
+    folderField.append(picker)
+    async function commit(job) {
+      if (!live()) return
+      await job()
+      if (!live()) return
+      clear()
+      await refresh()
+    }
+    main.append(
+      element('p', item.name),
+      folderField,
+      button(labels.save, () => commit(() => v.save({ ...item, folderId: picker.value || null }))),
+      button(labels.folders, manage),
+    )
+    for (const attachment of item.attachments || []) {
+      main.append(
+        element('p', attachment.fileName),
+        button(labels.download, async () => {
+          const bytes = await storage.download(item, attachment)
+          if (!live()) return
+          const a = element('a', null, {
+            download: attachment.fileName.replace(/[\\/\x00-\x1f]/g, '_'),
+            href: URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })),
+          })
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+        }),
+        button(labels.remove, () => {
+          clear()
+          ask(labels.remove, attachment.fileName, async () => {
+            await storage.removeAttachment(item, attachment)
+            if (v === getVault()) await refresh()
+          })
+        }),
+      )
+    }
+    const form = element('form')
+    const input = field(form, labels.upload + ' · 1 MiB', 'file')
+    submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
+    main.append(form)
+  }
+  const actions = element('div')
+  function translate() {
+    labels = translations()
+    actions.replaceChildren(button(labels.account, security), button(labels.folders, manage))
+  }
+  translate()
+
+  $('description').after(actions)
+  $('preferences').addEventListener('beforetoggle', () => {
+    actions.hidden = !!getVault()?.offline
+  })
+  $('settings').addEventListener('click', () => {
+    actions.hidden = !!getVault()?.offline
+  })
+  return {
+    clear,
+    languageChanged: translate,
+    detail(item) {
+      labels = translations()
+      if (!getVault()?.offline)
+        $('detail').append(
+          button(
+            labels.storage + (item.attachments?.length ? ' · ' + item.attachments.length : ''),
+            () => files(item),
+            'storageAction',
+          ),
+        )
+    },
+  }
+}

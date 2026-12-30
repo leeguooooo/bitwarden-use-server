@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { fixture } from './local.mjs'
+import { Vault } from '../ui/client.js'
+import { totp } from '../ui/totp.js'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+const { server, db, env } = fixture()
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+const url = 'http://127.0.0.1:' + server.address().port
+const v = new Vault(url)
+const email = 'demo@example.org',
+  pass = crypto.randomUUID()
+try {
+  await v.setup(email, pass, env.SETUP)
+  await v.unlock(email, pass)
+  await v.save({ name: 'Sample', type: 1, login: { username: 'test-user', password: 'synthetic' } })
+  const page = await browser.newPage({ locale: 'en-US' })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.name))
+  page.setDefaultTimeout(10000)
+  const tool = page.locator('#vaultTools')
+  const click = async (name) => tool.getByRole('button', { name, exact: true }).click()
+  await page.goto(url)
+  await page.fill('#email', email)
+  const login = async () => {
+    await page.fill('#pass', pass)
+    await page.click('#submit')
+  }
+  await login()
+  await page.click('.storageAction')
+  await click('Manage folders')
+  await tool.locator('input').fill('test folder')
+  await click('Create folder')
+  await tool.locator('form').nth(1).waitFor()
+  await click('Close')
+  await page.click('.storageAction')
+  await tool.locator('select').selectOption({ label: 'test folder' })
+  await click('Save')
+  await page.waitForSelector('#vaultTools', { state: 'hidden' })
+  await page.waitForFunction(() => document.querySelector('.storageAction:not(:disabled)'))
+  await page.click('.storageAction')
+  await tool
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'example.txt', mimeType: 'text/plain', buffer: Buffer.from('hello vault') })
+  await click('Upload attachment')
+  await page.waitForSelector('#vaultTools', { state: 'hidden' })
+  const [item] = await v.list()
+  assert.equal((await v.storage().folders())[0].id, item.folderId)
+  assert.equal(item.attachments.length, 1)
+  assert.equal(new TextDecoder().decode(await v.storage().download(item, item.attachments[0])), 'hello vault')
+  await page.click('#settings')
+  await page.getByRole('button', { name: 'Account security' }).click()
+  await click('Enable two-step login')
+  const secret = await tool.locator('code').innerText()
+  const recovery = (await tool.locator('pre').innerText()).split('\n')[0]
+  await tool.locator('input[type=checkbox]').check()
+  await tool.locator('input[type=password]').first().fill(pass)
+  await tool
+    .locator('input[type=password]')
+    .last()
+    .fill((await totp(secret)).code)
+  await click('Enable two-step login')
+  await page.waitForSelector('#auth')
+  assert.equal(await tool.textContent(), '')
+  await assert.rejects(v.list())
+  await login()
+  await page.fill('#mfaInput', recovery)
+  await page.click('#mfaForm .primary')
+  await page.waitForSelector('.row')
+  await page.click('#lock')
+  const local = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+  assert.ok([pass, secret, recovery, 'test-user'].every((s) => !local.includes(s)))
+  assert.deepEqual(errors, [])
+  console.log('Folder, encrypted attachment, MFA, device revocation, one-time recovery and lock verified')
+} finally {
+  await browser.close()
+  await v.lock()
+  server.close()
+  db.close()
+}

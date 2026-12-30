@@ -1039,3 +1039,51 @@ article .bar button {
     gap: 5px;
   }
 }
+#vaultTools .bar {
+  margin: 0 0 16px;
+}
+#vaultTools h2 {
+  font-size: 19px;
+}
+#vaultTools .toolBody {
+  overflow-wrap: anywhere;
+}
+#vaultTools form {
+  margin: 12px 0;
+  padding: 0 0 15px;
+  border-bottom: 1px solid var(--line);
+}
+#vaultTools button,
+.storageAction {
+  background: var(--sub);
+  margin-top: 9px;
+}
+#vaultTools button.primary {
+  background: var(--violet);
+}
+#vaultTools button + button {
+  margin-inline-start: 6px;
+}
+#vaultTools :is(pre, code) {
+  display: block;
+  white-space: pre-wrap;
+  user-select: all;
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+  background: var(--sub);
+  padding: 10px;
+  border-radius: 10px;
+}
+#vaultTools input[type='checkbox'] {
+  margin-inline: 8px;
+}
+#vaultTools select {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  color: inherit;
+}
