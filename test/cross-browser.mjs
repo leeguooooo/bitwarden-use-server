@@ -146,7 +146,17 @@ try {
     assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
     assert.equal(server.listening, false)
     console.log('Only loopback is available; the origin has been shut down')
-  } else await context.setOffline(true)
+  } else if (process.env.MODE === 'origin-stopped') {
+    // macOS test runners cannot use Linux network namespaces. Confirm the
+    // loopback service itself is gone, without browser network emulation.
+    assert.equal(server.listening, false)
+    await assert.rejects(fetch(origin, {signal:AbortSignal.timeout(3000)}),
+      error => error?.cause?.code === 'ECONNREFUSED')
+    console.log('Origin refused connections; browser emulation is off')
+  } else {
+    if (process.env.MODE && process.env.MODE !== 'offline') throw Error('Unknown offline test mode')
+    await context.setOffline(true)
+  }
   stage = 'create fresh tab'
   const cold = await context.newPage()
   cold.on('pageerror', () => pageErrors++)
