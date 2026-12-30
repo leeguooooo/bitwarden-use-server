@@ -1,5 +1,20 @@
 # KeyTomo 验证记录
 
+## 0.4.1-preview.1 私有草稿 · 2026-12-31
+
+[草稿对应源码 4d2602d](https://github.com/leeguooooo/bitwarden-use-server/tree/4d2602d587123b55916f2050e641bf14021ab500)。仅用于合成数据。清单包含 17 件产物，各有独立校验文件。下列记录不代表正式分发、完成独立审计或允许迁入真实库。桌面和移动应用的内部版本仍是 1.0.0。
+
+| 范围 | 实际验证 |
+|---|---|
+| 构建 | [打包](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825183742)通过 257 项 Node 测试、终端输入保护和 Linux 旧版安装升级检查。[综合回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52824673847)覆盖同一产品代码，含双标签锁定、CLI 引用的拒绝和单次授权、分步登录、官方 Bitwarden 扩展和 CLI。 |
+| CLI 安装 | [Linux 与 Windows](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825515486) 均覆盖 x64 和 ARM64。Windows 检查解压、CPU 架构、入口、PIN 和英文口令，未覆盖交互式登录和模板文件。Mac 首轮读取到预期内容后超时。改为读完伪终端剩余输出再判断退出，[Intel 和 Apple Silicon](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52826455339) 从同一草稿重装后通过，含 Apple 密码 CSV、1PUX 和 bwu 引用。 |
+| 兼容性 | [旧版 bwu 和官方 Bitwarden CLI](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825664910) 使用下载的服务端包双向读写合成条目。[Edge](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825646477) 与 [Brave](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825964924) 使用打包的扩展，验证登录、读取、锁定。Brave 另用快捷键临时授权，实测三步填入和拒绝已变化的页面。 |
+| 桌面 | [Windows x64 NSIS 与 Linux x64 DEB](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52825324078) 安装成功，确认窗口可见，均未签名。[Mac Apple Silicon](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52826958095) 使用签名 ZIP，核对 Developer ID、公证附票、Gatekeeper 和启动。 |
+| Android | [Android 15 模拟器](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52827403216)从草稿重新下载预览签名 APK 并核对摘要与签名。使用隔离的临时 HTTPS 服务和合成账号，确认自动填充选择器显示预期证书、取消不填、证书不符的条目被排除，并在确认后正确填入账号和密码。未在真机验证此构建。 |
+| iOS | [模拟器](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52826958095) 安装后检查凭据提供扩展及应用进程，未证明真机 Face ID、Safari 填充或审核结果。 |
+
+在一次性 Cloudflare 个人测试部署中，先安装 705c30f 的服务端包，创建合成库、附件和归档，再原地升级到 4d2602d 的服务端包。对两份下载包都校验了摘要与 RELEASE。验证旧客户端修改、新客户端恢复历史、旧客户端读取新建文档、团队成员读取指定变量。重置访问后旧会话和成员访问返回 401，旧分享链接返回 404，所有者重新登录仍能读取原条目和变量。删除合成账号后确认 Worker、D1 和关联通知命名空间已清理。
+
 ## 0.4.0-preview.1 草稿 · 2026-12-31
 
 [候选源码 705c30f](https://github.com/leeguooooo/bitwarden-use-server/tree/705c30f6ce04419841800b0ee732f5f3a08d812b) 仍只用于合成测试。以下是开发和安装记录，不能作为独立安全审计、线上部署或应用商店发布的证明。
@@ -210,3 +225,8 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 - [c14de20](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52823372841) 通过 246 项 Node 测试。Chromium 在合成库内批量添加、改名、删除分层标签。第二次写入模拟返回 409，刷新后只有第一项发生变更。
 - [f2196cc](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52824778808) 使用 Linux 网络命名空间，只启用回环接口。Chromium、Firefox 和 WebKit 先在线保存合成登录项和加密快照，再关停整个站点，在新标签页打开缓存，检查错误主密码被拒、正确密码可只读查看、锁定清空界面、删除快照后不能再离线进入。检查了缓存和浏览器存储中的合成明文标记。未重启浏览器，未覆盖 Safari 真机。
 - [WebKit 对照实验](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52824275699) 中，仅关停服务时通过，叠加 Playwright 的 setOffline 后在导航时报内部错误。保留工作流的 emulate_webkit 选项供复现，原因尚未确定。
+
+
+### Safari 开发构建
+
+[409ae33 的 Xcode 构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52827639675)在 macOS 和 iOS 模拟器目标上均已编译。检查了嵌入的扩展类型、容器标识、网页资源和权限。[8678175 启动检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52827984627)在隔离 Mac 和 iPhone 模拟器中启动了容器，确认进程在 8 秒后存活。未在 Safari 中启用扩展或进行站点填充。仅限开发分支，未包含在 0.4.1 草稿中。

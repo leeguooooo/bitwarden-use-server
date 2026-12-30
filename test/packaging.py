@@ -28,7 +28,7 @@ class PackagingTests(unittest.TestCase):
                      'ui/../secret.js', 'ui/.hidden', 'scripts/wrangler.toml', 'worker/db.sql']:
             self.assertFalse(packaging.allowed(name), name)
         for name in ['ui/i18n.js', 'cli/bwu.mjs', 'ui/icons/32x32.png', 'worker/schema.sql',
-                     'scripts/deploy.mjs', 'scripts/cloud-config.json']:
+                     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/safari-preview.py']:
             self.assertTrue(packaging.allowed(name), name)
         packaging.copy_source(self.work, '0' * 40, ROOT)
         self.assertTrue((self.work / 'ui/index.html').is_file())

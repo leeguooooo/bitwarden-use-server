@@ -1,6 +1,6 @@
-# Chrome / Edge 扩展预览
+# KeyTomo 浏览器扩展预览
 
-仅使用合成账号测试。运行 `npm run extension` 后，在 Chrome 的 `chrome://extensions` 或 Edge 的 `edge://extensions` 开启开发者模式，选择「加载已解压的扩展程序」，打开 `dist/extension`。修改代码后请重新生成并刷新扩展。
+仅使用合成账号测试。运行 `npm run extension` 后，在 Chrome 的 `chrome://extensions`、Edge 的 `edge://extensions` 或 Brave 的 `brave://extensions` 开启开发者模式，选择「加载已解压的扩展程序」，打开 `dist/extension`。修改代码后请重新生成并刷新扩展。
 
 1. 打开目标 HTTPS 登录页面，点击 KeyTomo 图标，或使用快捷键 Alt + Shift + U。快捷键冲突时可在浏览器扩展快捷键中调整。
 2. 首次填写自己的 KeyTomo 服务地址并登录。默认仅记住地址和邮箱。开启离线查看后还会保存一份加密快照。跨域服务需要允许扩展发起的 CORS 请求。
@@ -35,10 +35,21 @@ node --test test/extension.test.mjs
 node test/extension-browser.mjs
 ```
 
-最后一项需本机已有 playwright-core 和 Chromium，可通过 PLAYWRIGHT_MODULE 和 CHROME_BIN 指定路径。它使用独立的临时浏览器上下文、合成登录页面和模拟的扩展 API。Chrome、Edge 实际加载扩展后的权限与弹窗行为仍需单独验收。
+最后一项需本机已有 playwright-core 和 Chromium，可通过 PLAYWRIGHT_MODULE 和 CHROME_BIN 指定路径。它使用独立的临时浏览器上下文、合成登录页面和模拟的扩展 API。各浏览器实际加载扩展后的权限与弹窗行为见[验证记录](docs/verification.md)。
 
 ## Firefox 开发包
 
 使用 Firefox 153 或更新版本，运行 `npm run firefox`，在独立测试配置的 `about:debugging` 中临时加载 `dist/firefox/manifest.json`。只用合成库。发布脚本会另打包 `keytomo-firefox-unsigned.zip`，供签名和审核。未签名文件不能当作商店版本分发。
 
 [MDN 兼容数据](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/scripting.json)列出了目标文档 ID 的最低版本。填入前会检查同一标签、顶层文档、网址和用户选择，取不到文档 ID 则取消操作。[数据权限声明](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)涵盖发送给用户指定服务器的邮箱和身份验证信息。与 Chrome 版一样，未申请常驻网站权限。临时安装与正式签名分开验收。
+
+## Safari 开发构建
+
+在干净的 macOS 构建目录中运行以下命令之一，选定 Mac 或 iOS 模拟器。脚本通过 [Apple 的 Safari 打包工具](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)生成临时 Xcode 项目，编译未签名容器并核对内嵌扩展。每次使用独立工作目录。不会注册开发者标识、安装到用户设备或改变 Safari 设置。
+
+```sh
+python3 scripts/safari-preview.py macos
+python3 scripts/safari-preview.py ios
+```
+
+单独运行 `node scripts/extension.mjs --safari` 会生成 `dist/safari`，供 Xcode 导入。Safari 清单不声明 Chrome 快捷键、常驻站点访问、后台脚本或原生消息权限。填充仍要求临时标签页授权和[目标文档 ID](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/scripting/InjectionTarget)。预检没有返回有效的文档 ID 时，不发送账号、密码或动态码。实际的站点授权、界面、填充和商店签名需要分别验证。当前预览包未包含 Safari 容器。

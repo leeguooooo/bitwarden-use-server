@@ -28,7 +28,7 @@ FIXED = [
     'package.json', 'README.md', 'README.en.md', 'README.ja.md',
     'docs/auth.png', 'docs/detail.png', 'docs/mobile.png', 'docs/vault.png', 'SECURITY.md', 'CLOUD.md',
     'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/cli-references.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
-    'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs',
+    'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs', 'scripts/safari-preview.py',
     'docs/feature-coverage.md', 'docs/devices.md', 'docs/versions.md', 'docs/shares.md', 'docs/teams-api.md', 'docs/document-write.md', 'docs/team-cli.md', 'docs/shelf.md', 'docs/team-audit.md', 'docs/team-policy.md',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html', 'ui/share.html', 'ui/team.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',

@@ -137,7 +137,7 @@ npm run dev
 | 客户端 | 当前验证 |
 | --- | --- |
 | KeyTomo Web 和 CLI | 建库、登录项管理、迁移、加密备份、恢复。Web 还验证了断网重载和只读解锁 |
-| KeyTomo 浏览器扩展 | Chrome for Testing 和 Edge 158 均已验证登录、查看、锁定和合成表单 |
+| [KeyTomo 浏览器扩展](EXTENSION.md) | Chrome for Testing、Edge、Brave 已验证登录、查看、锁定和合成表单。Firefox 验证临时安装和密码库操作。Safari 仍待实机验收 |
 | 官方 Bitwarden CLI 2026.11.2、bitwarden-use 0.12.9 | 在本地测试服务中和 KeyTomo 连续编辑同一登录项 |
 | 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
 | [macOS、iOS、Android](NATIVE.md) | macOS 已签名公证并启动，iOS 模拟器已安装启动，[iPhone 开发包](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1)需先签名，Android 真机已验证公网登录、同步和密码填充 |

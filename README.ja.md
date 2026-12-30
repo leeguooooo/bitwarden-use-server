@@ -103,7 +103,7 @@ keytomo attachment remove ITEM_ID FILE_ID
 
 ## 各端末で試す
 
-[プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、Android ARM64 版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
+[プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、Android ARM64 版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome、Edge、Brave の開発者モードで読み込みます。Firefox の一時インストール用には `npm run firefox` を実行します。[Safari 版](EXTENSION.md) は開発中で、実機での確認が必要です。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
 
 [iPhone 開発用 IPA](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1) は未署名です。実機にインストールするには、アプリ本体と自動入力拡張の両方に開発用の署名とプロビジョニングプロファイルが必要です。
 
