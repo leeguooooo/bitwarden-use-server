@@ -14,6 +14,16 @@ KEYTOMO_IOS_AUTOFILL=1 node scripts/native-package.mjs ios
 
 手动生成工程时，在 `tauri ios init` 和图标生成之后执行一次 `node scripts/ios-provider.mjs`，再构建。它修改新生成的 XcodeGen 工程，嵌入 KeyTomoAutoFill.appex，并为宿主和扩展添加 [AutoFill Credential Provider 权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.authentication-services.autofill-credential-provider)。已有定制工程不可直接套用，脚本遇到模板漂移会中止。生成目录仅供构建使用。
 
+构建面向 iPhone 的未签名 IPA 时，使用安装了 Xcode、XcodeGen、CocoaPods 和 Rust iOS 目标的 Mac。以下命令包含自动填充与设备通行密钥扩展。
+
+```sh
+KEYTOMO_IOS_AUTOFILL=1 KEYTOMO_IOS_PASSKEYS=1 node scripts/native-package.mjs ios-device
+cd "dist/native/ios-device/$(git rev-parse HEAD)"
+shasum -a 256 -c *.sha256
+```
+
+构建脚本会解开 IPA 内的 Payload，检查宿主和扩展的 DTPlatformName 是否都为 iphoneos，再检查 ARM64、扩展入口、能力声明和版本。未签名 IPA 不可直接安装。开发签名需要为 `com.leeguooooo.bwupreview` 与 `com.leeguooooo.bwupreview.autofill` 分别配置匹配的描述文件，应用及扩展必须属于同一团队，并覆盖测试设备。
+
 未签名模拟器包可用于检查构建结构。真机验收需要分别为宿主与扩展配置有效的开发团队、显式 App ID 和匹配此权限的描述文件。签名后应检查两个可执行文件实际携带的权限。不要提交签名材料。
 
 ## 首次使用

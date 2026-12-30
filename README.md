@@ -121,7 +121,7 @@ npm run dev
 | 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
 | [macOS、iOS、Android](NATIVE.md) | macOS 已签名公证并启动，iOS 模拟器安装启动，Android 真机公网登录和同步 |
 
-兼容范围以已测试的个人登录项为准。[Android 补丁](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 已在 Android 15 模拟器上验证取消和确认填充。[iOS](IOS.md) 和 [Android](ANDROID.md) 的密码填充组件仍待真机验收。暂不支持组织共享或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
+兼容范围以已测试的个人登录项为准。[Android 补丁](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 已在 Android 15 模拟器和 Android 16 小米真机上验证原生应用密码填充。首次唤起曾超时，重测通过。[iOS](IOS.md) 密码填充和两端通行密钥仍待真机验收。暂不支持组织共享或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
 
 ## 开发
 

@@ -25,6 +25,21 @@
 
 [官方 CLI 2026.11.2 分项测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52726707241/job/163185718355) 使用独立 HOME 和本机 HTTPS 测试库。确认双方创建和解密文件夹，官方 CLI 读取并修改笔记、银行卡、身份条目及其文件夹，KeyTomo 读回核对。编辑带附件的登录项后，KeyTomo 下载的二进制内容仍与原文逐字节一致。官方 CLI 仅验证了附件名，下载受 Premium 限制。该次运行中的 D1 测试因测试变量重名而未启动，完整回归结果见本版发布页。
 
+## iPhone 未签名构建
+
+[真机架构构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52737292948/job/163221486110) 在 f0d22f4 生成未签名 IPA。解包后，KeyTomo.app 与 KeyTomoAutoFill.appex 均通过 ARM64 和 iphoneos 检查。此作业为 check-only，没有上传 IPA。没有验证开发签名、设备安装、系统凭据选择器或 Secure Enclave。
+
+## Android 16 真机填充
+
+使用小米 2409BRN2CL、中文系统界面和 0.2.1 的签名 APK，核对了 APK 的发布摘要及预览证书。目标为本地生成、独立签名且没有网络权限的 [测试表单](../test/android/PreviewLogin.java)。密码库为临时 0.2.3 Cloudflare 服务，仅有两条合成登录项。
+
+1. 首次请求没有出现可选项，系统记录了填充请求超时。打开 KeyTomo 后重新发起请求，系统显示目标应用的选项。选择页上的包名和 SHA-256 与测试包一致。
+2. 取消后用户名和密码均为空。再次发起，证书不匹配的条目未出现在候选列表。确认后，测试应用逐项比较用户名与密码，两项都匹配。
+3. 在 KeyTomo 后台进程已退出的情况下重新发起，系统再次显示入口和正确签名，取消后仍未填入。未确定首次超时的唯一原因。
+4. 系统设置和活动服务均已切回原提供方。已卸载两个测试包、清理临时签名密钥和合成账号。临时 Worker、通知命名空间、D1 已删除，资源清单恢复，临时地址返回 404。
+
+该结果只覆盖一台手机和一个原生表单。没有进行生物识别、通行密钥签发、网页填充或真实账号登录。
+
 ## 0.2.1 Android 补丁
 
 [签名 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 对应 002b3dc。服务端仍使用 0.2.0-preview.1。[兼容与安全回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52714919772) 通过 65 项测试以及浏览器和服务端集成检查。

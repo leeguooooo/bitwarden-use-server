@@ -10,11 +10,12 @@ macOS、iOS 和 Android 共用一个 Tauri 2 工程。窗口加载打包时的 `
 | --- | --- | --- |
 | macOS 13+ Apple Silicon | `node scripts/native-package.mjs macos` | 无发行签名的 .app 归档 |
 | iOS 16+ Apple Silicon 模拟器 | `node scripts/native-package.mjs ios` | 模拟器 .app 归档，不可装到真机 |
+| iPhone ARM64 | `KEYTOMO_IOS_AUTOFILL=1 KEYTOMO_IOS_PASSKEYS=1 node scripts/native-package.mjs ios-device` | 未签名 IPA，仅供后续开发签名 |
 | Android 9+ arm64 | `node scripts/native-package.mjs android` | 未签名 release APK，安装前需授权签名 |
 
 本地预检包括 `rustup target list --installed` 和下文各端依赖。CI 采用 Rust 1.101.0、Node.js 24.22.1 和 Tauri CLI 2.13.1。Android 使用 JDK 17、SDK 37、NDK 28.2.13676358，需先由有权人员处理 SDK 许可。无需在本项目设置签名环境变量。脚本只清理自己的临时目录。
 
-GitHub Actions 中手动运行 `KeyTomo unsigned native preview`，三个隔离作业分别打包。工作流只向同一提交的既有私有 Release 草稿上传未签名产物，不发布。请在产物目录用 `shasum -a 256 -c *.sha256` 核对传输完整性。正式分发还需经过签名、平台验证和独立安全评审。
+GitHub Actions 中手动运行 `KeyTomo unsigned native preview`，默认分别打包 Android、macOS 和 iOS 模拟器版。单独选择 ios-device 可构建 iPhone 版。版本字段填入 check-only 时只校验构建，不上传。工作流只向同一提交的既有私有 Release 草稿上传未签名产物，不发布。请在产物目录用 `shasum -a 256 -c *.sha256` 核对传输完整性。正式分发还需经过签名、平台验证和独立安全评审。
 
 ## 开发工具链
 
@@ -63,7 +64,7 @@ node scripts/native-package.mjs android
 
 - macOS 和 iOS 在失去活动状态时通过原生视图遮住 WKWebView。macOS 的短暂失焦不会直接调用锁定，避免中断 Touch ID 授权。iOS 真正进入后台时要求前端锁定，再次激活后重新检查，锁定失败保留遮罩并尝试一次重载。应用切换预览、外接显示与系统录屏仍需实际设备验证。
 - Android 打包脚本在创建 WebView 前启用 [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities)，同时关闭系统备份和明文 HTTP。修改的是临时生成工程。Tauri 模板不匹配时停止打包，不能依赖直接执行 Tauri 的默认生成工程包含这些保护。
-- macOS / iOS 的自动填充扩展需要独立的 Credential Provider target、共享钥匙串权限、签名和真机验证。Android 还需要 AutofillService 或 Credential Provider、推送前的来源校验和系统授权。当前尚未提供这些扩展。请勿将 WebView 中的普通表单或浏览器扩展验收等同于系统级填充。
+- macOS 目前使用浏览器扩展。iOS 工程可以嵌入凭据提供扩展，签名和系统授权仍需真机验收。Android 原生密码填充已通过一台设备的合成表单测试，通行密钥另需硬件验证。
 
 ## macOS Touch ID 快速解锁
 

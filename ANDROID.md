@@ -1,6 +1,6 @@
 # Android 原生应用自动填充预览
 
-仅在 Android 12 或更高版本、当前 Android System WebView 与经过授权签名的测试包中试用。未完成 Android 实机验证。用合成账号，不要导入真正的密码。
+仅在 Android 12 或更高版本、当前 Android System WebView 与经过授权签名的测试包中试用。已在一台 Android 16 真机上验证合成表单的密码填充。生物识别和通行密钥尚未完成真机验收。用合成账号，不要导入真正的密码。
 
 ## 启用和使用
 
@@ -26,6 +26,8 @@
 `node --test test/android-provider.test.mjs` 验证绑定筛选、拒绝错误目标、生成工程权限与静态资源依赖。尚需用两套不同证书的测试包分别检查系统授权、可见性、同包名替换、双账号选择、取消、后台切换、超时、网络故障、无 WebView 兼容功能和一次性填入。此测试不等于 Kotlin 编译通过或平台安全审计。
 
 0.2.1 的[已发布 APK 验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163170963139)在 Android 15 模拟器上覆盖了取消、证书不匹配条目过滤和确认后两个字段的内容校验。首次运行未显示填充入口，重跑通过。详见[验证记录](docs/verification.md)。
+
+Android 16 实机测试使用 0.2.1 的签名 APK 和 0.2.3 的服务端。首次请求曾超时。遇到类似情况可以先打开一次 KeyTomo，返回测试应用后重新发起请求。核对目标包名和签名后再继续。不要把一次成功当成所有设备都能稳定唤起的保证。
 
 ## Android 14+ 本机通行密钥预览
 
