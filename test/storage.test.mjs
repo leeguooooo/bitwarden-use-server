@@ -328,3 +328,69 @@ test('locking during upload discards pending files and prevents a commit',async 
   for (const table of ['entries','files','file_stages'])
     assert.equal(db.prepare('select count(*) n from '+table).get().n,0)
 })
+
+test('previews and read-back skip unrelated target files even when larger than the backup limit',async t=>{
+  const {v}=await setup(t)
+  const password=crypto.randomUUID()
+  const data=await createBackup([sample],password)
+  const unrelated={...sample,name:'Not in source',attachments:Array.from({length:32},(_,i)=>({fileName:i+'.bin'}))}
+  const list=v.list.bind(v)
+  v.list=async()=>[unrelated,...await list()]
+  let downloads=0
+  v.storage=()=>({download:async()=>{downloads++; throw Error('unrelated file')}})
+  const plan=await previewBackup(data,password,await v.list(),v)
+  assert.equal(await restoreBackup(v,plan),1)
+  assert.equal(downloads,0)
+})
+
+test('leading dots and whitespace are cleaned once, then export and restore agree',async t=>{
+  const {v}=await setup(t),{v:target}=await setup(t)
+  const password=crypto.randomUUID()
+  await v.saveWithFiles(sample,[new File(['sample'],'. . report.txt')])
+  const all=await v.list()
+  assert.equal(all[0].attachments[0].fileName,'report.txt')
+  const data=await createBackup(all,password,v)
+  const plan=await previewBackup(data,password,[],target)
+  assert.equal(await restoreBackup(target,plan),1)
+  assert.equal((await target.list())[0].attachments[0].fileName,'report.txt')
+})
+
+test('v1 backup with more than 256 small attachments restores without splitting the item',async t=>{
+  const {v}=await setup(t)
+  const password=crypto.randomUUID()
+  const attachments=Array.from({length:257},(_,i)=>({fileName:'empty-'+i+'.txt'}))
+  const backup=await createBackup([{...sample,attachments}],password,{storage:()=>({download:async()=>new Uint8Array()})})
+  const plan=await previewBackup(backup,password,[],v)
+  assert.equal(await restoreBackup(v,plan),1)
+  const list=await v.list()
+  assert.equal(list.length,1)
+  assert.equal(list[0].attachments.length,257)
+  assert.equal(new Set(list[0].attachments.map(file=>file.fileName)).size,257)
+})
+
+test('the list and single-item read each observe one metadata snapshot across concurrent writes',async t=>{
+  const {db,v}=await setup(t)
+  const {list,entries}=await import('../worker/entries.js')
+  const created=await v.saveWithFiles(sample,[source,source])
+  const readOnce=async(single)=>{
+    let queries=0
+    const read=(sql,...params)=>{
+      const fetch=()=>{
+        queries++
+        const results=db.prepare(sql).all(...params)
+        if (queries===1) db.exec('DELETE FROM files')
+        return results
+      }
+      return {all:()=>({results:fetch()}),first:()=>fetch()[0]}
+    }
+    const row=single ? await entries({read},{},'GET',created.id) : (await list({read}))[0]
+    assert.equal(queries,1)
+    assert.equal(row.revisionDate,created.revisionDate)
+    assert.equal(row.attachments.length,2)
+    assert.ok(row.attachments.every(file=>!Object.hasOwn(file,'data')))
+  }
+  for (const single of [false,true]) {
+    db.exec('BEGIN')
+    try {await readOnce(single)} finally {db.exec('ROLLBACK')}
+  }
+})

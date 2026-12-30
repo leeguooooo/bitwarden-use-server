@@ -522,7 +522,7 @@ CREATE VIEW IF NOT EXISTS team_machine_status AS
 -- item key arrives only at commit. Session removal discards unfinished sets.
 CREATE TABLE IF NOT EXISTS file_stages (
  id TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES sessions(access) ON DELETE CASCADE,
- batch_id TEXT NOT NULL, position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 255),
+ batch_id TEXT NOT NULL, position INTEGER NOT NULL CHECK(position>=0),
  expires INTEGER NOT NULL, name TEXT NOT NULL, wrapped TEXT NOT NULL,
  size INTEGER NOT NULL, data TEXT NOT NULL,
  UNIQUE(session_hash,batch_id,position)

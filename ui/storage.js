@@ -21,7 +21,7 @@ function fileName(name) {
   const clean = name
     .replace(/[\x00-\x1f\x7f/\\:\u202a-\u202e\u2066-\u2069]/g, '_')
     .trim()
-    .replace(/^\.+/, '')
+    .replace(/^[.\s]+/u, '')
   if (!clean || utf8.encode(clean).length > 255) throw Error('Invalid attachment name')
   return clean
 }

@@ -127,7 +127,7 @@ function fromBackup(item) {
   const out = portable(entry)
   if (folderName != null) out.folderName = checkedFolderName(folderName)
   if (files != null) {
-    if (!Array.isArray(files) || !files.length || files.length>256) throw unsupported()
+    if (!Array.isArray(files) || !files.length) throw unsupported()
     for (const f of files) {
       if (
         !object(f) ||
@@ -149,7 +149,11 @@ function fromBackup(item) {
   return out
 }
 
-async function snapshot(items, vault, exporting = false, refs = new Set()) {
+function candidateKey(item,files) {
+  return JSON.stringify([fingerprint(item),files.map(file=>file.name).sort()])
+}
+async function snapshot(items, vault, exporting = false, refs = new Set(), source) {
+  const candidates=source && new Set(source.map(({files=[],...item})=>candidateKey(item,files)))
   const result = []
   let length = 0
   const folders =
@@ -175,7 +179,9 @@ async function snapshot(items, vault, exporting = false, refs = new Set()) {
       // Unrelated pre-existing folders on the target are never recreated.
       out.folderName = exporting ? checkedFolderName(name) : name
     }
-    if (!arrayOrNull(attachments) || (exporting && attachments?.length>256)) throw unsupported()
+    if (!arrayOrNull(attachments)) throw unsupported()
+    if (candidates && !candidates.has(candidateKey(out,(attachments || []).map(file=>({name:file.fileName})))))
+      continue
     if (attachments?.length) {
       if (!vault?.storage) throw unsupported()
       out.files = []
@@ -183,13 +189,14 @@ async function snapshot(items, vault, exporting = false, refs = new Set()) {
         const bytes = await vault.storage().download(item, file)
         try {
           length += bytes.length
-          if (length > maxSize * 0.75) throw Error('备份文件将超过 32 MiB')
+          if (exporting && length > maxSize * 0.75) throw Error('备份文件将超过 32 MiB')
           out.files.push({ name: file.fileName, data: encode(bytes) })
         } finally {
           bytes.fill(0)
         }
       }
     }
+    if (exporting && out.files) fromBackup(out)
     result.push(out)
   }
   return result
@@ -282,7 +289,7 @@ export async function previewBackup(text, password, current, vault) {
   const active=vault?.backupSession?.()
   const payload = await readBackup(text, password)
   const source = payload.items.map(fromBackup)
-  const items = missing(source, await snapshot(current, vault, false, references(source)))
+  const items = missing(source, await snapshot(current, vault, false, references(source),source))
   const plan = {
     createdAt: payload.createdAt,
     total: source.length,
@@ -298,7 +305,7 @@ export async function previewBackup(text, password, current, vault) {
 
 function saveComplete(vault,item,files) {
   if (!files?.length) return vault.save(item)
-  if (files.length>256 || !vault.saveWithFiles) throw unsupported()
+  if (!vault.saveWithFiles) throw unsupported()
   function* sources() {
     for (const file of files) {
       const bytes=decode(file.data)
@@ -319,7 +326,7 @@ export async function restoreBackup(vault, plan) {
   check()
   if (!plan.items.length) return 0
   const approved = structuredClone(plan.items)
-  const pending = missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source)))
+  const pending = missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source),state.source))
   if (missing(pending, approved).length) throw Error('目标密码库已变化，请重新预览备份')
   check()
   const largest=pending.reduce((max,item)=>Math.max(max,item.files?.length || 0),0)
@@ -327,8 +334,8 @@ export async function restoreBackup(vault, plan) {
     let capability
     try { capability=await vault.request('/v1/attachment-sets') } catch { /* The old server cannot commit sets. */ }
     check()
-    if (capability?.protocol!=='attachment-set-v1' || !Number.isInteger(capability.maxFiles) ||
-        capability.maxFiles<largest) throw Error('恢复附件前请先升级服务端和数据库，再重新预览备份')
+    if (capability?.protocol!=='attachment-set-v1' || !Number.isInteger(capability.maxManifestBytes) ||
+        capability.maxManifestBytes<largest*39+1) throw Error('恢复附件前请先升级服务端和数据库，再重新预览备份')
   }
   let saved = 0
   try {
@@ -348,7 +355,7 @@ export async function restoreBackup(vault, plan) {
       check()
       saved++
     }
-    if (missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source))).length) throw Error()
+    if (missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source),state.source)).length) throw Error()
   } catch {
     throw Error('已收到 ' + saved + ' 条写入确认，恢复未能完整核验。请同步后重新预览备份。')
   }

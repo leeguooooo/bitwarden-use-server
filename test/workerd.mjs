@@ -100,6 +100,7 @@ try {
   assert.equal(atomic.revisionDate,documentRow.revisionDate)
   assert.equal(new TextDecoder().decode(await v.storage().download(documentRow,documentRow.attachments[0])),'document bytes')
   await v.remove(documentRow)
+  assert.equal((await v.request('/v1/attachment-sets')).protocol,'attachment-set-v1')
   const bundle=await v.saveWithFiles({type:1,name:'Bundle',login:{username:'test',password:'synthetic'}},
     [new File(['sample-a'],'first.txt'),new File([],'empty.bin')])
   const [copy]=await v.list()

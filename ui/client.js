@@ -554,24 +554,23 @@ export class Vault {
       body.key = item.key || (await seal(this.#key, key))
       if (files) {
         const path='/v1/attachment-sets/'+crypto.randomUUID()
-        const ids=[]
+        const ids=new Set()
         const active=()=>generation===this.#generation && this.#token && !this.offline
         try {
           for (const source of files) {
             if (!active()) throw Error('已锁定')
-            if (ids.length>=256) throw Error('不支持的条目')
             const encrypted=await encryptAttachment(key,source)
             if (!active()) throw Error('已锁定')
-            const receipt=await this.request(path+'/'+ids.length,'PUT',encrypted)
+            const receipt=await this.request(path+'/'+ids.size,'PUT',encrypted)
             if (typeof receipt?.id!=='string' || !/^[a-f0-9-]{36}$/.test(receipt.id) ||
-                ids.includes(receipt.id) || !active()) throw Error('数据已变更，请刷新')
-            ids.push(receipt.id)
+                ids.has(receipt.id) || !active()) throw Error('数据已变更，请刷新')
+            ids.add(receipt.id)
           }
-          if (!ids.length || !active()) throw Error('不支持的条目')
+          if (!ids.size || !active()) throw Error('不支持的条目')
           body.folderId=item.folderId ?? null
-          const row=await this.request(path,'POST',{item:body,files:ids})
-          if (!active() || !row?.id || row.key!==body.key || row.attachments?.length!==ids.length ||
-              !ids.every(id=>row.attachments.some(f=>f.id===id))) throw Error('数据已变更，请刷新')
+          const row=await this.request(path,'POST',{item:body,files:[...ids]})
+          if (!active() || !row?.id || row.key!==body.key || row.attachments?.length!==ids.size ||
+              !row.attachments.every(f=>ids.delete(f.id))) throw Error('数据已变更，请刷新')
           return row
         } catch(error) {
           // Never retry commit or remove a possibly committed parent.

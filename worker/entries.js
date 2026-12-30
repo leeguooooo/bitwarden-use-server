@@ -16,11 +16,25 @@ const cipher = (row, files) => ({
   attachments: files.get(row.id) || [],
   deletedDate: null,
 })
-export async function list(db) {
-  const files = await attachments(db)
-  return (await db.read('SELECT * FROM entries ORDER BY created,id').all()).results.map((row) =>
-    cipher(row, files),
-  )
+// One SQLite snapshot for both halves. UNION ALL avoids repeating large
+// encrypted item bodies for every file and never reads the content blobs.
+export async function list(db,id) {
+  const {results}=await db.read(`
+    SELECT id,body,created,updated,NULL AS entry_id,NULL AS name,NULL AS wrapped,NULL AS size
+      FROM entries ${id?'WHERE id=?':''}
+    UNION ALL
+    SELECT id,NULL,NULL,NULL,entry_id,name,wrapped,size
+      FROM files WHERE data IS NOT NULL ${id?'AND entry_id=?':''}
+    ORDER BY created,id`,...(id?[id,id]:[])).all()
+  const files=new Map(),items=[]
+  for (const row of results) {
+    if (row.entry_id==null) items.push(row)
+    else {
+      if (!files.has(row.entry_id)) files.set(row.entry_id,[])
+      files.get(row.entry_id).push(meta(row))
+    }
+  }
+  return items.map(row=>cipher(row,files))
 }
 function validate(b, user) {
   if (b.encryptedFor && b.encryptedFor !== user.id) throw 403
@@ -75,12 +89,13 @@ function validate(b, user) {
 const folderGuard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
 
 export async function entries(db, user, method, id, b, version) {
+  if (method==='GET') {
+    const data=await list(db,id)
+    if (id && !data.length) throw 404
+    return id ? data[0] : {data,object:'list',continuationToken:null}
+  }
   const old = id && (await db.read('SELECT * FROM entries WHERE id=?', id).first())
   if (id && !old) throw 404
-  if (method === 'GET')
-    return old
-      ? cipher(old, await attachments(db, id))
-      : { data: await list(db), object: 'list', continuationToken: null }
   if (old && version && version !== old.updated) {
     // The official CLI drops fractions. Only match a stored whole-second version.
     if (
@@ -238,16 +253,15 @@ export async function createDocument(db, user, input) {
 // IDs are returned only to the uploading session. No pending row has an
 // entry, a download ticket, or a vault-wrapped item key.
 export async function stageAttachment(db, access, batch, position, input) {
-  if (!Number.isInteger(position) || position<0 || position>=256) throw 422
+  if (!Number.isSafeInteger(position) || position<0) throw 422
   const file=documentFile(input)
   const [,result]=await db.batch([
     db.authorized('DELETE FROM file_stages WHERE expires<=unixepoch()'),
     db.authorized(`INSERT OR IGNORE INTO file_stages
         (id,session_hash,batch_id,position,expires,name,wrapped,size,data)
       SELECT ?,?,?,?,unixepoch()+900,?,?,?,?
-      WHERE (SELECT COUNT(*) FROM file_stages WHERE session_hash=?)<512
-        AND (SELECT COALESCE(SUM(size),0) FROM file_stages WHERE session_hash=?)+?<=33554432`,
-      file.id,access,batch,position,file.name,file.wrapped,file.size,file.data,access,access,file.size),
+      WHERE (SELECT COALESCE(SUM(size),0) FROM file_stages WHERE session_hash=?)+?<=33554432`,
+      file.id,access,batch,position,file.name,file.wrapped,file.size,file.data,access,file.size),
   ])
   if (result.meta.changes!==1) throw 409
   return {id:file.id}
@@ -258,7 +272,7 @@ export async function commitAttachments(db,user,access,batch,input) {
   const {item,files}=input
   only(item,['type','name','key','notes','login','card','identity','secureNote','sshKey',
     'favorite','folderId','fields','passwordHistory'])
-  if (!Array.isArray(files) || !files.length || files.length>256 ||
+  if (!Array.isArray(files) || !files.length ||
       files.some(id=>typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id)) ||
       new Set(files).size!==files.length || documentEnvelope(item.key,512)!==129) throw 422
   const row=validate(item,user)
@@ -268,6 +282,7 @@ export async function commitAttachments(db,user,access,batch,input) {
   const id=crypto.randomUUID()
   const created=new Date(Math.floor(Date.now()/1000)*1000).toISOString()
   const ids=JSON.stringify(files)
+  if (ids.length>1500000) throw 413
   const parent=db.authorized(`INSERT INTO entries(id,body,created,updated)
       SELECT ?,?,?,? FROM owner WHERE id=? AND ${folderGuard}
         AND (SELECT count(*) FROM file_stages WHERE session_hash=? AND batch_id=?)=?
@@ -285,7 +300,12 @@ export async function commitAttachments(db,user,access,batch,input) {
       WHERE f.entry_id=entries.id AND f.data IS NOT NULL)<>?`,id,ids,files.length)
   const discard=db.authorized(`DELETE FROM file_stages WHERE session_hash=? AND batch_id=?
     AND EXISTS(SELECT 1 FROM entries WHERE id=?)`,access,batch,id)
-  const [createdItem,added]=await db.batch([parent,attachments,complete,discard])
-  if (createdItem.meta.changes!==1 || added.meta.changes!==files.length) throw 409
-  return entries(db,user,'GET',id)
+  await db.batch([parent,attachments,complete,discard])
+  // D1 change counters include trigger work. Use the actual committed
+  // revision and file IDs, not a driver-specific change count.
+  const [saved]=await list(db,id)
+  const expected=new Set(files)
+  if (!saved || saved.key!==item.key || saved.attachments.length!==files.length ||
+      !saved.attachments.every(file=>expected.delete(file.id))) throw 409
+  return saved
 }

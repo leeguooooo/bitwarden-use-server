@@ -285,16 +285,16 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (p==='/v1/attachment-sets' && m==='GET' && !searchParams.size) {
     // A server upgraded before its schema must not advertise readiness.
     await db.read('SELECT id FROM file_stages LIMIT 0').all()
-    return {protocol:'attachment-set-v1',maxFiles:256}
+    return {protocol:'attachment-set-v1',maxManifestBytes:1500000}
   }
-  const staging=p.match(/^\/v1\/attachment-sets\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(0|[1-9]\d{0,2}))?$/)
+  const staging=p.match(/^\/v1\/attachment-sets\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(0|[1-9]\d{0,7}))?$/)
   if (staging) {
     if (searchParams.size) throw 400
     const [,batch,position]=staging
     if (m==='PUT' && position!==undefined)
       return stageAttachment(db,access,batch,Number(position),JSON.parse(await body(req,1404096)))
     if (m==='POST' && position===undefined)
-      return changed(commitAttachments(db,u,access,batch,JSON.parse(await body(req,278528))))
+      return changed(commitAttachments(db,u,access,batch,JSON.parse(await body(req,1762200))))
     if (m==='DELETE' && position===undefined) {
       await db.authorized('DELETE FROM file_stages WHERE session_hash=? AND batch_id=?',access,batch).run()
       return {ok:true}
