@@ -64,6 +64,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const tls = https.createServer({ key, cert }, server.listeners('request')[0])
 await new Promise((resolve) => tls.listen(0, '127.0.0.1', resolve))
 const origin = 'https://127.0.0.1:' + tls.address().port
+const signal = process.env.WS_MODULE && await (await import('./local-signalr.mjs')).bridge(tls,env,origin)
 const v = new Vault('http://127.0.0.1:' + server.address().port)
 const email = 'test@example.org',
   pass = 'fixture-' + crypto.randomUUID()
@@ -111,6 +112,13 @@ try {
   await click(/^\s*(继续|Continue)\s*$/i)
   await tab.fill('#masterPassword', pass)
   await tab.press('#masterPassword', 'Enter')
+  if(signal){
+    await tab.getByText('Local sample',{exact:true}).first().waitFor()
+    console.log('connected protocols',signal.getWebSockets().map(s=>s.data.protocol))
+    await v.save({type:1,name:'Live change',login:{username:'sync',password:'synthetic'}})
+    await tab.getByText('Live change',{exact:true}).first().waitFor({timeout:18000})
+    console.log('Official browser received a live update')
+  }
   await click('Local sample')
   await click(/^\s*(编辑|Edit)\s*$/i)
   assert.equal(await tab.inputValue('input[formcontrolname="password"]'), 'synthetic')

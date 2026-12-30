@@ -5,7 +5,9 @@
   "preview_urls": false,
   "assets": {
     "directory": "../../../ui",
-    "run_worker_first": ["/api/*", "/identity/*", "/v1/*"]
+    "run_worker_first": ["/api/*", "/identity/*", "/v1/*", "/notifications/*"]
   },
-  "observability": { "enabled": false }
+  "durable_objects": { "bindings": [{"name":"EVENTS","class_name":"VaultEvents"}] },
+  "migrations": [{"tag":"v1-events","new_sqlite_classes":["VaultEvents"]}],
+  "observability" : { "enabled": false }
 }

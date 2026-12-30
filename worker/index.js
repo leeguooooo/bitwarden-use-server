@@ -1,3 +1,4 @@
+export { VaultEvents } from './notifications.js'
 import { register, login, profile, kdf, digest } from './auth.js'
 import { list, entries } from './entries.js'
 async function body(req) {
@@ -13,7 +14,7 @@ async function body(req) {
     text += decode.decode(value, { stream: true })
   }
 }
-async function route(req, env, { origin, pathname: p }) {
+async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   const db = (sql, ...args) => (args.length ? env.DB.prepare(sql).bind(...args) : env.DB.prepare(sql))
   const m = req.method
   // Trusted-device login is not available for this personal vault.
@@ -66,15 +67,30 @@ async function route(req, env, { origin, pathname: p }) {
     }
     return {}
   }
-  const auth = req.headers.get('authorization') || ''
+  const socket = m==='GET' && p==='/notifications/hub' && req.headers.get('upgrade')?.toLowerCase()==='websocket'
+  const auth = req.headers.get('authorization') || (socket && searchParams.has('access_token') ? 'Bearer '+searchParams.get('access_token'):'')
   if (!auth.startsWith('Bearer ')) throw 401
   const access = await digest(auth.slice(7))
   const u = await db(
-    'SELECT owner.* FROM owner JOIN sessions ON sessions.access=? AND sessions.expires>?',
+    'SELECT owner.*, sessions.expires FROM owner JOIN sessions ON sessions.access=? AND sessions.expires>?',
     access,
     Math.floor(Date.now() / 1000),
   ).first()
   if (!u) throw 401
+  const events=()=>env.EVENTS.get(env.EVENTS.idFromName(u.id))
+  if(socket){
+    if(!env.EVENTS)throw 404
+    return events().fetch('https://events.local/connect',{headers:{Upgrade:'websocket',access,expires:String(u.expires*1000)}})
+  }
+  const write=async(...args)=>{
+    const result=await entries(db,u,...args)
+    if(m!=='GET' && env.EVENTS){
+      const job=Promise.resolve().then(()=>events().fetch('https://events.local/change',{method:'POST'})).catch(()=>{})
+      if(ctx)ctx.waitUntil(job)
+      else await job
+    }
+    return result
+  }
   if (p === '/v1/logout' && m === 'POST') {
     await db('DELETE FROM sessions WHERE access=?', access).run()
     return {}
@@ -105,18 +121,18 @@ async function route(req, env, { origin, pathname: p }) {
     }
   if (p === '/api/folders') return { data: [], object: 'list', continuationToken: null }
   if (p === '/api/ciphers/create' && m === 'POST')
-    return entries(db, u, m, null, JSON.parse(await body(req)).cipher)
+    return write(m, null, JSON.parse(await body(req)).cipher)
   const match = p.match(/^\/(api\/ciphers|v1\/items)(?:\/([a-f0-9-]{36}))?$/)
   if (match) {
     const b = ['POST', 'PUT'].includes(m) ? JSON.parse(await body(req)) : {}
     const version = req.headers.get('if-match') || b.lastKnownRevisionDate
     if (match[1] === 'v1/items' && ['PUT', 'DELETE'].includes(m) && !version) throw 428
-    return entries(db, u, m, match[2], b, version)
+    return write(m, match[2], b, version)
   }
   throw 404
 }
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url)
     const headers = {
       'cache-control': 'no-store',
@@ -129,7 +145,8 @@ export default {
     }
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     try {
-      return Response.json(await route(req, env, url), { headers })
+      const response=await route(req,env,url,ctx)
+      return response instanceof Response?response:Response.json(response,{headers})
     } catch (error) {
       const status = error instanceof SyntaxError ? 400 : Number.isInteger(error) ? error : 500
       const invalid = status === 401 && url.pathname === '/identity/connect/token'
