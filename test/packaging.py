@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,26 @@ class PackagingTests(unittest.TestCase):
         (self.work / 'cli/leak.mjs').symlink_to(self.work / 'ui/index.html')
         with self.assertRaises(ValueError):
             packaging.copy_source(self.work / 'dest', '0' * 40, self.work)
+
+    def test_localized_guides(self):
+        packaging.copy_source(self.work, '0' * 40, ROOT)
+        guides = ['README.md', 'README.en.md', 'README.ja.md']
+        for guide in guides:
+            text = (self.work / guide).read_text()
+            links = re.findall(r'(?:\]\(|(?:href|src)=")([^")#]+)', text)
+            for path in links:
+                if not path.startswith('https://'):
+                    self.assertTrue((self.work / path).is_file(), f'{guide} links to missing {path}')
+            for other in guides:
+                if other != guide:
+                    self.assertIn(other, links)
+        for path, lang in [('docs/PACKAGING.md', 'zh-CN'), ('README.en.md', 'en'), ('README.ja.md', 'ja')]:
+            guide = (self.work / path).read_text()
+            command, = [block for block in re.findall(r'```sh\n(.*?)```', guide, re.S)
+                        if 'gh release download' in block]
+            self.assertIn(f'--lang {lang} setup', command)
+            self.assertLess(command.index('-c install.sh.sha256'), command.index('sh install.sh "$version"'))
+            subprocess.run(['sh', '-n'], input=command, text=True, check=True)
 
     def test_bad_node_checksum(self):
         target='linux-x64'

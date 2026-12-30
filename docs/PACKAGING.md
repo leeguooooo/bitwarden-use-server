@@ -4,14 +4,22 @@
 
 ## 安装命令行
 
-私有仓库需要 GitHub CLI 已登录且对仓库有读取权限。先确认该版本已经发布，使用实际标签替换示例值。
+私有仓库需要 GitHub CLI 已登录且对仓库有读取权限。请在空目录执行，校验失败时会退出子进程。
 
 ```sh
+(
+set -e
 repo=leeguooooo/bitwarden-use-server
 version=v0.2.0-preview.1
-gh release download "$version" --repo "$repo" --pattern install.sh
+gh release download "$version" --repo "$repo" --pattern 'install.sh*'
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum -c install.sh.sha256
+else
+  shasum -a 256 -c install.sh.sha256
+fi
 sh install.sh "$version"
-"$HOME/.local/bin/keytomo" help
+"$HOME/.local/bin/keytomo" --lang zh-CN setup
+)
 ```
 
 公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。

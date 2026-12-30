@@ -1,0 +1,74 @@
+<p align="center"><img src="ui/mark.svg" width="80" alt=""></p>
+
+# キートモ · KeyTomo
+
+[简体中文](README.md) · [English](README.en.md) · [動作確認の記録](docs/verification.md)
+
+自分の Cloudflare アカウントで運用できる、個人用のパスワードマネージャーです。Web、ブラウザー拡張機能、コマンドラインから同じ保管庫を使えます。Bitwarden の公式 CLI と Chrome 拡張機能からも、個人のログイン項目を読み書きできます。
+
+> [!WARNING]
+> 開発者向けのプレビューです。第三者によるセキュリティ監査は受けていません。架空のデータだけで試し、元の保管庫とバックアップは残してください。1 つのサーバーで使えるアカウントは 1 つです。
+
+![架空のアカウントを表示した保管庫](docs/vault.png)
+
+[ロック解除](docs/auth.png) · [スマートフォンの一覧](docs/mobile.png) · [項目の詳細](docs/detail.png)
+
+## 手元で試す
+
+Node.js 24.2 以上があれば、Cloudflare や Bitwarden のアカウントがなくても試せます。この非公開リポジトリへの読み取り権限が必要です。
+
+```sh
+git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytomo
+cd keytomo
+npm run dev
+```
+
+1. 端末に表示された URL を開き、言語を日本語に切り替えます。
+2. テスト用のメールアドレス、14 文字以上のマスターパスワード、端末に表示された初期設定用ワンタイムコードを入力します。
+3. 同じサイトのログイン項目を 2 件作り、⌘ K または Ctrl K でユーザー名を検索してみてください。Esc でロックできます。
+
+このサーバーはローカル接続専用です。**プロセスを終了すると全データが消えます。** 残したい場合は停止する前に暗号化バックアップを作成してください。
+
+## CLI をインストールする
+
+macOS または Linux の空のディレクトリで、リポジトリにアクセスできる GitHub CLI を使います。下の手順は配布ファイルのチェックサムを照合します。独立した署名検証は含みません。
+
+```sh
+(
+set -e
+repo=leeguooooo/bitwarden-use-server
+version=v0.2.0-preview.1
+gh release download "$version" --repo "$repo" --pattern 'install.sh*'
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum -c install.sh.sha256
+else
+  shasum -a 256 -c install.sh.sha256
+fi
+sh install.sh "$version"
+"$HOME/.local/bin/keytomo" --lang ja setup
+)
+```
+
+実行ファイルは `~/.local/bin/keytomo` です。既存の `bwu` は上書きしません。ソースから使う場合は別の端末でリポジトリを開き、`./bin/keytomo --lang ja setup` を実行します。`./bin/bwu` と `./bin/keytuft` も使えます。
+
+## 接続先を選ぶ
+
+| 選択 | 目的 | 手順 |
+| --- | --- | --- |
+| 1 | ローカルで試す、または既存の KeyTomo に接続する | サーバーのルート URL を入力してログインします。新規の場合は初期設定を行います。 |
+| 2 | Cloudflare に新しく設置する | アカウントがなければ[登録](https://dash.cloudflare.com/sign-up)し、Workers & Pages で workers.dev のサブドメインを設定します。Wrangler 4.151.3 以上を用意し、確認後に `deploy` と入力します。認証後、複数のアカウントがある場合は対象を選びます。 |
+| 3 | 既存の Bitwarden や Vaultwarden を使い続ける | 別途インストールした [bitwarden-use](https://github.com/leeguooooo/bitwarden-use) に専用プロファイルを作成します。データは元のサービスに残ります。 |
+
+選択肢 2 は公開 URL の Worker、D1、通知用の Durable Object を使います。無料枠はアカウント内で共有されます。プランは変更しません。既存の有料プランでは料金が発生する場合があります。導入後は `keytomo server doctor` で状態を確認し、[デプロイ設定](CLOUD.md)と[保管庫](BACKUP.md)を別々にバックアップしてください。
+
+## Bitwarden との接続と移行
+
+- **直接接続**。先に KeyTomo で所有者のアカウントを作成します。Bitwarden 側でセルフホストを選び、末尾に `/api` を付けずに HTTPS のルート URL を指定します。組織の共有機能には対応していません。
+- **インポート**。`keytomo import ./sample.json` で、暗号化されていない個人用エクスポートの取り込み内容を確認します。フォルダーのパスを暗号化されたカスタムフィールドに残すには `--map-folders` を追加します。平文ファイルを Git やクラウドストレージに置かないでください。パスキーを含む項目はスキップされます。
+- **復元**。`keytomo backup ./backup.json` で専用のパスワードを使ってバックアップを作成します。復元先の保管庫を初期化し、`keytomo restore ./backup.json` で件数を確認してから実行します。マスターパスワードを忘れた場合、元の保管庫を開くことはできません。
+
+## 各端末で試す
+
+[プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、iOS シミュレーター版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
+
+Android ARM64 には[修正版 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1)を使ってください。Android 15 エミュレーターで自動入力のキャンセルと確認後の入力を再試行時に検証しました。実機での自動入力と生体認証は未検証です。端末内のパスキーは同期やバックアップの対象外です。別のログイン手段を残してください。

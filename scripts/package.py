@@ -23,7 +23,8 @@ DIGESTS = {
     'linux-x64': 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937',
 }
 FIXED = [
-    'package.json', 'README.md', 'README.en.md', 'SECURITY.md', 'CLOUD.md',
+    'package.json', 'README.md', 'README.en.md', 'README.ja.md',
+    'docs/auth.png', 'docs/detail.png', 'docs/mobile.png', 'docs/vault.png', 'SECURITY.md', 'CLOUD.md',
     'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html',

@@ -4,7 +4,7 @@
 
 一串 · キートモ
 
-[简体中文](README.md) · [Deployment](CLOUD.md) · [Compatibility tests](docs/verification.md) · [Security](SECURITY.md)
+[简体中文](README.md) · [日本語](README.ja.md) · [Deployment](CLOUD.md) · [Compatibility tests](docs/verification.md) · [Security](SECURITY.md)
 
 A self-hosted password manager for one person. Use the web vault, a browser extension or the CLI against the same encrypted records. Selected Bitwarden clients can connect directly to your server.
 
@@ -13,6 +13,28 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 ![KeyTomo showing fictional accounts](docs/vault.png)
 
 [Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
+
+## Install the preview CLI
+
+Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access to this private repository. The checksum comes from the same release as the installer. It does not independently authenticate the publisher.
+
+```sh
+(
+set -e
+repo=leeguooooo/bitwarden-use-server
+version=v0.2.0-preview.1
+gh release download "$version" --repo "$repo" --pattern 'install.sh*'
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum -c install.sh.sha256
+else
+  shasum -a 256 -c install.sh.sha256
+fi
+sh install.sh "$version"
+"$HOME/.local/bin/keytomo" --lang en setup
+)
+```
+
+The installer preserves your existing `bwu`. Choose 1 for an existing server, 2 for a new Cloudflare deployment or 3 to use your original Bitwarden service. For option 2, [create a Cloudflare account](https://dash.cloudflare.com/sign-up) if needed, configure a workers.dev subdomain and install Wrangler 4.151.3 or later. Confirm with `deploy`, authorize Wrangler and select your account if prompted. The public Worker, D1 database and notifications share your account quotas. Your current plan stays in effect, including any applicable charges.
 
 ## Try it locally
 
