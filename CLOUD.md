@@ -52,3 +52,9 @@ keytomo server upgrade
 升级前先安装所需版本的 CLI。升级会用**当前安装包**中的 Worker 和 SQL 更新已有服务，要求当前连接是由本机管理的 workers.dev 地址。CLI 检查账户、部署记录、D1 UUID 和主机，确认后才执行。数据库丢失或身份不一致会停止，不会创建新库，升级不会重新提交 PEPPER 或 SETUP。自定义域名用户需先用原始 workers.dev 地址连接。
 
 `keytomo server backup` 和 `keytomo server restore` 是个人条目加密备份与恢复的兼容入口。它们不会复制主密码、会话或部署密钥，也不替代 D1 整库备份。为新库恢复时，请先用 setup 明确连接新库，再运行 `keytomo server restore ./before-upgrade.json` 查看待恢复数量并确认。部署状态目录需另行加密保管。
+
+## 已有服务使用自定义域名
+
+先在 Cloudflare 将专用的 HTTPS 主机名绑定到原密码库 Worker，保留原 workers.dev 入口。不要让公开官网与密码库共用一个主机名。验证两个地址的 /v1/info 返回相同的 deployment 和 registration，确认新地址证书有效后，再将完整的 HTTPS 根地址写入本机对应 state.json 的可选字段 `publicOrigin`。例如 `https://vault.example.org`，不要附加路径、端口或尾部斜杠。保留原有的 origin、account、name、database 和密钥文件。
+
+升级仍以保存的 workers.dev 地址和数据库 ID 为准，配置中保留自定义域名，并分别核对两个入口的新部署标识。请勿把未绑定的陌生域名填入本地部署记录。切换浏览器来源后需要重新登录，原地址的离线快照不会自动迁移。旧客户端仍可连接原地址。

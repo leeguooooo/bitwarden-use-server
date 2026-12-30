@@ -39,20 +39,22 @@ const tr = {
 }
 export function deployment(origin, base = root) {
   const dir = join(base, '.local', 'cloud')
-  if (!/^https:\/\/bwu-[a-f0-9]{16}\.[a-z0-9-]+\.workers\.dev$/.test(origin)) return
+  const worker = /^https:\/\/bwu-[a-f0-9]{16}\.[a-z0-9-]+\.workers\.dev$/
   const matches = []
   try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name)) continue
       const file = join(dir, entry.name, 'state.json')
       const state = JSON.parse(readFileSync(file, 'utf8'))
+      const canonical = state.origin || origin
       if (
         state.account === entry.name &&
-        state.name === new URL(origin).hostname.split('.')[0] &&
+        worker.test(canonical) &&
+        state.name === new URL(canonical).hostname.split('.')[0] &&
         state.database &&
-        (!state.origin || state.origin === origin)
+        (canonical === origin || (state.publicOrigin === origin && origin.startsWith('https://') && !worker.test(origin)))
       ) {
-        matches.push({ account: state.account, name: state.name, database: state.database })
+        matches.push({ account: state.account, name: state.name, database: state.database, origin: canonical })
       }
     }
   } catch {
@@ -114,10 +116,10 @@ export async function serverCommand(
     '--account',
     state.account,
     '--upgrade-origin',
-    origin,
+    state.origin,
     '--database',
     state.database,
   ])
-  if (result.origin !== origin || (await inspect(true))) throw new CliError(labels[0])
+  if (result.origin !== state.origin || (await inspect(true))) throw new CliError(labels[0])
   print(labels[5])
 }

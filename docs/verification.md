@@ -8,7 +8,7 @@
 
 - [83 项自动化测试及集成回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52752847572) 验证 CSV 与 1PUX 解析、格式上限、损坏文件拒绝、来源识别、预览取消、加密保存、重试和去重。浏览器实际解压了合成 1PUX，并在重新登录后读回密码。未读取用户密码库、钥匙串数据库或真实导出。
 - [四平台安装验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52753628221) 在 macOS 和 Linux 的 ARM64、x64 环境验证 Apple CSV 和 1Password 1PUX 导入。Linux x64 另验从 0.2.3 升级。 [Edge 发布包验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52754037985) 验证加载、登录、锁定和填充。
-- [官网回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52755281194) 在 Chromium 中覆盖三种语言共 15 个页面，检查 320、390 和 1440 像素宽度、切换锁定场景、迁移演示、结构化数据和分享图片。发布后回读静态资源、[站点地图](https://keytomo.leeguooooo.workers.dev/sitemap.xml)、[抓取规则](https://keytomo.leeguooooo.workers.dev/robots.txt) 与 [llms.txt](https://keytomo.leeguooooo.workers.dev/llms.txt)。官网无密码库接口。搜索排名、实际收录和生成式搜索引用尚未验证。
+- [官网回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52755281194) 在 Chromium 中覆盖三种语言共 15 个页面，检查 320、390 和 1440 像素宽度、切换锁定场景、迁移演示、结构化数据和分享图片。发布后回读静态资源、[站点地图](https://keytomo.leeguoo.com/sitemap.xml)、[抓取规则](https://keytomo.leeguoo.com/robots.txt) 与 [llms.txt](https://keytomo.leeguoo.com/llms.txt)。官网无密码库接口。搜索排名、实际收录和生成式搜索引用尚未验证。
 
 ## 0.2.3 发布包验收
 

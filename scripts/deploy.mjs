@@ -127,6 +127,12 @@ export async function deploy(
       (state.origin && state.origin !== upgradeOrigin))
   )
     throw new DeployError(t('cfMismatch'))
+  // Only an existing, explicitly configured installation may have a custom domain.
+  const alias = state.publicOrigin
+  if (alias !== undefined && (!state.database || !state.origin ||
+      typeof alias !== 'string' || alias.length > 261 || alias.endsWith('.workers.dev') ||
+      !/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(alias)))
+    throw new DeployError(t('cfBadState'))
   if (!existsSync(secretFile)) {
     if (state.database || existsSync(config)) throw new DeployError(t('cfMissingKey'))
     writeFileSync(
@@ -153,6 +159,7 @@ export async function deploy(
   const deployment = randomBytes(16).toString('hex')
   save(config, {
     ...template,
+    ...(alias ? { routes: [{ pattern: new URL(alias).hostname, custom_domain: true }] } : {}),
     vars: { ...template.vars, KEYTOMO_DEPLOY_ID: deployment },
     name: state.name,
     account_id: account,
@@ -173,6 +180,7 @@ export async function deploy(
   if ((upgradeOrigin && origin !== upgradeOrigin) || (state.origin && state.origin !== origin))
     throw new DeployError(t('cfHost'))
   const setup = (await check(origin, deployment)) ? secrets.SETUP : null
+  if (alias && (await check(alias, deployment)) !== Boolean(setup)) throw new DeployError(t('cfHost'))
   if (upgrading && setup) throw new DeployError(t('cfNotReady'))
   state.origin = origin
   save(stateFile, state)

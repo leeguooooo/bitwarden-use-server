@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
+import { writeFileSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deploy, probe } from '../scripts/deploy.mjs'
@@ -176,4 +176,29 @@ test('deployment readiness requires consecutive matching responses from the curr
   assert.equal(series.length, 0)
   for (const data of [previous, { protocol: 1, registration: true }, { ...current, protocol: 2 }])
     await assert.rejects(probe(origin, marker, { request: async () => Response.json(data), wait }))
+})
+
+test('custom domain upgrades keep the pinned Worker and probe both hostnames', async t => {
+  const { options, calls, state } = fixture(t)
+  state.registration = false
+  const first = await deploy({}, options)
+  const path = join(options.dir, '.local/cloud', id, 'state.json')
+  const record = JSON.parse(readFileSync(path))
+  const alias = 'https://vault.example.org'
+  const save = value => writeFileSync(path, JSON.stringify({ ...record, publicOrigin: value }))
+  save(alias)
+  assert.equal(deployment(alias, options.dir).origin, first.origin)
+  assert.equal(deployment(alias + '.invalid', options.dir), undefined)
+  const checked = []
+  const check = async url => { checked.push(url); return false }
+  await deploy({account:id, database:uuid, upgradeOrigin:first.origin}, {...options,check})
+  assert.deepEqual(checked,[first.origin,alias])
+  const config = JSON.parse(readFileSync(join(options.dir,'.local/cloud',id,'wrangler.json')))
+  assert.deepEqual(config.routes,[{pattern:'vault.example.org',custom_domain:true}])
+  const count = calls.filter(x=>x[0]==='deploy').length
+  for(const bad of ['http://vault.example.org',alias+'/path',alias+'@example.org','https://x.workers.dev','https://*.example.org']){
+    save(bad)
+    await assert.rejects(deploy({},options))
+  }
+  assert.equal(calls.filter(x=>x[0]==='deploy').length,count)
 })

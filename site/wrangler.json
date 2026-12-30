@@ -10,5 +10,11 @@
   },
   "observability": {
     "enabled": false
-  }
+  },
+  "routes": [
+    {
+      "pattern": "keytomo.leeguoo.com",
+      "custom_domain": true
+    }
+  ]
 }

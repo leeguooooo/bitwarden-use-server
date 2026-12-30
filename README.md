@@ -1,7 +1,7 @@
 <p align="center"><img src="ui/mark.svg" alt="" width="82"></p>
 <h1 align="center">一串 · KeyTomo</h1>
 <p align="center">自己托管密码库，继续使用熟悉的 Bitwarden 客户端。</p>
-<p align="center"><a href="https://keytomo.leeguooooo.workers.dev/zh/">官网</a> · <a href="#五分钟试用">本机试用</a> · <a href="CLOUD.md">Cloudflare 部署</a> · <a href="MIGRATION.md">迁移</a> · <a href="BACKUP.md">备份恢复</a> · <a href="SECURITY.md">安全边界</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
+<p align="center"><a href="https://keytomo.leeguoo.com/zh/">官网</a> · <a href="#五分钟试用">本机试用</a> · <a href="CLOUD.md">Cloudflare 部署</a> · <a href="MIGRATION.md">迁移</a> · <a href="BACKUP.md">备份恢复</a> · <a href="SECURITY.md">安全边界</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
 一串（KeyTomo，日文名「キートモ」）是给个人使用的密码管理器。你可以在自己的 Cloudflare 账户中运行服务，打开网页管理条目，在浏览器里选择要填入的账号，也可以在终端用 `bwu` 查找密码。它们和兼容的 Bitwarden 客户端读写同一个库。
 
