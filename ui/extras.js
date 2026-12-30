@@ -1,3 +1,4 @@
+import { sealShare } from './share.js'
 import { duplicateItem } from './backup.js'
 import { locale, t } from './i18n.js'
 
@@ -10,6 +11,11 @@ function element(tag, value, attrs = {}) {
   return node
 }
 const translations = () => ({
+  share: text('创建分享链接','Create share link','共有リンクを作成'),
+  shares: text('有效分享链接','Active share links','有効な共有リンク'),
+  copyLink: text('复制链接','Copy link','リンクをコピー'),
+  revokeShare: text('撤销链接','Revoke link','リンクを無効にする'),
+  views: text('查看次数','Views','表示回数'),
   versions: text('条目版本', 'Item versions', '項目の履歴'),
   enableVersions: text('开启版本记录', 'Start version history', '履歴を有効化'),
   clearVersions: text('关闭并清除历史版本', 'Turn off and erase versions', '履歴を無効化して削除'),
@@ -329,6 +335,88 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(form)
     }
   }
+  async function shares() {
+    const { main, v, live } = view(labels.shares)
+    const { data } = await v.request('/v1/shares')
+    if (!live()) return
+    if (!data.length) main.append(element('p', labels.emptyShelf))
+    for (const share of data) {
+      if (!/^[a-f0-9]{64}$/.test(share.id)) continue
+      const tag = '#' + share.id.slice(0,12)
+      const card = element('div',null,{ className:'shelfRow' })
+      card.append(element('strong',tag), element('small',new Date(share.createdAt).toLocaleString(locale)),
+        element('small',labels.expires+' · '+new Date(share.expiresAt).toLocaleString(locale)),
+        element('small',labels.views+' · '+share.remainingViews+'/'+share.maxViews),
+        button(labels.revokeShare, () => {
+          if (!live()) return
+          clear()
+          ask(labels.revokeShare, tag, async () => {
+            if (getVault() !== v) return
+            await v.request('/v1/shares/'+share.id,'DELETE')
+            if (getVault() === v) await shares()
+          })
+        }))
+      main.append(card)
+    }
+  }
+  function createShare(item) {
+    const { main, v, live } = view(labels.share)
+    const form = element('form')
+    const choices = []
+    function offer(label,value) {
+      if (typeof value !== 'string' || !value) return
+      const wrapper = element('label',null,{className:'shareChoice'})
+      const box = element('input',null,{type:'checkbox'})
+      wrapper.append(box,element('span',label))
+      form.append(wrapper)
+      choices.push({box,label,value})
+    }
+    main.append(element('strong',item.name), element('p',text(
+      '持有链接的人都可以读取所选内容。链接包含解密密钥，不会随条目更新或删除而失效。撤销无法收回已读取的副本。',
+      'Anyone with the link can read the selected fields. The link contains the decryption key. Editing or deleting the original does not revoke it. Revocation cannot recall copies.',
+      'リンクを知る人は選択した内容を読めます。復号鍵はリンクに含まれます。元の項目の変更や削除では無効になりません。既に取得されたコピーは回収できません。')))
+    offer(t('name'),item.name)
+    offer(t('username'),item.login?.username)
+    offer(t('password'),item.login?.password)
+    for (const [i,rule] of (item.login?.uris || []).entries()) offer(t('url')+' '+(i+1),rule.uri)
+    offer(t('notes'),item.notes)
+    for (const [i,field] of (item.fields || []).entries())
+      if ([0,1,2].includes(field.type)) offer((field.name || t('custom'))+' · '+(i+1),field.value)
+    function select(label,values) {
+      const wrapper=element('label',label)
+      const picker=element('select')
+      for (const [id,name] of values) picker.add(new Option(name,String(id)))
+      wrapper.append(picker)
+      form.append(wrapper)
+      return picker
+    }
+    const expiry=select(labels.expires,[[900,text('15 分钟','15 minutes','15 分')],[3600,text('1 小时','1 hour','1 時間')],
+      [86400,text('1 天','1 day','1 日')],[604800,text('7 天','7 days','7 日')]])
+    const views=select(labels.views,[[1,'1'],[3,'3'],[5,'5'],[10,'10']])
+    main.append(form)
+    submit(form, labels.share, async () => {
+      if (!live()) return
+      const selected = choices.filter(x=>x.box.checked).map(x=>[x.label,x.value])
+      if (!selected.length) return say(text('请勾选要分享的内容','Select at least one field','共有する項目を選択してください'))
+      const maxViews = Number(views.value), ttlSeconds = Number(expiry.value)
+      const { ciphertext,secret } = await sealShare(v.origin,selected)
+      if (!live()) return
+      const record = await v.request('/v1/shares','POST',{ciphertext,maxViews,ttlSeconds})
+      if (!/^[a-f0-9]{64}$/.test(record.id)) throw Error()
+      if (!live()) return
+      const link = v.origin+'/share#v1.'+record.id+'.'+secret
+      const output=element('input',null,{readOnly:true,value:link,autocomplete:'off',spellcheck:false})
+      output.setAttribute('aria-label',labels.share)
+      main.replaceChildren(element('strong','#'+record.id.slice(0,12)),element('p',text(
+        '关闭后无法再次查看链接。可在管理中撤销。','The link is shown only once. Revoke it from Settings.',
+        'この画面を閉じるとリンクを再表示できません。設定から取り消せます。')),
+        output,button(labels.copyLink,async () => {
+          if (!live()) return
+          await navigator.clipboard.writeText(link)
+          if (live()) say(t('copied'))
+        }))
+    })
+  }
   async function versions(item) {
     const { main, v, live } = view(labels.versions)
     const state = await v.versions(item)
@@ -433,6 +521,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
+    if (item.type === 1 || item.type === 2) main.append(button(labels.share, () => createShare(item)))
     main.append(button(labels.versions, () => versions(item)))
     const duplicate = text('创建副本', 'Duplicate item', '項目を複製')
     main.append(button(duplicate, () => {
@@ -489,7 +578,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
   function translate() {
     labels = translations()
     actions.replaceChildren(button(labels.account, security), button(labels.folders, manage),
-      button(labels.archive, () => shelf('archive')), button(labels.trash, () => shelf('trash')))
+      button(labels.archive, () => shelf('archive')), button(labels.trash, () => shelf('trash')), button(labels.shares, shares))
   }
   translate()
 

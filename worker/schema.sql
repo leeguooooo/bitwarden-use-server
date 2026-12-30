@@ -201,3 +201,18 @@ CREATE TRIGGER IF NOT EXISTS versions_shelf_deleted AFTER DELETE ON shelf_entrie
  WHEN NOT EXISTS(SELECT 1 FROM entries WHERE id=OLD.id) BEGIN
  DELETE FROM version_policies WHERE entry_id=OLD.id AND owner_id=OLD.owner_id;
 END;
+
+-- Independent, client-encrypted copies. No item reference, label or decryption key.
+CREATE TABLE IF NOT EXISTS shares (
+ id TEXT PRIMARY KEY NOT NULL CHECK(length(id)=64),
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ ciphertext TEXT NOT NULL CHECK(length(ciphertext) BETWEEN 39 AND 87382),
+ created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+ max_views INTEGER NOT NULL CHECK(max_views BETWEEN 1 AND 10),
+ remaining_views INTEGER NOT NULL CHECK(remaining_views BETWEEN 0 AND max_views)
+);
+CREATE INDEX IF NOT EXISTS shares_by_owner_expiry ON shares(owner_id,expires_at);
+CREATE TRIGGER IF NOT EXISTS share_exhausted AFTER UPDATE OF remaining_views ON shares
+ WHEN NEW.remaining_views=0 BEGIN
+ DELETE FROM shares WHERE id=NEW.id;
+END;

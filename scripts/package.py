@@ -29,8 +29,8 @@ FIXED = [
     'docs/auth.png', 'docs/detail.png', 'docs/mobile.png', 'docs/vault.png', 'SECURITY.md', 'CLOUD.md',
     'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs',
-    'docs/feature-coverage.md', 'docs/devices.md', 'docs/versions.md', 'docs/shelf.md', 'docs/team-audit.md', 'docs/team-policy.md',
-    'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html',
+    'docs/feature-coverage.md', 'docs/devices.md', 'docs/versions.md', 'docs/shares.md', 'docs/shelf.md', 'docs/team-audit.md', 'docs/team-policy.md',
+    'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html', 'ui/share.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',
 ]
 MODULE = re.compile(r'(?:cli/[a-zA-Z0-9_-]+\.mjs|worker/[a-zA-Z0-9_-]+\.js|'

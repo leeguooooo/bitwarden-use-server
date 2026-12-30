@@ -1869,3 +1869,4 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .largeTypeDigit .largeTypeGlyph { color: var(--violet); text-decoration: underline; text-underline-offset: 4px; }
 .largeTypeSpace .largeTypeGlyph { font-size: 1rem; }
 .largeTypeIndex { font-variant-numeric: tabular-nums; }
+#vaultTools label.shareChoice { display:flex; align-items:center; gap:10px; overflow-wrap:anywhere; }

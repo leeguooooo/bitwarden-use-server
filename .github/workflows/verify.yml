@@ -49,7 +49,7 @@ jobs:
         if: always() && !cancelled()
         run: |
           failed=0
-          for test in browser app-layout extension-browser recovery-browser i18n-browser security-browser item-browser; do
+          for test in browser app-layout extension-browser recovery-browser i18n-browser security-browser item-browser share-browser; do
             echo "::group::$test"
             node "test/$test.mjs" || failed=1
             echo "::endgroup::"

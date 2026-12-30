@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { sharesRoute, claimShare } from './shares.js'
 import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
@@ -92,6 +93,13 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return {}
   }
+  const claim = p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim$/)
+  if (p.startsWith('/v1/shares/') && p.endsWith('/claim') && !claim) throw 404
+  if (claim) {
+    if (m !== 'POST' || searchParams.size) throw 404
+    try { if (await body(req, 0)) throw 404 } catch { throw 404 }
+    return claimShare(db, claim[1])
+  }
   const ticket = p.match(/^\/api\/download\/([a-f0-9-]{36})$/)
   if (ticket && m === 'GET') return downloadTicket(db, ticket[1], searchParams.get('ticket'))
   const socket =
@@ -151,6 +159,14 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       else await job
     }
     return result
+  }
+  const share = p.match(/^\/v1\/shares(?:\/([a-f0-9]{64}))?$/)
+  if (share) {
+    if (searchParams.size) throw 400
+    let input
+    if (m === 'POST') input = JSON.parse(await body(req,90000))
+    else if (await body(req,0)) throw 400
+    return sharesRoute(db,u,m,share[1],input)
   }
   const device = p.match(/^\/v1\/devices(?:\/([a-f0-9]{32}))?$/)
   const history = p.match(/^\/v1\/items\/([a-f0-9-]{36})\/versions(?:\/([a-f0-9]{32}))?$/)
