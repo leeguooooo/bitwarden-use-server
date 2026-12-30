@@ -28,7 +28,7 @@ npm run deploy -- --apply
 
 在同一份本地目录、相同账户下重跑安装命令，可继续中断的创建或更新现有部署。不要同时运行两个安装进程。脚本按持久化名称查找 D1，记录 UUID 后如发现数据库缺失或 ID 不符就停止。重复运行只执行幂等初始化 SQL，不提供旧版本数据迁移。全新目录需要先恢复部署状态，否则将创建另一套独立资源。若远端手工轮换了密钥，应先同步本地备份，避免重新部署时覆盖。
 
-脚本检查 HTTPS 的 /v1/info 返回协议版本与注册状态，未验证真实客户端登录。若探测失败，先检查 workers.dev 子域名、网络、D1 和 Worker 绑定。部署遇到其它错误，检查 Wrangler 的本地日志，避免外发凭据。弃用测试环境时，在 Cloudflare 控制台按 state.json 的 name 和 database 核对实例，先备份数据，再分别移除 Worker 和 D1。仅删除 Worker 不会删除数据库。
+脚本只检查 HTTPS 的 /v1/info 返回协议版本与注册状态。发布后另行使用 Android 真机验证过公网登录与同步，见[验证记录](docs/verification.md)。若探测失败，先检查 workers.dev 子域名、网络、D1 和 Worker 绑定。部署遇到其它错误，检查 Wrangler 的本地日志，避免外发凭据。弃用测试环境时，在 Cloudflare 控制台按 state.json 的 name 和 database 核对实例，先备份数据，再分别移除 Worker 和 D1。仅删除 Worker 不会删除数据库。
 
 ## 实时更新预览
 

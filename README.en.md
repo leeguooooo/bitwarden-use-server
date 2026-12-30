@@ -52,6 +52,8 @@ The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs
 
 KeyTomo is an independent project and is not affiliated with Bitwarden.
 
+The [verification record](docs/verification.md) covers a disposable public Cloudflare deployment, an Android device syncing with it, an in-place server redeploy and session revocation. The test instance was removed. The published extension also passed a fresh Edge profile check. Mobile biometric sign-in and credential-provider acceptance still require hardware tests.
+
 ## Device-only passkeys (experimental)
 
 The Android 14+ provider requires an associated native app and strong biometrics. The iOS 18+ provider requires a signed device build with the appropriate entitlement and Secure Enclave. Neither provider has passed physical-device acceptance yet. These new device credentials do not sync or travel with vault backups. Keep a separate sign-in method before testing or removing the app. The importer still skips records containing Bitwarden passkeys.
