@@ -234,3 +234,58 @@ export async function createDocument(db, user, input) {
   if (!row) throw 409
   return cipher(row, new Map([[id, [meta({ ...row, id: row.file_id })]]]))
 }
+
+// IDs are returned only to the uploading session. No pending row has an
+// entry, a download ticket, or a vault-wrapped item key.
+export async function stageAttachment(db, access, batch, position, input) {
+  if (!Number.isInteger(position) || position<0 || position>=256) throw 422
+  const file=documentFile(input)
+  const [,result]=await db.batch([
+    db.authorized('DELETE FROM file_stages WHERE expires<=unixepoch()'),
+    db.authorized(`INSERT OR IGNORE INTO file_stages
+        (id,session_hash,batch_id,position,expires,name,wrapped,size,data)
+      SELECT ?,?,?,?,unixepoch()+900,?,?,?,?
+      WHERE (SELECT COUNT(*) FROM file_stages WHERE session_hash=?)<512
+        AND (SELECT COALESCE(SUM(size),0) FROM file_stages WHERE session_hash=?)+?<=33554432`,
+      file.id,access,batch,position,file.name,file.wrapped,file.size,file.data,access,access,file.size),
+  ])
+  if (result.meta.changes!==1) throw 409
+  return {id:file.id}
+}
+
+export async function commitAttachments(db,user,access,batch,input) {
+  only(input,['item','files'])
+  const {item,files}=input
+  only(item,['type','name','key','notes','login','card','identity','secureNote','sshKey',
+    'favorite','folderId','fields','passwordHistory'])
+  if (!Array.isArray(files) || !files.length || files.length>256 ||
+      files.some(id=>typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id)) ||
+      new Set(files).size!==files.length || documentEnvelope(item.key,512)!==129) throw 422
+  const row=validate(item,user)
+  row.folderId=item.folderId ?? null
+  const body=JSON.stringify(row)
+  if (new TextEncoder().encode(body).length>262144) throw 413
+  const id=crypto.randomUUID()
+  const created=new Date(Math.floor(Date.now()/1000)*1000).toISOString()
+  const ids=JSON.stringify(files)
+  const parent=db.authorized(`INSERT INTO entries(id,body,created,updated)
+      SELECT ?,?,?,? FROM owner WHERE id=? AND ${folderGuard}
+        AND (SELECT count(*) FROM file_stages WHERE session_hash=? AND batch_id=?)=?
+        AND (SELECT count(*) FROM file_stages f JOIN json_each(?) j ON j.key=f.position AND j.value=f.id
+          WHERE f.session_hash=? AND f.batch_id=? AND f.expires>unixepoch() AND f.wrapped<>?)=?`,
+    id,body,created,created,user.id,row.folderId,row.folderId,access,batch,files.length,
+    ids,access,batch,item.key,files.length)
+  const attachments=db.authorized(`INSERT INTO files(id,entry_id,name,wrapped,size,data)
+      SELECT id,?,name,wrapped,size,data FROM file_stages
+      WHERE session_hash=? AND batch_id=? AND expires>unixepoch() AND EXISTS(SELECT 1 FROM entries WHERE id=?)`,
+    id,access,batch,id)
+  // Abort the transaction even if a trigger silently skipped only one file.
+  const complete=db(`UPDATE entries SET body=NULL WHERE id=? AND
+    (SELECT count(*) FROM files f JOIN json_each(?) j ON j.value=f.id
+      WHERE f.entry_id=entries.id AND f.data IS NOT NULL)<>?`,id,ids,files.length)
+  const discard=db.authorized(`DELETE FROM file_stages WHERE session_hash=? AND batch_id=?
+    AND EXISTS(SELECT 1 FROM entries WHERE id=?)`,access,batch,id)
+  const [createdItem,added]=await db.batch([parent,attachments,complete,discard])
+  if (createdItem.meta.changes!==1 || added.meta.changes!==files.length) throw 409
+  return entries(db,user,'GET',id)
+}

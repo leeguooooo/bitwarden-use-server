@@ -517,3 +517,17 @@ CREATE VIEW IF NOT EXISTS team_machine_status AS
   WHEN (SELECT count(*) FROM team_machine_runs WHERE machine_id=g.id)>=g.run_limit THEN 'exhausted'
   ELSE 'active' END AS state
  FROM team_machines g;
+
+-- Temporary ciphertext for atomic item + attachment creation. The wrapped
+-- item key arrives only at commit. Session removal discards unfinished sets.
+CREATE TABLE IF NOT EXISTS file_stages (
+ id TEXT PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES sessions(access) ON DELETE CASCADE,
+ batch_id TEXT NOT NULL, position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 255),
+ expires INTEGER NOT NULL, name TEXT NOT NULL, wrapped TEXT NOT NULL,
+ size INTEGER NOT NULL, data TEXT NOT NULL,
+ UNIQUE(session_hash,batch_id,position)
+);
+CREATE INDEX IF NOT EXISTS stages_expiry ON file_stages(expires);
+CREATE TRIGGER IF NOT EXISTS file_stages_refresh BEFORE UPDATE OF access ON sessions WHEN NEW.access<>OLD.access BEGIN
+ DELETE FROM file_stages WHERE session_hash=OLD.access;
+END;

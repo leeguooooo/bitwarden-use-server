@@ -518,7 +518,16 @@ export class Vault {
       throw Error('不支持的条目')
     return this.#save(item, file)
   }
-  async #save(item, documentFile) {
+  backupSession() {
+    const generation=this.#generation
+    return ()=>generation===this.#generation && !!this.#token && !!this.#key && !this.offline
+  }
+  async saveWithFiles(item, files) {
+    if (!item || item.id!=null || item.key!=null || item.attachments?.length ||
+        !files || typeof files[Symbol.iterator]!=='function') throw Error('不支持的条目')
+    return this.#save(item,null,files)
+  }
+  async #save(item, documentFile, files) {
     const generation = this.#generation
     if (this.offline) throw Error('离线模式只读')
     const key = item.key ? await open(this.#key, item.key) : random(64)
@@ -543,6 +552,33 @@ export class Vault {
       body = await transform(key, editable, false)
       if (generation !== this.#generation) throw Error('已锁定')
       body.key = item.key || (await seal(this.#key, key))
+      if (files) {
+        const path='/v1/attachment-sets/'+crypto.randomUUID()
+        const ids=[]
+        const active=()=>generation===this.#generation && this.#token && !this.offline
+        try {
+          for (const source of files) {
+            if (!active()) throw Error('已锁定')
+            if (ids.length>=256) throw Error('不支持的条目')
+            const encrypted=await encryptAttachment(key,source)
+            if (!active()) throw Error('已锁定')
+            const receipt=await this.request(path+'/'+ids.length,'PUT',encrypted)
+            if (typeof receipt?.id!=='string' || !/^[a-f0-9-]{36}$/.test(receipt.id) ||
+                ids.includes(receipt.id) || !active()) throw Error('数据已变更，请刷新')
+            ids.push(receipt.id)
+          }
+          if (!ids.length || !active()) throw Error('不支持的条目')
+          body.folderId=item.folderId ?? null
+          const row=await this.request(path,'POST',{item:body,files:ids})
+          if (!active() || !row?.id || row.key!==body.key || row.attachments?.length!==ids.length ||
+              !ids.every(id=>row.attachments.some(f=>f.id===id))) throw Error('数据已变更，请刷新')
+          return row
+        } catch(error) {
+          // Never retry commit or remove a possibly committed parent.
+          if (active()) await this.request(path,'DELETE').catch(()=>{})
+          throw error
+        }
+      }
       if (documentFile) file = await encryptAttachment(key,documentFile)
       if (generation !== this.#generation) throw Error('已锁定')
     } finally {

@@ -100,6 +100,19 @@ try {
   assert.equal(atomic.revisionDate,documentRow.revisionDate)
   assert.equal(new TextDecoder().decode(await v.storage().download(documentRow,documentRow.attachments[0])),'document bytes')
   await v.remove(documentRow)
+  const bundle=await v.saveWithFiles({type:1,name:'Bundle',login:{username:'test',password:'synthetic'}},
+    [new File(['sample-a'],'first.txt'),new File([],'empty.bin')])
+  const [copy]=await v.list()
+  assert.equal(copy.id,bundle.id)
+  assert.equal(copy.revisionDate,bundle.revisionDate)
+  assert.equal(copy.attachments.length,2)
+  assert.equal(copy.login.password,'synthetic')
+  for (const file of copy.attachments) {
+    const text=new TextDecoder().decode(await v.storage().download(copy,file))
+    assert.equal(text,file.fileName==='first.txt'?'sample-a':'')
+  }
+  await v.remove(copy)
+  console.log('D1 multi-file encrypted item commit and read-back OK')
   await v.save({ type: 1, name: 'Workerd', login: { username: 'sample', password: 'synthetic' } })
   const [item] = await v.list()
   assert.equal(item.login.password, 'synthetic')

@@ -1,5 +1,6 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  upgradeForFiles: ['恢复附件前请先升级服务端和数据库，再重新预览备份','Update the server and database before restoring attachments, then preview the backup again.','添付ファイルの復元前にサーバーとデータベースを更新し、再度バックアップを確認してください。'],
   chooseFillField: ['选择要填入的字段','Choose a field to fill','入力する項目を選択'],
   fillOneField: ['只填入「{label}」？','Fill only “{label}”?','「{label}」だけを入力しますか？'],
   fillShipping: ['收货','Shipping','配送先'],

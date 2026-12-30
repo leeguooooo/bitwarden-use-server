@@ -11,7 +11,7 @@ import { recoveryPreview, recoveryReady, recoveryAlerts, kickRecoveryAlerts, dra
 import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
-import { list, entries, createDocument } from './entries.js'
+import { list, entries, createDocument, stageAttachment, commitAttachments } from './entries.js'
 import { folders, folderRoute, fileRoute, downloadTicket } from './storage.js'
 async function body(req, limit = 262144) {
   const reader = req.body?.getReader()
@@ -282,6 +282,25 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   }
   const shelf = p.match(/^\/v1\/shelf\/(archive|trash)(?:\/([a-f0-9-]{36})(?:\/(move|restore))?)?$/)
   if (shelf) return changed(shelfRoute(db, u, m, shelf[1], shelf[2], shelf[3], req.headers.get('if-match')))
+  if (p==='/v1/attachment-sets' && m==='GET' && !searchParams.size) {
+    // A server upgraded before its schema must not advertise readiness.
+    await db.read('SELECT id FROM file_stages LIMIT 0').all()
+    return {protocol:'attachment-set-v1',maxFiles:256}
+  }
+  const staging=p.match(/^\/v1\/attachment-sets\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(0|[1-9]\d{0,2}))?$/)
+  if (staging) {
+    if (searchParams.size) throw 400
+    const [,batch,position]=staging
+    if (m==='PUT' && position!==undefined)
+      return stageAttachment(db,access,batch,Number(position),JSON.parse(await body(req,1404096)))
+    if (m==='POST' && position===undefined)
+      return changed(commitAttachments(db,u,access,batch,JSON.parse(await body(req,278528))))
+    if (m==='DELETE' && position===undefined) {
+      await db.authorized('DELETE FROM file_stages WHERE session_hash=? AND batch_id=?',access,batch).run()
+      return {ok:true}
+    }
+    throw 405
+  }
   if (p === '/v1/documents' && m === 'POST') {
     if (searchParams.size) throw 400
     return changed(createDocument(db,u,JSON.parse(await body(req,1672144))))

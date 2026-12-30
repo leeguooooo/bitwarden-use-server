@@ -127,7 +127,7 @@ function fromBackup(item) {
   const out = portable(entry)
   if (folderName != null) out.folderName = checkedFolderName(folderName)
   if (files != null) {
-    if (!Array.isArray(files) || !files.length) throw unsupported()
+    if (!Array.isArray(files) || !files.length || files.length>256) throw unsupported()
     for (const f of files) {
       if (
         !object(f) ||
@@ -175,7 +175,7 @@ async function snapshot(items, vault, exporting = false, refs = new Set()) {
       // Unrelated pre-existing folders on the target are never recreated.
       out.folderName = exporting ? checkedFolderName(name) : name
     }
-    if (!arrayOrNull(attachments)) throw unsupported()
+    if (!arrayOrNull(attachments) || (exporting && attachments?.length>256)) throw unsupported()
     if (attachments?.length) {
       if (!vault?.storage) throw unsupported()
       out.files = []
@@ -279,6 +279,7 @@ function missing(source, current) {
 }
 
 export async function previewBackup(text, password, current, vault) {
+  const active=vault?.backupSession?.()
   const payload = await readBackup(text, password)
   const source = payload.items.map(fromBackup)
   const items = missing(source, await snapshot(current, vault, false, references(source)))
@@ -290,18 +291,45 @@ export async function previewBackup(text, password, current, vault) {
     unsupported: 0,
     reasons: {},
   }
-  plans.set(plan, { source, approved: fingerprint(items) })
+  if (active && !active()) throw Error('请重新预览备份')
+  plans.set(plan, { source, approved: fingerprint(items),target:vault,active })
   return plan
+}
+
+function saveComplete(vault,item,files) {
+  if (!files?.length) return vault.save(item)
+  if (files.length>256 || !vault.saveWithFiles) throw unsupported()
+  function* sources() {
+    for (const file of files) {
+      const bytes=decode(file.data)
+      try { yield new File([bytes],file.name) }
+      finally { bytes.fill(0) }
+    }
+  }
+  return vault.saveWithFiles(item,sources())
 }
 
 export async function restoreBackup(vault, plan) {
   const state = plans.get(plan)
+  const check=()=>{
+    if ((state.target && state.target!==vault) || (state.active && !state.active())) throw Error('请重新预览备份')
+  }
   if (!state || state.approved !== fingerprint(plan.items)) throw Error('请重新预览备份')
   plans.delete(plan)
+  check()
   if (!plan.items.length) return 0
   const approved = structuredClone(plan.items)
   const pending = missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source)))
   if (missing(pending, approved).length) throw Error('目标密码库已变化，请重新预览备份')
+  check()
+  const largest=pending.reduce((max,item)=>Math.max(max,item.files?.length || 0),0)
+  if (largest) {
+    let capability
+    try { capability=await vault.request('/v1/attachment-sets') } catch { /* The old server cannot commit sets. */ }
+    check()
+    if (capability?.protocol!=='attachment-set-v1' || !Number.isInteger(capability.maxFiles) ||
+        capability.maxFiles<largest) throw Error('恢复附件前请先升级服务端和数据库，再重新预览备份')
+  }
   let saved = 0
   try {
     const folders = new Map()
@@ -309,21 +337,15 @@ export async function restoreBackup(vault, plan) {
       for (const f of await vault.storage().folders()) folders.set(f.name, f.id)
     }
     for (const { folderName, files, ...item } of pending) {
+      check()
       if (folderName != null) {
         if (!folders.has(folderName))
           folders.set(folderName, (await vault.storage().createFolder(folderName)).id)
         item.folderId = folders.get(folderName)
       }
-      let row = await vault.save(item)
-      for (const file of files || []) {
-        const bytes = decode(file.data)
-        try {
-          await vault.storage().upload(row, new File([bytes], file.name))
-        } finally {
-          bytes.fill(0)
-        }
-        row = await vault.request('/v1/items/' + row.id)
-      }
+      check()
+      await saveComplete(vault,item,files)
+      check()
       saved++
     }
     if (missing(state.source, await snapshot(await vault.list(), vault, false, references(state.source))).length) throw Error()
@@ -339,6 +361,7 @@ export async function duplicateItem(vault, original, name) {
   if (!vault || vault.offline || !original?.id || !original.revisionDate ||
       original.login?.fido2Credentials?.length || typeof name !== 'string' || !name.trim())
     throw unsupported()
+  const active=vault.backupSession?.()
   const fresh = (await vault.list()).find(row => row.id === original.id)
   if (!fresh || fresh.revisionDate !== original.revisionDate) throw Error('数据已变更，请刷新')
   if (fresh.login?.fido2Credentials?.length) throw unsupported()
@@ -347,21 +370,11 @@ export async function duplicateItem(vault, original, name) {
   if (source.fields) source.fields = source.fields.filter(f => structure(f)?.kind !== 'anchor')
   const { files, folderName, ...content } = source
   const current = await vault.request('/v1/items/' + fresh.id)
-  if (current.revisionDate !== fresh.revisionDate) throw Error('数据已变更，请刷新')
+  if ((active && !active()) || current.revisionDate !== fresh.revisionDate) throw Error('数据已变更，请刷新')
   try {
-    let row = await vault.save({ ...content, name, folderId: fresh.folderId ?? null })
+    const row = await saveComplete(vault,{ ...content, name, folderId: fresh.folderId ?? null },files)
     if (!row.id || row.id === original.id || !row.key || row.key === fresh.key) throw Error()
     const id = row.id, wrapped = row.key
-    for (const file of files || []) {
-      const bytes = decode(file.data)
-      try {
-        await vault.storage().upload(row, new File([bytes], file.name))
-      } finally {
-        bytes.fill(0)
-      }
-      row = await vault.request('/v1/items/' + id)
-      if (row.id !== id || row.key !== wrapped) throw Error()
-    }
     const saved = (await vault.list()).find(item => item.id === id)
     if (!saved || saved.folderId !== fresh.folderId || saved.key !== wrapped) throw Error()
     const [readBack] = await snapshot([saved], vault)

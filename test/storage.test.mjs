@@ -172,3 +172,159 @@ test('attachment metadata edits require a full versioned set and roll back with 
     assert.equal(new TextDecoder().decode(await s.download(current, f)), expected)
   }
 })
+
+test('staged files are opaque and hidden, and a failed second upload creates no parent',async t=>{
+  const {v,db}=await setup(t)
+  const request=v.request.bind(v)
+  let checked=false
+  v.request=async(path,method,...rest)=>{
+    if (method==='PUT' && path.endsWith('/1')) {
+      const rows=db.prepare('select * from file_stages').all()
+      assert.equal(rows.length,1)
+      assert.doesNotMatch(JSON.stringify(rows),/report.txt|test file content|Document/)
+      assert.equal(db.prepare('select count(*) n from files').get().n,0)
+      assert.deepEqual(await v.list(),[])
+      checked=true
+      throw Error('interrupted')
+    }
+    return request(path,method,...rest)
+  }
+  await assert.rejects(v.saveWithFiles(sample,[source,new File([],'empty')]),/interrupted/)
+  assert.ok(checked)
+  assert.equal(db.prepare('select count(*) n from file_stages').get().n,0)
+  assert.deepEqual(await v.list(),[])
+})
+
+test('a silently skipped file rolls back the entire set and its parent',async t=>{
+  const {v,db}=await setup(t)
+  db.exec(`CREATE TRIGGER omit_later BEFORE INSERT ON files
+    WHEN EXISTS(SELECT 1 FROM files WHERE entry_id=NEW.entry_id)
+    BEGIN SELECT RAISE(IGNORE); END`)
+  await assert.rejects(v.saveWithFiles(sample,[source,new File([],'empty')]))
+  for (const table of ['entries','files','file_stages'])
+    assert.equal(db.prepare('select count(*) n from '+table).get().n,0)
+})
+
+test('a lost commit reply is not retried and a new preview recognizes identical files',async t=>{
+  const {v}=await setup(t),{v:target,db}=await setup(t)
+  const password=crypto.randomUUID()
+  await v.saveWithFiles(sample,[source,source,new File([],'empty')])
+  const data=await createBackup(await v.list(),password,v)
+  const plan=await previewBackup(data,password,[],target)
+  const request=target.request.bind(target)
+  let commits=0
+  target.request=async(path,method,...rest)=>{
+    const result=await request(path,method,...rest)
+    if (method==='POST' && path.startsWith('/v1/attachment-sets/')) {
+      commits++
+      throw Error('response lost')
+    }
+    return result
+  }
+  await assert.rejects(restoreBackup(target,plan),/完整核验/)
+  const all=await target.list()
+  assert.equal(all.length,1)
+  assert.equal(all[0].attachments.length,3)
+  const next=await previewBackup(data,password,all,target)
+  assert.equal(next.duplicates,1)
+  assert.equal(await restoreBackup(target,next),0)
+  assert.equal(commits,1)
+  assert.equal(db.prepare('select count(*) n from file_stages').get().n,0)
+})
+
+test('stage commit requires the original session, order, completeness, lifetime and a live folder',async t=>{
+  const {v,db,email,pass}=await setup(t)
+  const second=new Vault(v.origin)
+  await second.unlock(email,pass)
+  t.after(async()=>second.lock().catch(()=>{}))
+  const folder=await v.storage().createFolder('test')
+  const request=v.request.bind(v)
+  let checked=false
+  v.request=async(path,method,data,...rest)=>{
+    if (method==='POST' && path.startsWith('/v1/attachment-sets/')) {
+      await assert.rejects(second.request(path,method,data),e=>e.httpStatus===409)
+      await second.request(path,'DELETE')
+      for(const files of [data.files.slice(1),[...data.files].reverse(),[data.files[0],data.files[0]]])
+        await assert.rejects(request(path,method,{...data,files}),e=>[409,422].includes(e.httpStatus))
+      await assert.rejects(request(path,method,{...data,item:{...data.item,folderId:crypto.randomUUID()}}),e=>e.httpStatus===409)
+      assert.equal(db.prepare('select count(*) n from file_stages').get().n,2)
+      db.exec('update file_stages set expires=unixepoch() where position=1')
+      checked=true
+    }
+    return request(path,method,data,...rest)
+  }
+  await assert.rejects(v.saveWithFiles({...sample,folderId:folder.id},[source,source]),e=>e.httpStatus===409)
+  assert.ok(checked)
+  assert.deepEqual(await v.list(),[])
+  assert.equal(db.prepare('select count(*) n from file_stages').get().n,0)
+})
+
+test('session refresh retires staged ciphertext without blocking access changes',async t=>{
+  const {v,db}=await setup(t)
+  const request=v.request.bind(v)
+  let stage=false
+  v.request=async(path,method,data,...rest)=>{
+    const response=await request(path,method,data,...rest)
+    if (method==='PUT' && path.endsWith('/0')) {
+      assert.equal(db.prepare('select count(*) n from file_stages').get().n,1)
+      db.exec("update sessions set access='renewed'")
+      assert.equal(db.prepare('select count(*) n from file_stages').get().n,0)
+      stage=true
+    }
+    return response
+  }
+  await assert.rejects(v.saveWithFiles(sample,[source]))
+  assert.ok(stage)
+  assert.equal(db.prepare('select count(*) n from entries').get().n,0)
+})
+
+test('an older server cannot leave folders or the text-only prefix of a mixed restore',async t=>{
+  const {v}=await setup(t),{v:target,db}=await setup(t)
+  const folder=await v.storage().createFolder('Synthetic folder')
+  await v.save({...sample,name:'First',folderId:folder.id})
+  await v.saveWithFiles({...sample,folderId:folder.id},[source])
+  const password=crypto.randomUUID()
+  const backup=await createBackup(await v.list(),password,v)
+  const plan=await previewBackup(backup,password,[],target)
+  const request=target.request.bind(target)
+  target.request=(path,...args)=>{
+    if(path==='/v1/attachment-sets') throw Error('legacy API')
+    return request(path,...args)
+  }
+  await assert.rejects(restoreBackup(target,plan),/升级服务端/)
+  for (const table of ['entries','folders','files','file_stages'])
+    assert.equal(db.prepare('select count(*) n from '+table).get().n,0)
+})
+
+test('restore previews are tied to the target and its active unlock',async t=>{
+  const {v,pass,email}=await setup(t),{v:other}=await setup(t)
+  const password=crypto.randomUUID()
+  const backup=await createBackup([sample],password)
+  const preview=()=>previewBackup(backup,password,[],v)
+  await assert.rejects(restoreBackup(other,await preview()),/重新预览/)
+  const stale=await preview()
+  await v.lock()
+  await v.unlock(email,pass)
+  await assert.rejects(restoreBackup(v,stale),/重新预览/)
+  assert.deepEqual(await v.list(),[])
+  assert.deepEqual(await other.list(),[])
+})
+
+test('locking during upload discards pending files and prevents a commit',async t=>{
+  const {v,db}=await setup(t)
+  const request=v.request.bind(v)
+  let locked=false
+  v.request=async(path,method,...rest)=>{
+    const response=await request(path,method,...rest)
+    if (method==='PUT' && path.endsWith('/0')) {
+      assert.equal(db.prepare('select count(*) n from file_stages').get().n,1)
+      await v.lock()
+      locked=true
+    }
+    return response
+  }
+  await assert.rejects(v.saveWithFiles(sample,[source]))
+  assert.ok(locked)
+  for (const table of ['entries','files','file_stages'])
+    assert.equal(db.prepare('select count(*) n from '+table).get().n,0)
+})
