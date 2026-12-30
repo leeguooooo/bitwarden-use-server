@@ -129,6 +129,10 @@ with tempfile.TemporaryDirectory() as home:
             drive(['links','add',source,target], auth + [('输入 add 确认','add')], '关联已更新')
             drive(['links','list',target], auth, '<- '+source)
             print('CLI Apple CSV and 1Password 1PUX import, preview and duplicate detection OK')
+            second_path=Path(home,'second-file.bin')
+            second_path.write_bytes(b'synthetic-second')
+            for entry_path in [path,second_path]:
+                drive(['attachment','upload',source,str(entry_path)],auth,'已上传附件')
         backup_key = secrets.token_hex(16)
         backup = Path(home, 'encrypted.json')
         drive(['server','backup', str(backup)], auth + [('独立备份密码', backup_key), ('确认备份密码', backup_key)], '已备份')
@@ -145,6 +149,10 @@ with tempfile.TemporaryDirectory() as home:
         if '--account' in sys.argv:
             restored_source = identifier(drive(['search','OneDemo'], auth, 'OneDemo'))
             restored_target = identifier(drive(['search','AppleDemo'], auth, 'AppleDemo'))
+            attachment_rows=drive(['attachment','list',restored_source],auth,'second-file.bin')
+            assert b'test file.bin' in attachment_rows
+            drive(['restore',str(backup)],auth+[('备份密码',backup_key)],'待恢复 0 条')
+            print('CLI multi-file restore and idempotent preview OK')
             assert source != restored_source and target != restored_target
             drive(['links','list',restored_source], auth, '-> '+restored_target)
             drive(['links','remove',restored_source,restored_target], auth + [('输入 remove 确认','remove')], '关联已更新')
