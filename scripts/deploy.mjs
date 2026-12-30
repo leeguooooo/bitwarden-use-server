@@ -51,14 +51,26 @@ async function choose(accounts) {
     rl.close()
   }
 }
-async function probe(origin) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+// Existing deployments already serve protocol 1 during a rollout. Require
+// this deployment's public marker on consecutive requests before reporting it.
+export async function probe(origin, deployment, { request = fetch, wait = sleep } = {}) {
+  if (!/^[a-f0-9]{32}$/.test(deployment)) throw new DeployError(t('cfProbe'))
+  let previous
+  for (let attempt = 0; attempt < 10; attempt++) {
+    let current
     try {
-      const res = await fetch(origin + '/v1/info', { redirect: 'error', signal: AbortSignal.timeout(5000) })
+      const res = await request(origin + '/v1/info', {
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      })
       const info = await res.json()
-      if (res.ok && info.protocol === 1 && typeof info.registration === 'boolean') return info.registration
+      if (res.ok && info.deployment === deployment && info.protocol === 1 &&
+          typeof info.registration === 'boolean') current = info.registration
     } catch {}
-    if (attempt < 4) await sleep(1000 * 2 ** attempt)
+    if (current !== undefined && current === previous) return current
+    previous = current
+    if (attempt < 9) await wait(current === undefined ? Math.min(1000 * 2 ** attempt, 5000) : 1000)
   }
   throw new DeployError(t('cfProbe'))
 }
@@ -138,8 +150,10 @@ export async function deploy(
     throw new DeployError(t('cfDB'))
   state.database = db.uuid
   save(stateFile, state)
+  const deployment = randomBytes(16).toString('hex')
   save(config, {
     ...template,
+    vars: { ...template.vars, KEYTOMO_DEPLOY_ID: deployment },
     name: state.name,
     account_id: account,
     d1_databases: [{ binding: 'DB', database_name: name, database_id: db.uuid }],
@@ -158,7 +172,7 @@ export async function deploy(
   if (!origin) throw new DeployError(t('cfDomain'))
   if ((upgradeOrigin && origin !== upgradeOrigin) || (state.origin && state.origin !== origin))
     throw new DeployError(t('cfHost'))
-  const setup = (await check(origin)) ? secrets.SETUP : null
+  const setup = (await check(origin, deployment)) ? secrets.SETUP : null
   if (upgrading && setup) throw new DeployError(t('cfNotReady'))
   state.origin = origin
   save(stateFile, state)

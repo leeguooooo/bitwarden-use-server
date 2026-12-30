@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag, e.g. v0.2.2-preview.1'
+        description: 'Version tag, e.g. v0.2.3-preview.1'
         required: true
         type: string
       verify_draft:
@@ -39,15 +39,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/previous"
-          gh release download v0.2.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
-          echo "2fd0cae57ad09c84de5a614a45d5b33140b04e284286d6774c0f9302a1179d0d  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
+          gh release download v0.2.2-preview.1 --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/previous" --pattern 'keytomo-linux-x64.tar.gz*'
+          echo "1d417e3f0ba23662202fe1523469fd9e13450455ba21fc82947a0f15af8ad8e7  $RUNNER_TEMP/previous/keytomo-linux-x64.tar.gz" | sha256sum -c -
       - name: Check hashes and upgrade the Linux CLI
         env:
           VERSION: ${{ inputs.version }}
         run: |
           (cd dist/release && sha256sum -c SHA256SUMS)
           export HOME="$RUNNER_TEMP/installer-home"
-          KEYTOMO_ASSET_DIR="$RUNNER_TEMP/previous" sh dist/release/install.sh v0.2.0-preview.1
+          KEYTOMO_ASSET_DIR="$RUNNER_TEMP/previous" sh dist/release/install.sh v0.2.2-preview.1
           root="$HOME/.local/share/keytomo/current"
           mkdir -p "$root/.local/cloud" "$HOME/.bwu-next"
           printf fixture > "$root/.local/cloud/deployment-marker"
@@ -101,8 +101,8 @@ jobs:
           test "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json targetCommitish,isDraft --jq 'select(.isDraft)|.targetCommitish')" = "$GITHUB_SHA"
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --dir candidate
           if [[ "$(uname -sm)" == 'Linux x86_64' ]]; then
-            gh release download v0.2.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir previous --pattern 'keytomo-linux-x64.tar.gz*'
-            echo '2fd0cae57ad09c84de5a614a45d5b33140b04e284286d6774c0f9302a1179d0d  previous/keytomo-linux-x64.tar.gz' | sha256sum -c -
+            gh release download v0.2.2-preview.1 --repo "$GITHUB_REPOSITORY" --dir previous --pattern 'keytomo-linux-x64.tar.gz*'
+            echo '1d417e3f0ba23662202fe1523469fd9e13450455ba21fc82947a0f15af8ad8e7  previous/keytomo-linux-x64.tar.gz' | sha256sum -c -
           fi
       - name: Install matching binary and exercise it with a disposable vault
         env:
@@ -111,7 +111,7 @@ jobs:
           (cd candidate && shasum -a 256 -c SHA256SUMS)
           export HOME="$RUNNER_TEMP/isolated"
           if [[ -d previous ]]; then
-            KEYTOMO_ASSET_DIR="$PWD/previous" sh candidate/install.sh v0.2.0-preview.1
+            KEYTOMO_ASSET_DIR="$PWD/previous" sh candidate/install.sh v0.2.2-preview.1
             mkdir -p "$HOME/.local/share/keytomo/current/.local/cloud" "$HOME/.bwu-next"
             printf fixture > "$HOME/.local/share/keytomo/current/.local/cloud/deployment-marker"
             printf fixture > "$HOME/.bwu-next/profile.json"

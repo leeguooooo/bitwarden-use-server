@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { deploy } from '../scripts/deploy.mjs'
+import { deploy, probe } from '../scripts/deploy.mjs'
 const id = 'a'.repeat(32)
 const uuid = '20000000-aaaa-bbbb-cccc-000000000001'
 function fixture(t) {
@@ -13,7 +13,10 @@ function fixture(t) {
   const state = { accounts: [{ id }], loggedIn: true, dbs: [], registration: true }
   const options = {
     dir,
-    check: async () => state.registration,
+    check: async (_, marker) => {
+      assert.equal(marker, state.deployment)
+      return state.registration
+    },
     run(args, account) {
       calls.push(args)
       if (args[0] === 'whoami') return JSON.stringify({ loggedIn: state.loggedIn, accounts: state.accounts })
@@ -38,6 +41,9 @@ function fixture(t) {
       assert.equal(conf.d1_databases[0].database_id, uuid)
       assert.equal(conf.ratelimits[0].name, 'AUTH_LIMIT')
       assert.equal(conf.account_id, id)
+      assert.match(conf.vars.KEYTOMO_DEPLOY_ID, /^[a-f0-9]{32}$/)
+      assert.notEqual(conf.vars.KEYTOMO_DEPLOY_ID, state.deployment)
+      state.deployment = conf.vars.KEYTOMO_DEPLOY_ID
       return '  https://' + conf.name + '.dev.workers.dev' + (state.badHost ? '.example.org' : '') + '\n'
     },
   }
@@ -149,4 +155,25 @@ test('doctor rejects incompatible services and unexpected public sync without pr
   assert.deepEqual(result, ['https://example.org · Initialized'])
   await assert.rejects(serverCommand('doctor', 'https://example.org', opts), /incompatible/)
   assert.equal(result.length, 1)
+})
+
+test('deployment readiness requires consecutive matching responses from the current rollout', async () => {
+  const origin = 'https://bwu-fixture.example.org'
+  const marker = '1'.repeat(32)
+  const current = { protocol: 1, registration: false, deployment: marker }
+  const previous = { ...current, deployment: '2'.repeat(32) }
+  const series = [previous, current, previous, current, null, current,
+    { ...current, registration: true }, current, current]
+  const wait = async () => {}
+  const request = async (url, opts) => {
+    assert.equal(url, origin + '/v1/info')
+    assert.equal(opts.redirect, 'error')
+    assert.equal(opts.cache, 'no-store')
+    const data = series.shift()
+    return data ? Response.json(data) : Response.json(current, { status: 503 })
+  }
+  assert.equal(await probe(origin, marker, { request, wait }), false)
+  assert.equal(series.length, 0)
+  for (const data of [previous, { protocol: 1, registration: true }, { ...current, protocol: 2 }])
+    await assert.rejects(probe(origin, marker, { request: async () => Response.json(data), wait }))
 })

@@ -10,7 +10,7 @@
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.2.2-preview.1
+version=v0.2.3-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -25,7 +25,7 @@ sh install.sh "$version"
 公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。
 
 ```sh
-curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.2.2-preview.1/install.sh | sh -s -- v0.2.2-preview.1
+curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.2.3-preview.1/install.sh | sh -s -- v0.2.3-preview.1
 ```
 
 - 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
@@ -39,7 +39,7 @@ curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/
 
 ```sh
 python3 test/packaging.py
-python3 scripts/package.py --version v0.2.2-preview.1
+python3 scripts/package.py --version v0.2.3-preview.1
 (cd dist/release && shasum -a 256 -c SHA256SUMS)
 ```
 
@@ -50,4 +50,4 @@ python3 scripts/package.py --version v0.2.2-preview.1
 - 归档只读取允许的源码路径，固定条目顺序、时间、权限和归属。比较可重复构建时请使用同一提交、标签、Node、Python 和压缩库版本。分发前解包确认无本地配置和凭据，检查 RELEASE 中的提交号，再用每个目标操作系统实测。
 - GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用 contents:write 将文件上传到该提交对应的既有私有草稿。若目标不是草稿或提交不匹配会停止。工作流不会创建标签、发布版本、部署或上传应用商店。
 
-选择 verify_draft 时，工作流从当前提交对应的私有预发布草稿下载候选包，在四种系统和架构上检查安装、兼容命令和临时库读写。Linux x64 另测从 0.2.0 升级后是否保留原有命令、配置和部署目录。此模式不会上传或替换草稿资产。
+选择 verify_draft 时，工作流从当前提交对应的私有预发布草稿下载候选包，在四种系统和架构上检查安装、兼容命令和临时库读写。Linux x64 另测从 0.2.2 升级后是否保留原有命令、配置和部署目录。此模式不会上传或替换草稿资产。

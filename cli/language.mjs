@@ -31,9 +31,9 @@ const messages = {
   ],
   cfSelect: ['选择账户编号：', 'Choose an account number: ', 'アカウント番号を選択：'],
   cfProbe: [
-    '已提交部署，但 /v1/info 尚未就绪。检查域名和网络后重试。',
-    'Deployment submitted. Check the hostname and retry when /v1/info is ready.',
-    'デプロイ済みです。ドメインを確認し /v1/info が利用可能になったら再試行してください。',
+    '已提交部署，但尚未确认新版本。请检查域名、网络和 Worker 部署状态。',
+    'Deployment submitted. The new version is unconfirmed. Check the hostname, network and Worker deployment.',
+    'デプロイを送信しましたが、新バージョンを確認できません。ドメイン、ネットワーク、Worker の状態を確認してください。',
   ],
   cfInvalid: ['账户 ID 格式无效', 'Invalid Cloudflare account ID.', 'アカウント ID が無効です。'],
   cfTarget: ['升级目标不完整', 'Incomplete upgrade target.', '更新先の指定が不完全です。'],

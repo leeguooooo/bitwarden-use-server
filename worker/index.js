@@ -37,7 +37,13 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       },
       featureStates: {},
     }
-  if (p === '/v1/info') return { protocol: 1, registration: !(await db('SELECT id FROM owner').first()), kdf }
+  if (p === '/v1/info')
+    return {
+      protocol: 1,
+      registration: !(await db('SELECT id FROM owner').first()),
+      kdf,
+      deployment: /^[a-f0-9]{32}$/.test(env.KEYTOMO_DEPLOY_ID) ? env.KEYTOMO_DEPLOY_ID : undefined,
+    }
   if (
     [
       '/identity/accounts/prelogin',

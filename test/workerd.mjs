@@ -29,6 +29,7 @@ try {
     JSON.stringify({
       ...config,
       name: 'keytomo-local',
+      vars: { KEYTOMO_DEPLOY_ID: 'a'.repeat(32) },
       d1_databases: [{ binding: 'DB', database_id: crypto.randomUUID(), database_name: 'test-db' }],
       ratelimits: [{ name: 'AUTH_LIMIT', namespace_id: '4201', simple: { limit: 15, period: 60 } }],
     }),
@@ -69,7 +70,9 @@ try {
     await delay(500)
   }
   const v = new Vault(host)
-  assert.equal((await v.request('/v1/info')).registration, true)
+  const info = await v.request('/v1/info')
+  assert.equal(info.registration, true)
+  assert.equal(info.deployment, 'a'.repeat(32))
   assert.match(await (await fetch(host)).text(), /KeyTomo/)
   const pass = crypto.randomUUID(),
     email = 'test@example.org'
