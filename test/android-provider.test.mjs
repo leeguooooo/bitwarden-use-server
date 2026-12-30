@@ -1,0 +1,87 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { installAndroidProvider } from '../scripts/android-provider.mjs'
+import { candidates, validBinding } from '../src-tauri/android-provider/policy.js'
+
+const binding = 'keytomo-app://org.example.one/sha256/' + 'ab'.repeat(32)
+const entry = (uri, match = 1) => ({
+  type: 1,
+  login: { username: 'demo', password: 'synthetic', uris: [{ uri, match }] },
+})
+test('Android credentials require an explicit signed native-app URI', () => {
+  assert.ok(validBinding(binding))
+  const original = entry(binding)
+  const invalid = [
+    entry(binding.replace('one', 'two')),
+    entry(binding.slice(0, -1) + '0'),
+    entry('androidapp://org.example.one'),
+    entry('https://example.org'),
+    entry(binding + '?evil=1'),
+    ...[2, 4, 5, 6, '1', false].map((m) => entry(binding, m)),
+    { ...original, reprompt: 1 },
+    { ...original, organizationId: 'shared' },
+    { ...original, viewPassword: false },
+    { ...original, deletedDate: '2026-12-29' },
+  ]
+  assert.deepEqual(candidates([original, ...invalid], binding), [original])
+  for (const bad of [
+    'https://example.org',
+    'keytomo-app://a/b',
+    binding + '?a',
+    binding.slice(0, -1),
+    binding + '\n',
+  ]) {
+    assert.equal(validBinding(bad), false)
+    assert.deepEqual(candidates([entry(bad)], bad), [])
+  }
+})
+test('generated project provider has private one-use picker and protected service', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kt-provider-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const base = join(dir, 'app/src/main')
+  mkdirSync(base, { recursive: true })
+  const manifest = join(base, 'AndroidManifest.xml')
+  const install = () => installAndroidProvider(dir, 'src-tauri/android-provider', 'ui')
+  writeFileSync(manifest, '<manifest><application></application></manifest>')
+  assert.throws(install, /protected/)
+  writeFileSync(
+    manifest,
+    '<manifest><application android:allowBackup="false" android:usesCleartextTraffic="false"></application></manifest>',
+  )
+  install()
+  assert.throws(install, /protected/)
+  const xml = readFileSync(manifest, 'utf8')
+  assert.match(xml, /android.permission.HIDE_OVERLAY_WINDOWS/)
+  assert.match(xml, /android.permission.BIND_AUTOFILL_SERVICE/)
+  assert.match(xml, /PickerActivity"[^>]+android:exported="false"/)
+  const source = (path) => readFileSync(join(base, path), 'utf8')
+  assert.match(source('res/values-v31/keytomo_autofill.xml'), />true</)
+  assert.match(source('res/values/keytomo_autofill.xml'), />false</)
+  const kt = source('java/dev/keytomo/autofill/Provider.kt')
+  for (const key of [
+    'FLAG_ONE_SHOT',
+    'EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET',
+    'FLAG_SECURE',
+    'BIND_AUTOFILL_SERVICE',
+    'apkContentsSigners',
+    'webDomain',
+    'node.htmlInfo',
+    'node.isFocused',
+    'isSaveEnabled = false',
+    'EXTRA_ASSIST_STRUCTURE',
+    'node.webScheme',
+    'setHideOverlayWindows(true)',
+  ]) {
+    assert.ok((kt + xml).includes(key), key)
+  }
+  assert.doesNotMatch(kt, /addJavascriptInterface|Log\.|setSaveInfo|SharedPreferences/)
+  for (const file of ['picker.js', 'client.js', 'crypto.js', 'storage.js', 'offline.js', 'policy.js']) {
+    const mod = source('assets/keytomo-picker/' + file)
+    for (const [, path] of mod.matchAll(/from '\.\/([^']+)'/g))
+      assert.ok(source('assets/keytomo-picker/' + path))
+  }
+  assert.match(source('assets/keytomo-picker/picker.js'), /event\.isTrusted/)
+})
