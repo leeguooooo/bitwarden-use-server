@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## 开发分支多附件恢复和复制 · 2026-12-31
+
+[提交 6fa2a1c](https://github.com/leeguooooo/bitwarden-use-server/tree/6fa2a1cbfaaea7a31dd4e12235f484dbb14e199b) 在远端 macOS、Node 26.12.0 隔离目录通过 366 项单元测试，无跳过。使用合成数据，未升级生产服务。
+
+- 内存 SQLite 覆盖第二个文件上传中断、触发器跳过写入、提交响应丢失、同名重复与空文件、会话失效、切换目标库、旧服务端拒绝、特殊文件名和单条 257 个小文件。读取条目和附件元数据使用同一快照。遇到不相关的大文件时不下载内容。
+- 首轮 Wrangler 本地 D1 在多附件提交时返回 409。取消依赖数据库驱动的变更计数，改为事务内核对文件集合并按实际提交结果读回。第二轮以两份文件验证创建、解密、空文件、条目版本和删除，另通过迁移、MFA 与会话失效测试。未验证公网 D1 大批量上传。
+- CLI 伪终端运行 Apple CSV 和 1PUX 导入、加密备份、跨库恢复、两个附件名及重复预览检查。Chromium 回归覆盖导入、锁定、账户删除、安全设置和三语切换。浏览器回归未逐项重复终端恢复演练。
+
 ## 临时安装的 Chromium 扩展 · 2026-12-31
 
 在远端 macOS ARM64 使用 Playwright Core 1.63.0、Chrome for Testing 153.0.8010.12 和全新配置目录，加载 c654e02 的未打包 MV3 扩展。[验收脚本 7f8e76b](https://github.com/leeguooooo/bitwarden-use-server/tree/7f8e76bb41a66290e720444d65551d3ab8e6f8b2)与实际执行文件的 SHA-256 一致。按[隔离验收](../EXTENSION.md)可以复跑。
