@@ -13,6 +13,12 @@
 
 [Edge 158](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52802912175)使用全新配置安装候选扩展，登录、读取和锁定成功，模拟弹窗验证了选定账号和手动填入。[旧版兼容检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52802933841)使用草稿服务端和合成库，验证官方 Bitwarden CLI 与 bwu 双向读写。
 
+### Android 候选包
+
+[自动填充验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52809174521)从草稿下载原预览证书签名的 1.0.0 ARM64 APK。Android 15 隔离模拟器显示登录页，选择器识别了合成应用的签名。取消后两栏没有收到输入；第二轮使用独立 Cloudflare 测试库，错误证书的账号没有出现，确认后测试表单的两栏均匹配。合成 Worker、D1 和关联通知命名空间已清理。
+
+[此前一次运行](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52807735453)确认后两栏仍为空。测试表单改为等系统弹出提示，仅在仍有焦点且未显示提示时请求一次手动填充，并在重新启动表单前调整屏幕密度。APK 未变。通过记录只证明本次模拟器路径，不能推断之前现象的唯一原因，也不能替代 Android 真机复测。
+
 ### 0.4.0 候选版隔离恢复
 
 使用草稿包中的服务端在个人测试账户创建独立 Worker 和 D1，只写入合成数据。导出时间为 2026-12-30 17:55:32 UTC。数据文件 SHA-256 为 `27e9e58e59329b34b2a4ad035cc04f2de1fec768bd3b272b1229e5304b37d52b`。文件及临时资源已清理，不提供下载。
@@ -24,6 +30,8 @@
 - [多网址编辑](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52803203982)、[副本与附件](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52803855182)、[登录地址选择](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52804306064)分别通过对应提交的回归。
 - [95b7c36](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52805187570) 通过版本历史、客户端还原、临时放大显示和 D1 本地检查。[396f19d](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52805799025) 的 159 项自动化测试和集成流程通过。
 - 407db59 另用一次性 Cloudflare 部署验证分享页面与源文件一致、响应头禁止外部嵌套及发送来源信息。一次性链接的四个并发领取请求返回一次成功和三次 404。核对解密内容、提前撤销、版本还原和测试账户删除后，已回读确认临时 Worker、D1 与通知命名空间不存在。仅覆盖单个测试部署。
+
+[407db59 的综合回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52809343191)通过 170 项 Node 测试。浏览器另验证了按字段分享、打开页面不消耗次数、领取后清屏和重开已用链接被拒绝。真实 D1 临时实例与 CI 的本地 D1 分开记录。上述回归不能替代独立安全审计。
 
 ## 更早的预览验证
 
