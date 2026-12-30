@@ -2,6 +2,18 @@
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
+## 0.2.3 发布包验收
+
+[0.2.3 预览版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.3-preview.1) 对应 385dc9e。验收脚本从发布页下载归档，隔离本机配置，仅使用合成账号。移动端和 macOS 桌面应用沿用下方单独列出的版本。
+
+| 验收项 | 结果 |
+| --- | --- |
+| [原版 bwu 0.12.9 和 Bitwarden CLI 2026.11.2](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52731677828) | 在 macOS ARM64 上校验两个 CLI 包的摘要及 bitwarden-use 和代理的代码签名。使用美区、欧区、自托管选项创建三个独立配置，原 bwu 和 KeyTomo 配置均保持不变。没有登录这三个外部服务。 |
+| [同一条目交替编辑](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52731677828/job/163202519497) | 在发行包启动的临时本地库中由 KeyTomo 创建登录项，原版 bwu 修改用户名，官方 CLI 同步后再次修改。KeyTomo 读回新用户名，bwu 重新同步后读回原密码。 |
+| [Edge 扩展](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52731166337) | 解压已发布的扩展包，在独立浏览器配置中验证解锁、读取、锁定以及合成表单。 |
+| [四种安装包](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52729750976) | macOS、Linux 的 ARM64、x64 均验证了 CLI 安装、三语、文件夹、附件与跨库恢复。Linux x64 还验证了从 0.2.2 升级保留旧配置。 |
+| [发布提交回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52728876765) | 69 项自动化测试和独立集成步骤通过。未进行第三方安全审计。 |
+
 ## 0.2.3 部署确认
 
 - 在独立公网 Worker 和 D1 上，用 0.2.0 服务端包建库并写入合成登录项、多语言文件夹和两份二进制附件。验证加密备份后，以原配置原地升级到 0.2.2，数据库 ID 保持一致。
@@ -68,6 +80,7 @@
 npm test
 python3 test/terminal.py --account
 python3 test/agent-terminal.py
+python3 test/legacy-profile.py
 BW_BIN=/path/to/bw node test/interop.mjs --bw --bwu
 npm run extension
 node test/browser.mjs
