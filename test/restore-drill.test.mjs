@@ -9,7 +9,7 @@ import { memberRead, memberResources, parseMemberLink } from '../ui/team-client.
 import { sealShare } from '../ui/share.js'
 
 const durable = ['owner','mfa','folders','entries','files','shelf_entries','shelf_files','version_policies','entry_versions',
-  'team_members','team_resources','team_versions','team_events','team_changes']
+  'team_members','team_resources','team_groups','team_group_versions','team_resource_direct','team_versions','team_events','team_changes']
 const ephemeral = ['sessions','session_devices','session_channels','recovery_sessions','file_tickets','shares']
 const schema = readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8')
 
@@ -115,7 +115,10 @@ test('older backup preserves grants and receipts without reactivating member lin
   const guest=await admin.invite({label:'Temporary operator',kind:'guest',sponsorId:original.id,expiresAt:Date.now()+600000})
   const visitor=parseMemberLink(new URL(guest.link).hash)
   const fields=[['TEST_ONLY',randomUUID()]]
-  const saved=await admin.put({vaultId:'sandbox',environment:'example',fields,memberIds:[original.id,guest.id]})
+  const base=await admin.put({vaultId:'sandbox',environment:'example',fields,memberIds:[original.id]})
+  await admin.overview()
+  await admin.putGroup({label:'Temporary readers',memberIds:[guest.id],resourceIds:[base.id]})
+  const saved=(await admin.overview()).resources[0]
   assert.ok((await memberRead(v.origin,old,saved))[0][1]===fields[0][1])
   const before=await admin.overview()
   const {ciphertext}=await sealShare(v.origin,fields)
@@ -133,6 +136,8 @@ test('older backup preserves grants and receipts without reactivating member lin
   const restored=await target.team()
   const report=await restored.overview()
   assert.ok(report.members.every(member=>!member.active))
+  assert.deepEqual(report.groups,before.groups)
+  assert.deepEqual(report.resources[0].directIds,[original.id])
   assert.deepEqual(report.events,before.events)
   assert.deepEqual(report.changes.slice(0,before.changes.length),before.changes)
   assert.deepEqual(report.changes.slice(before.changes.length).map(x=>x.kind),['revoke','revoke'])

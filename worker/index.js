@@ -146,7 +146,9 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (p === '/v1/team' || p.startsWith('/v1/team/')) {
     if (searchParams.size) throw 400
     let input
-    if (m === 'POST' || m === 'PUT') input = JSON.parse(await body(req,524288))
+    if (/^\/v1\/team\/groups(?:\/[a-f0-9-]{36})?$/.test(p) && ['POST','PUT','DELETE'].includes(m))
+      input = JSON.parse(await body(req,8388608))
+    else if (m === 'POST' || m === 'PUT') input = JSON.parse(await body(req,524288))
     else if (await body(req,0)) throw 400
     return ownerTeam(db,u,m,p,input,req.headers.get('if-match'))
   }

@@ -6,7 +6,7 @@
 
 ## 所有者操作
 
-沿用部署所有者的 Bearer 会话。仅领取记录和变更记录的分页接口接受查询参数。只有 POST 和 PUT 接收 JSON 请求体。所有写操作成功返回同一结果。
+沿用部署所有者的 Bearer 会话。仅领取记录和变更记录的分页接口接受查询参数。POST、PUT 和删除分组的 DELETE 接收 JSON 请求体。所有写操作成功返回同一结果。
 
 ```json
 {
@@ -16,7 +16,7 @@
 
 | 请求 | 行为 |
 | --- | --- |
-| GET /v1/team | 返回 orgId、members、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源只含 id、vaultId、environment、version、memberIds。events 只含最近 100 条。eventCount 是总数，eventThrough 是快照截止序号。事件含 memberId、resourceId、version、at。changeCount 和 changeThrough 是同一时刻的变更总数及其截止序号 |
+| GET /v1/team | 返回 orgId、members、groups、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源含 id、vaultId、environment、version、memberIds，关联分组时还含 directIds。events 只含最近 100 条。eventCount 是总数，eventThrough 是快照截止序号。事件含 memberId、resourceId、version、at。changeCount 和 changeThrough 是同一时刻的变更总数及其截止序号 |
 | GET /v1/team/events | 分页获取成员领取密文的记录 |
 | GET /v1/team/changes | 分页获取成员及资源的变更记录 |
 | POST /v1/team/members | 新增员工或访客，凭据由客户端生成 |
@@ -24,7 +24,10 @@
 | GET /v1/team/resources/{id} | 取单项资源元数据和 ownerWrapped，供所有者在本机读取或重新分配 |
 | POST /v1/team/resources | 添加新资源和整套授权 |
 | PUT /v1/team/resources/{id} | 原子替换资源及全部授权，需要旧版本的 If-Match |
-| DELETE /v1/team/resources/{id} | 删除资源及所有密文副本，需要旧版本的 If-Match。已有领取事件和版本标识仍保留 |
+| DELETE /v1/team/resources/{id} | 删除资源及所有密文副本，需要旧版本的 If-Match。若资源仍关联分组，先从所有分组移除它。已有领取事件和版本标识仍保留 |
+| POST /v1/team/groups | 新建分组，并更新全部关联资源 |
+| PUT /v1/team/groups/{id} | 替换分组和关联，If-Match 指定旧分组版本 |
+| DELETE /v1/team/groups/{id} | 删除分组，If-Match 指定旧分组版本，正文只含 updates |
 
 ### 成员请求
 
@@ -68,7 +71,56 @@
 
 ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 是 12 字节随机 IV、AES-GCM 密文和 16 字节认证标签拼接后的无填充 base64url，二进制总计 29 至 65536 字节。客户端必须把组织、成员、资源、库、环境和版本绑定到认证数据。服务端只验证传输格式，无法验证明文或保证各副本内容相同。
 
-每个部署最多 256 项活动资源。单项最多指定 32 个不同成员。空数组表示不再对任何成员开放。envelopes 紧凑序列化后不超过 500000 字节，完整请求体不超过 524288 字节。接近上限时实际可分配人数会减少。
+每个部署最多 256 项活动资源。单项最多指定 32 个不同成员。没有组授权时，空数组表示不再对任何成员开放。envelopes 紧凑序列化后不超过 500000 字节，单个资源请求体不超过 524288 字节。接近上限时实际可分配人数会减少。
+
+### 分组与直接授权
+
+同一个成员可以直接获得授权，也可以通过多个组获得授权。删除一个组后，只要还有其他来源，成员仍然能读。成员被撤销、到期或失去有效担保时，读取立即被拒绝，即使已有配置中仍保留该成员的加密副本。
+
+团队概览中的 groups 数组包含每个组的 id、version、wrapped、memberIds 和 resourceIds。wrapped 是所有者加密的组名，最长 4096 个字符。组内最多 32 个不同成员、32 项不同资源。上传的成员均须处于有效状态。不支持嵌套分组。
+
+关联任一组的资源在概览和单项查询中都会返回 directIds，表示直接授权的成员。memberIds 继续表示资源现有加密副本的全部收件人。两者都可能包含后来失效的成员。解除最后一个组关联后省略 directIds，恢复原有资源格式。
+
+创建或更新分组时，一次提交组定义与所有受影响的资源。示例将原本只有所有者可读的一项资源分配给一个组。
+
+```json
+{
+  "id": "f27d5f6c-aefe-4442-99c7-b6dab6ad3017",
+  "version": "8b81a373-5705-47b7-8214-35650a903812",
+  "wrapped": "<按新组版本封装的组名>",
+  "memberIds": [
+    "06db2a12-2ba6-440f-8076-e4d09806668b"
+  ],
+  "resourceIds": [
+    "c178eb1e-7ddb-427d-b0ae-d0165fbebe11"
+  ],
+  "updates": [
+    {
+      "previousVersion": "811b2696-41a2-4c02-b478-a2444c6b46bb",
+      "directIds": [],
+      "resource": {
+        "id": "c178eb1e-7ddb-427d-b0ae-d0165fbebe11",
+        "vaultId": "ops",
+        "environment": "staging",
+        "version": "cd214030-fb57-4edd-849e-58e0e3c3fa16",
+        "ownerWrapped": "<重新封装的所有者副本>",
+        "envelopes": [
+          {
+            "memberId": "06db2a12-2ba6-440f-8076-e4d09806668b",
+            "ciphertext": "<成员副本>"
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- updates 必须恰好覆盖旧关联资源和新关联资源的并集，每项只出现一次。即使仅修改组名，也要重新封装全部关联资源。删除分组时正文只含 updates，每个旧关联资源仍须提供新版本。组请求总上限为 8 MiB。
+- 每个 updates 条目都带上该资源的旧版本和直接授权名单。分组操作须保留所有有效直接读者，并剔除失效成员。不能借分组操作增删其他直接授权。资源密文的收件人必须等于所有相关组与直接名单的去重并集，排除失效成员。最终每项仍限 32 个收件人。
+- 单独 PUT 关联分组的资源时，直接在资源正文顶层增加 directIds，可以修改直接读者。仍需提供全部有效收件人的新版密文。遗漏 directIds、误删继承授权、删除仍被引用的资源都会返回 409。发生冲突后重新读取组和资源，核对权限再重做。
+- 组 ID 和每次写入的版本 UUID 都须全新，更新时沿用组 ID。删除不会释放旧组 ID 或版本。每次组变更和资源替换在一次数据库事务中提交。授权变更记录按资源版本保存，不额外记录只涉及空组的操作。
+- 灾难恢复时一并保留 team_groups、team_group_versions、team_resource_direct。最后一张表依赖 team_resources。team_group_guard 是只用于断言失败的空表，无业务数据。注销账户时所有组和直接授权映射一起清除。
 
 ## 成员操作
 
@@ -92,6 +144,7 @@ ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 
 ```sh
 node --test --test-concurrency=1 test/teams.test.mjs
 node --test --test-concurrency=1 test/team-changes.test.mjs
+node --test --test-concurrency=1 test/team-groups.test.mjs
 ```
 
 ## 分页核对领取记录

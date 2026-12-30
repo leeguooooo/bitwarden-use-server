@@ -333,3 +333,35 @@ INSERT INTO team_changes(owner_id,kind,resource_id,version,granted)
   (SELECT json_group_array(json_extract(value,'$.memberId')) FROM json_each(r.envelopes))
  FROM team_resources r
  WHERE NOT EXISTS(SELECT 1 FROM team_changes c WHERE c.owner_id=r.owner_id AND c.resource_id=r.id);
+
+-- Groups describe the source of each grant. The read path still delivers only
+-- an individually encrypted envelope, subject to live membership and sponsorship.
+CREATE TABLE IF NOT EXISTS team_groups (
+ id TEXT NOT NULL PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ version TEXT NOT NULL, wrapped TEXT NOT NULL,
+ member_ids TEXT NOT NULL CHECK(json_type(member_ids)='array'),
+ resource_ids TEXT NOT NULL CHECK(json_type(resource_ids)='array')
+);
+CREATE INDEX IF NOT EXISTS team_groups_owner ON team_groups(owner_id);
+CREATE TABLE IF NOT EXISTS team_group_versions (
+ version TEXT NOT NULL PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ group_id TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_group_ids ON team_group_versions(owner_id,group_id);
+CREATE TRIGGER IF NOT EXISTS group_version_added AFTER INSERT ON team_groups BEGIN
+ INSERT INTO team_group_versions(version,owner_id,group_id) VALUES(NEW.version,NEW.owner_id,NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS group_version_changed AFTER UPDATE OF version ON team_groups BEGIN
+ INSERT INTO team_group_versions(version,owner_id,group_id) VALUES(NEW.version,NEW.owner_id,NEW.id);
+END;
+CREATE TABLE IF NOT EXISTS team_resource_direct (
+ resource_id TEXT NOT NULL PRIMARY KEY REFERENCES team_resources(id) ON DELETE CASCADE,
+ member_ids TEXT NOT NULL CHECK(json_type(member_ids)='array')
+);
+-- No valid operation writes a row here. D1 aborts the entire batch if a
+-- precondition or the final consistency check fails, including a skipped write.
+CREATE TABLE IF NOT EXISTS team_group_guard (
+ conflict INTEGER NOT NULL CONSTRAINT team_group_conflict CHECK(conflict=0)
+);

@@ -73,6 +73,65 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     main.append(button(cancel(),home))
   }
 
+  const newGroup = () => tr('New reader group','新建读者组','閲覧グループを作成')
+  function readerGroup(team,snapshot,previous=null) {
+    const {main,live,v}=view(previous?.label || newGroup())
+    const {members,resources,groups}=snapshot
+    const form=el('form')
+    const label=field(form,tr('Group name','组名','グループ名'),'text',{
+      maxLength:100,value:previous?.label || '',spellcheck:false,
+    })
+    const readers=members.filter(m=>eligible(m,members))
+    function choices(title,items,selection,titled) {
+      const box=el('fieldset',null,{className:'teamChoices'})
+      box.append(el('legend',title))
+      const checked=[]
+      for (const item of items) {
+        const line=el('label',null,{className:'shareChoice'})
+        const control=el('input',null,{type:'checkbox', checked:selection.includes(item.id)})
+        line.append(control,el('span',titled(item)))
+        box.append(line)
+        checked.push([item.id,control])
+      }
+      form.append(box)
+      return ()=>checked.filter(([,c])=>c.checked).map(([id])=>id)
+    }
+    const selectedMembers=choices(tr('Readers','组内读者','閲覧者'),readers,previous?.memberIds || [],memberName)
+    const selectedItems=choices(tr('Variables','关联变量','変数'),resources,previous?.resourceIds || [],resourceName)
+    const confirmUpdate=async (remove=false)=>{
+      if (!live()) return
+      const memberIds=remove?[]:selectedMembers()
+      const resourceIds=remove?[]:selectedItems()
+      const groupName=remove?previous.label:label.value.trim()
+      if (!groupName || memberIds.length>32 || resourceIds.length>32)
+        return say(tr('Enter a group name and choose at most 32 readers and 32 variables.',
+          '请填写组名，最多选择 32 个成员和 32 个变量。','名前を入力し、閲覧者と変数を各32件以内にしてください。'))
+      const affected=new Set([...resourceIds,...(previous?.resourceIds || [])])
+      const summaries=[]
+      for(const resource of resources.filter(r=>affected.has(r.id))) {
+        const otherGroups=groups.filter(g=>g!==previous && g.resourceIds.includes(resource.id))
+        const remains=new Set([...(resource.directIds ?? resource.memberIds),
+          ...otherGroups.flatMap(g=>g.memberIds),...(resourceIds.includes(resource.id)?memberIds:[])])
+        const list=readers.filter(m=>remains.has(m.id))
+        if (list.length>32) return say(tr('Too many readers for this variable','变量读者超过 32 人','この変数の閲覧者が多すぎます')+' · '+resourceName(resource))
+        summaries.push(resourceName(resource)+' → '+(list.map(memberName).join(', ') || tr('Owner only','仅所有者','所有者のみ')))
+      }
+      clear()
+      const message=tr('Readers after saving, including direct access and other groups. Rotate any exposed values separately.',
+        '保存后仍可读取的成员如下，含直接授权和其他组。已泄露的值仍需另行轮换。',
+        '保存後の閲覧者です。直接の許可と他グループも含みます。取得済みの値は別途更新してください。')
+      ask((remove?removeGroupLabel():t('save'))+' · '+groupName,[message,...summaries].join('\n'),async()=>{
+        if (v!==getVault()) return
+        if (remove) await team.removeGroup(previous)
+        else await team.putGroup({label:groupName,memberIds,resourceIds,previous})
+        if (v===getVault()) await home()
+      })
+    }
+    submit(form,t('save'),()=>confirmUpdate())
+    main.append(form,button(cancel(),home))
+    if (previous) main.append(button(removeGroupLabel(),()=>confirmUpdate(true),'danger'))
+  }
+  const removeGroupLabel=()=>tr('Delete reader group','删除读者组','閲覧グループを削除')
   async function home() {
     const {v,main,live}=view(teamTitle())
     const team=await v.team()
@@ -86,6 +145,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     )))
     const toolbar=el('div',null,{className:'teamActions'})
     toolbar.append(button(add(),()=>invite(team,members)),button(addSecret(),()=>edit(team,snapshot), 'primary'))
+    toolbar.append(button(newGroup(),()=>readerGroup(team,snapshot)))
     toolbar.append(button(logTitle(),()=>activity(team)))
     main.append(toolbar, el('h3',tr('Variables','环境变量','環境変数')+' · '+resources.length))
     for (const r of resources) {
@@ -93,6 +153,15 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
       const readers=members.filter(m=>r.memberIds.includes(m.id)&&eligible(m,members))
       card.append(el('strong',resourceName(r)),el('small', readers.map(memberName).join(', ') ||
         tr('Owner only','仅所有者','所有者のみ')),button(t('edit'),()=>edit(team,snapshot,r)))
+      main.append(card)
+    }
+    if (snapshot.groups.length) main.append(el('h3',tr('Reader groups','读者组','閲覧グループ')))
+    for (const group of snapshot.groups) {
+      const card=el('div',null,{className:'teamResource'})
+      const people=members.filter(m=>group.memberIds.includes(m.id) && eligible(m,members))
+      card.append(el('strong',group.label+' · '+group.id.slice(0,8)),
+        el('small',tr('Readers','读者','閲覧者')+' '+people.length+' · '+tr('Variables','变量','変数')+' '+group.resourceIds.length),
+        button(tr('Edit group','编辑组','グループを編集'),()=>readerGroup(team,snapshot,group)))
       main.append(card)
     }
     main.append(el('h3',tr('People','团队成员','メンバー')+' · '+members.length))
@@ -163,16 +232,26 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
       if (secret.value!==value || name.value!==key) throw Error('不支持的条目')
       entries.push([name,secret])
     }
-    form.append(el('strong',grantTitle()))
+    const attached=snapshot.groups.filter(g=>g.resourceIds.includes(previous?.id))
+    const inherited=new Set(attached.flatMap(g=>g.memberIds))
+    if (attached.length) {
+      form.append(el('p',tr('Also granted by group','另由组授权','グループの許可')+' · '+attached.map(g=>g.label).join(', ')))
+    }
+    form.append(el('strong',attached.length?tr('Direct access','直接授权','直接の許可'):grantTitle()))
     const checks = []
     for(const m of snapshot.members.filter(m=>eligible(m,snapshot.members))) {
       const label=el('label',null,{className:'shareChoice'})
-      const input=el('input',null,{type:'checkbox',checked:previous?.memberIds.includes(m.id) || false})
-      label.append(input,el('span',memberName(m)))
+      const input=el('input',null,{type:'checkbox',checked:(previous?.directIds ?? previous?.memberIds ?? []).includes(m.id)})
+      const suffix=inherited.has(m.id)?tr(' (also via group)','（组内可读）','（グループ経由）'):''
+      label.append(input,el('span',memberName(m)+suffix))
       form.append(label)
       checks.push([input,m.id])
     }
-    form.append(el('p',tr(
+    if (attached.length) form.append(el('p',tr(
+      'Removing direct access does not remove group access. Detach groups before deleting a variable.',
+      '取消直接授权不会移除组权限。删除变量前要先解除组关联。',
+      '直接の許可を外してもグループで閲覧できます。変数を削除する前にグループから外してください。')))
+    else form.append(el('p',tr(
       'Leave unchecked for owner only. Change the value at its source after removing someone who had access.',
       '不勾选则仅自己可读。移除有权访问的成员后，请在来源系统更换原值。',
       '選択しなければ所有者専用です。権限を取り消した後は発行元でも値を変更してください。'
@@ -184,7 +263,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
       if (live()) await home()
     })
     main.append(form,button(cancel(),home))
-    if (previous) main.append(button(t('removeVariable'),()=>{
+    if (previous && !attached.length) main.append(button(t('removeVariable'),()=>{
       if (!live()) return
       clear()
       ask(t('removeVariable'),resourceName(previous),async()=>{

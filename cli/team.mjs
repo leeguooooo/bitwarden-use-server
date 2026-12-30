@@ -4,6 +4,39 @@ import { CliError } from './language.mjs'
 
 const messages = {
   help: ['Team preview for synthetic data. Values are never printed.', '团队预览仅用于合成数据，变量值不会显示。', 'チームプレビューはテストデータ専用です。値は表示しません。'],
+  groups: ['Reader groups', '读者组', '閲覧グループ'],
+  label: ['Group name (hidden)', '组名（隐藏输入）', 'グループ名（非表示）'],
+  direct: ['Direct recipients', '直接授权', '直接の割り当て'],
+  impact: ['Resources to re-encrypt', '将重新加密的资源', '再暗号化するリソース'],
+  gain: ['New readers', '新增读者', '追加される閲覧者'],
+  lose: ['Readers losing access', '将失去权限的读者', '閲覧できなくなる人'],
+  retained: ['Retained via direct access or another group', '通过直接授权或其他组保留权限', '直接の割り当てまたは他のグループで引き続き閲覧可能'],
+  inactive: ['Inactive members receive no new access', '失效成员不会获得新授权', '無効なメンバーへの新規付与はありません'],
+  scope: [
+    'Group access covers every variable in each linked resource. Direct grants and other groups may keep access active.',
+    '组授权覆盖每项关联资源的全部变量。直接授权或其他组仍可能保留读取权限。',
+    'グループの権限は関連するリソース内の全変数に及びます。直接の割り当てや他のグループで閲覧権限が残る場合があります。',
+  ],
+  viaGroup: [
+    'Access is assigned through a group. Direct permissions were not changed. Check team group-list and use group-drop or group-detach first.',
+    '成员有组授权，未修改直接权限。请先用 team group-list 核对，按需执行 group-drop 或 group-detach。',
+    'グループ経由の権限があります。直接の権限は変更していません。team group-list で確認し、先に group-drop または group-detach を実行してください。',
+  ],
+  detachFirst: [
+    'Detach this resource from every group with team group-detach before deleting it.',
+    '请先用 team group-detach 将该资源从所有读者组解除关联，再删除资源。',
+    '先に team group-detach ですべてのグループから関連付けを解除してください。',
+  ],
+  groupLimit: [
+    'A group can have up to 32 members and 32 resources. Each resource can have up to 32 active readers.',
+    '每组最多 32 名成员和 32 项资源。每项资源最多 32 名有效读者。',
+    'グループごとにメンバーとリソースは各 32 件までです。各リソースの有効な閲覧者は 32 人までです。',
+  ],
+  deleteGroup: [
+    'Delete this reader group and its grants. The resources themselves remain.',
+    '删除此读者组及其授权，保留资源本身。',
+    'この閲覧グループとその割り当てを削除します。リソース自体は残ります。',
+  ],
   members: ['Members', '成员', 'メンバー'],
   resources: ['Resources', '资源', 'リソース'],
   employee: ['Employee', '员工', '従業員'],
@@ -99,6 +132,9 @@ export function teamHelp(lang) {
   return [
     '  team events [AFTER [THROUGH]] | team changes [AFTER [THROUGH]]',
     '  team list | team review <MEMBER_ID> | team revoke <MEMBER_ID>',
+    '  team group-list | team group-create | team group-delete <GROUP_ID>',
+    '  team group-add <GROUP_ID> <MEMBER_ID> | team group-drop <GROUP_ID> <MEMBER_ID>',
+    '  team group-attach <GROUP_ID> <RESOURCE_ID> | team group-detach <GROUP_ID> <RESOURCE_ID>',
     '  team invite employee | team invite guest <SPONSOR_ID>',
     '  team create | team set <RESOURCE_ID> | team unset <RESOURCE_ID>',
     '  team grant <RESOURCE_ID> <MEMBER_ID> | team deny <RESOURCE_ID> <MEMBER_ID>',
@@ -119,10 +155,12 @@ export function validTeamArgs(args) {
   if (verb === 'events' || verb === 'changes') return args.length <= 3 && args.slice(1).every(x =>
     typeof x==='string' && /^(0|[1-9][0-9]*)$/.test(x) && Number.isSafeInteger(Number(x))) &&
     (second === undefined || Number(first)<=Number(second))
-  if (['list','create'].includes(verb)) return args.length === 1
+  if (['list','create','group-list','group-create'].includes(verb)) return args.length === 1
   if (verb === 'invite') return (args.length === 2 && first === 'employee') ||
     (args.length === 3 && first === 'guest' && uuid(second))
-  if (['grant','deny'].includes(verb)) return args.length === 3 && uuid(first) && uuid(second)
+  if (['grant','deny','group-add','group-drop','group-attach','group-detach'].includes(verb))
+    return args.length === 3 && uuid(first) && uuid(second)
+  if (verb === 'group-delete') return args.length === 2 && uuid(first)
   return args.length === 2 && ['review','revoke','set','unset','remove'].includes(verb) && uuid(first)
 }
 
@@ -142,9 +180,32 @@ function timestamp(value) {
   return new Date(value).toISOString()
 }
 
-function validate({orgId, members, resources, events}) {
+const idList = ids => Array.isArray(ids) && ids.length <= 32 && ids.every(uuid) && new Set(ids).size === ids.length
+const groupName = group => [group.id, display(group.label), group.version].join(' · ')
+const joined = ids => ids.join(' ') || '—'
+const linked = (groups, id) => groups.filter(group => group.resourceIds.includes(id))
+const groupedIds = (groups, id) => [...new Set(linked(groups,id).flatMap(group => group.memberIds))]
+// Legacy resources have only memberIds. Never use that fallback when any
+// reader group is attached: memberIds may include inherited permissions.
+function directIds(resource, groups) {
+  if (resource.directIds !== undefined) {
+    if (!idList(resource.directIds)) throw Error()
+    return resource.directIds
+  }
+  if (linked(groups,resource.id).length) throw Error()
+  return resource.memberIds
+}
+
+function validate({orgId, members, resources, events, groups = []}) {
   const unique = rows => Array.isArray(rows) && new Set(rows.map(row => row.id)).size === rows.length
   if (!uuid(orgId) || !unique(members) || !unique(resources) || !Array.isArray(events)) throw Error()
+  if (!unique(groups)) throw Error()
+  for (const g of groups) {
+    if (!uuid(g.id) || !uuid(g.version) || typeof g.label !== 'string' || !g.label.trim() ||
+        g.label.length > 100 || !idList(g.memberIds) || !idList(g.resourceIds) ||
+        !g.memberIds.every(id => members.some(m => m.id === id)) ||
+        !g.resourceIds.every(id => resources.some(r => r.id === id))) throw Error()
+  }
   for (const m of members) {
     if (!uuid(m.id) || !['employee','guest'].includes(m.kind) || typeof m.active !== 'boolean' ||
         (m.kind === 'employee' ? m.sponsorId !== null : !uuid(m.sponsorId) || m.expiresAt === null)) throw Error()
@@ -152,8 +213,10 @@ function validate({orgId, members, resources, events}) {
   }
   for (const r of resources) {
     if (!uuid(r.id) || !uuid(r.version) || !scope(r.vaultId) || !scope(r.environment) ||
-        !Array.isArray(r.memberIds) || !r.memberIds.every(uuid) || r.memberIds.length > 32 ||
-        new Set(r.memberIds).size !== r.memberIds.length) throw Error()
+        !idList(r.memberIds)) throw Error()
+    const direct = directIds(r,groups)
+    const inherited = groupedIds(groups,r.id)
+    if (!r.memberIds.every(id => direct.includes(id) || inherited.includes(id))) throw Error()
   }
   for (const e of events) {
     if (!uuid(e.memberId) || !uuid(e.resourceId) || !uuid(e.version)) throw Error()
@@ -256,13 +319,94 @@ function review(member, snapshot, t) {
     for (const [id, {assigned, grants, receipts}] of items) {
       const r = lookup.get(id)
       console.log(t(receipts.length ? 'rotate' : 'review'), r ? resourceName(r) : t('deleted') + ' ' + id)
-      if (assigned) console.log(t('assigned'), t(eligible(m,members) ? 'readable' : 'blocked'))
+      if (assigned) {
+        console.log(t('assigned'), t(eligible(m,members) ? 'readable' : 'blocked'))
+        for (const g of linked(snapshot.groups ?? [], id))
+          if (g.memberIds.includes(m.id)) console.log(t('groups'),groupName(g))
+      }
       for (const row of grants) console.log(t(row.action), timestamp(row.at), row.version)
       if (!receipts.length) console.log(t('noReceipt'))
       for (const row of receipts.sort((a,b) => a.at - b.at))
         console.log(t('receipt'), timestamp(row.at), row.version)
     }
   }
+}
+
+async function groupAction([verb, id, target], team, snapshot, {t, ask, available, find, fail, confirm}) {
+  const {groups, members, resources} = snapshot
+  if (!Array.isArray(groups)) fail('failed')
+  if (verb === 'group-list') {
+    console.log(t('groups'), groups.length)
+    for (const group of groups) {
+      console.log(groupName(group))
+      console.log(t('members'), joined(group.memberIds))
+      console.log(t('inactive'), joined(group.memberIds.filter(m => !available(m))))
+      console.log(t('resources'), group.resourceIds.length)
+      for (const resourceId of group.resourceIds) console.log(resourceName(find(resources,resourceId)))
+    }
+    return
+  }
+
+  const previous = verb === 'group-create' ? null : find(groups,id)
+  const label = previous ? previous.label : (await ask(t('label'),true)).trim()
+  if (!previous && (!label || label.length > 100 || controls.test(label) || credential.test(label))) fail('invalid')
+  console.error(t('groups'),previous ? groupName(previous) : display(label))
+  const selected = [...(previous?.memberIds ?? [])]
+  const resourceIds = [...(previous?.resourceIds ?? [])]
+  function change(ids, adding) {
+    if (adding === ids.includes(target)) fail('invalid')
+    if (adding) ids.push(target)
+    else ids.splice(ids.indexOf(target),1)
+  }
+  if (verb === 'group-add' || verb === 'group-drop') {
+    const member = find(members,target)
+    if (verb === 'group-add' && !available(target)) fail('invalid')
+    console.error(memberName(member,members,t))
+    change(selected,verb === 'group-add')
+  } else if (verb === 'group-attach' || verb === 'group-detach') {
+    console.error(resourceName(find(resources,target)))
+    change(resourceIds,verb === 'group-attach')
+  } else if (verb === 'group-delete') {
+    console.error(t('deleteGroup'))
+    resourceIds.length = 0
+  }
+  const memberIds = selected.filter(available)
+  if (resourceIds.length > 32 || memberIds.length > 32) fail('groupLimit')
+  console.error(t('members'), joined(memberIds))
+  const inactive = selected.filter(m => !available(m))
+  if (inactive.length) console.error(t('inactive'),joined(inactive))
+  console.error(t('scope'))
+  const impacted = new Set([...(previous?.resourceIds ?? []), ...resourceIds])
+  const other = groups.filter(g => g !== previous)
+  console.error(t('impact'),impacted.size)
+  for (const resourceId of impacted) {
+    const r = find(resources,resourceId)
+    const before = r.memberIds.filter(available)
+    const direct = directIds(r,groups)
+    const independent = new Set([...direct, ...groupedIds(other,resourceId)].filter(available))
+    const after = new Set(independent)
+    if (resourceIds.includes(resourceId)) for (const m of memberIds) after.add(m)
+    if (after.size > 32) fail('groupLimit')
+    console.error(resourceName(r))
+    const dropped = direct.filter(m => !available(m))
+    if (dropped.length) console.error(t('drop'),joined(dropped))
+    console.error(t('gain'),joined([...after].filter(m => !before.includes(m))))
+    console.error(t('lose'),joined(before.filter(m => !after.has(m))))
+    const retained = (previous?.memberIds ?? []).filter(m => independent.has(m) &&
+      previous.resourceIds.includes(resourceId) && (!memberIds.includes(m) || !resourceIds.includes(resourceId)))
+    if (retained.length) console.error(t('retained'),joined(retained))
+  }
+  if (impacted.size) console.error(t('source'))
+  await confirm(verb)
+  // The client binds the original object to its last overview. Never reconstruct
+  // previous or refresh the snapshot between confirmation and the atomic write.
+  if (verb === 'group-delete') {
+    await team.removeGroup(previous)
+    return previous.id
+  }
+  const result = await team.putGroup({label,memberIds,resourceIds,previous})
+  if (!uuid(result.id) || (previous && result.id !== previous.id)) fail('failed')
+  return result.id
 }
 
 export async function teamCommand(args, vault, { ask, lang }) {
@@ -289,7 +433,7 @@ export async function teamCommand(args, vault, { ask, lang }) {
     }
     const snapshot = await team.overview({history:verb === 'review' || verb === 'revoke'})
     validate(snapshot)
-    const {members, resources, orgId} = snapshot
+    const {members, resources, orgId, groups = []} = snapshot
     const find = (rows,id) => rows.find(row => row.id === id) || fail('missing')
     // Compute one recipient snapshot. A deadline passing between two filters
     // must not silently drop a recipient. The server rechecks at write time.
@@ -299,12 +443,19 @@ export async function teamCommand(args, vault, { ask, lang }) {
       if (!uuid(id)) fail('failed')
       console.log(t('done'), id)
     }
+    if (verb.startsWith('group-')) {
+      const id = await groupAction(args,team,snapshot,{t,ask,available,find,fail,confirm})
+      if (id) done(id)
+      return
+    }
     if (verb === 'list') {
       console.log(t('members'))
       for (const m of members) console.log(memberName(m,members,t))
       console.log(t('resources'))
       for (const r of resources) {
         console.log(resourceName(r))
+        if (r.directIds !== undefined) console.log(t('direct'),joined(r.directIds))
+        for (const group of linked(groups,r.id)) console.log(t('groups'),groupName(group))
         console.log(t('assigned'), r.memberIds.join(' ') || '—')
         console.log(t('readable'), r.memberIds.filter(available).join(' ') || '—')
       }
@@ -354,13 +505,23 @@ export async function teamCommand(args, vault, { ask, lang }) {
     const previous = verb === 'create' ? null : find(resources,first)
     if (previous) console.error(resourceName(previous))
     if (verb === 'remove') {
+      const attachments = linked(groups,first)
+      if (attachments.length) {
+        for (const group of attachments) console.error(groupName(group))
+        fail('detachFirst')
+      }
       console.error(t('remove'), t('source'))
       await confirm('remove')
       await team.remove(previous)
       done(first)
       return
     }
-    const recipients = previous?.memberIds || []
+    const recipients = previous ? directIds(previous,groups) : []
+    const inherited = previous ? groupedIds(groups,previous.id) : []
+    if ((verb === 'deny' || verb === 'grant') && inherited.includes(second)) {
+      for (const g of linked(groups,first)) if (g.memberIds.includes(second)) console.error(groupName(g))
+      fail('viaGroup')
+    }
     const inactive = recipients.filter(id => !available(id))
     if (inactive.length && verb !== 'deny') fail('denyFirst')
     const memberIds = recipients.filter(available)
@@ -378,6 +539,8 @@ export async function teamCommand(args, vault, { ask, lang }) {
         if (memberIds.includes(second)) memberIds.splice(memberIds.indexOf(second),1)
       }
     }
+    const readers = [...new Set([...memberIds,...inherited.filter(available)])]
+    if (readers.length > 32) fail('groupLimit')
     let vaultId = previous?.vaultId, environment = previous?.environment
     if (!previous) {
       console.error(t('owner'))
@@ -406,7 +569,8 @@ export async function teamCommand(args, vault, { ask, lang }) {
         else fields.push([key,value])
       }
     }
-    console.error(t('remaining'),memberIds.join(' ') || '—')
+    if (inherited.length) console.error(t('direct'),joined(memberIds))
+    console.error(t('remaining'),joined(readers))
     if (previous) console.error(t('source'))
     await confirm(verb)
     const result = await team.put({vaultId,environment,fields,memberIds,previous})

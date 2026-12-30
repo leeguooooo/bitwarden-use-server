@@ -59,6 +59,7 @@ const membersFor = "(SELECT json_group_array(json_extract(j.value,'$.memberId'))
 const asResource = (row) => ({
   id: row.id, vaultId: row.vault_id, environment: row.environment, version: row.version,
   memberIds: JSON.parse(row.member_ids),
+  ...(row.direct_ids == null ? {} : { directIds: JSON.parse(row.direct_ids) }),
 })
 
 async function overview(db, owner) {
@@ -71,11 +72,14 @@ async function overview(db, owner) {
       'changeThrough',COALESCE((SELECT max(seq) FROM team_changes WHERE owner_id=owner.id),0)) AS item FROM owner WHERE id=?
      UNION ALL SELECT 'member',json_object('id',id,'kind',kind,'active',active,'expiresAt',expires_at,
       'sponsorId',sponsor_id,'wrapped',wrapped) FROM team_members WHERE owner_id=?
+     UNION ALL SELECT 'group',json_object('id',id,'version',version,'wrapped',wrapped,
+      'memberIds',json(member_ids),'resourceIds',json(resource_ids)) FROM team_groups WHERE owner_id=?
      UNION ALL SELECT 'resource',json_object('id',r.id,'vaultId',r.vault_id,'environment',r.environment,
-      'version',r.version,'memberIds',json(${membersFor})) FROM team_resources r WHERE r.owner_id=?
+      'version',r.version,'memberIds',json(${membersFor}),'directIds',json(d.member_ids))
+      FROM team_resources r LEFT JOIN team_resource_direct d ON d.resource_id=r.id WHERE r.owner_id=?
      UNION ALL SELECT 'event',json_object('memberId',member_id,'resourceId',resource_id,
       'version',version,'at',at) FROM (SELECT * FROM team_events WHERE owner_id=? ORDER BY seq DESC LIMIT 100)`,
-    owner, owner, owner, owner,
+    owner, owner, owner, owner, owner,
   ).all()
   if (!results.some((row) => row.kind === 'owner')) throw 401
   const rows = (kind) => results.filter((row) => row.kind === kind).map((row) => JSON.parse(row.item))
@@ -87,7 +91,9 @@ async function overview(db, owner) {
     changeCount: page.changeCount,
     changeThrough: page.changeThrough,
     members: rows('member').map((m) => ({ ...m, active: m.active === 1 })),
-    resources: rows('resource'),
+    groups: rows('group'),
+    resources: rows('resource').map(({ directIds, ...resource }) =>
+      directIds == null ? resource : { ...resource, directIds }),
     events: rows('event').reverse(),
   }
 }
@@ -120,6 +126,10 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
   const owner = u?.id
   if (!owner || !(await db.read('SELECT 1 FROM owner WHERE id=?', owner).first())) throw 401
   if (path === '/v1/team' && method === 'GET') return overview(db, owner)
+  if (path === '/v1/team/groups' && method === 'POST') return changeGroup(db, owner, method, null, input)
+  const group = path.match(/^\/v1\/team\/groups\/([^/]+)$/)
+  if (group && uuid(group[1]) && ['PUT', 'DELETE'].includes(method))
+    return changeGroup(db, owner, method, group[1], input, ifMatch)
   if (path === '/v1/team/members' && method === 'POST') return addMember(db, owner, input)
   const member = path.match(/^\/v1\/team\/members\/([^/]+)$/)
   if (member && method === 'DELETE' && uuid(member[1])) {
@@ -145,8 +155,8 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
   const id = match[1]
   if (method === 'GET') {
     const row = await db.read(
-      `SELECT r.id,r.vault_id,r.environment,r.version,${membersFor} AS member_ids,r.owner_wrapped
-       FROM team_resources r WHERE r.id=? AND r.owner_id=?`, id, owner,
+      `SELECT r.id,r.vault_id,r.environment,r.version,${membersFor} AS member_ids,r.owner_wrapped,d.member_ids AS direct_ids
+       FROM team_resources r LEFT JOIN team_resource_direct d ON d.resource_id=r.id WHERE r.id=? AND r.owner_id=?`, id, owner,
     ).first()
     if (!row) throw 404
     return { ...asResource(row), ownerWrapped: row.owner_wrapped }
@@ -156,14 +166,25 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
   if (!uuid(ifMatch)) throw 409
   if (method === 'DELETE') {
     return write(db.authorized(
-      'DELETE FROM team_resources WHERE id=? AND owner_id=? AND version=?', id, owner, ifMatch,
+      `DELETE FROM team_resources WHERE id=? AND owner_id=? AND version=?
+       AND NOT EXISTS(SELECT 1 FROM team_resource_direct WHERE resource_id=team_resources.id)
+       AND NOT EXISTS(SELECT 1 FROM team_groups g,json_each(g.resource_ids) j
+         WHERE g.owner_id=team_resources.owner_id AND j.value=team_resources.id)`, id, owner, ifMatch,
     ))
+  }
+  if (input && Object.hasOwn(input, 'directIds')) {
+    const { directIds, ...resource } = input
+    if (resource.id !== id) throw 422
+    const state = await overview(db, owner)
+    if (!state.groups.some((g) => g.resourceIds.includes(id))) throw 409
+    return rewrite(db, state, state.groups, [{ previousVersion: ifMatch, directIds, resource }], null)
   }
   const envelopes = validateResource(input)
   if (input.id !== id) throw 422
   return write(db.authorized(
     `UPDATE team_resources SET version=?,owner_wrapped=?,envelopes=?
-     WHERE id=? AND owner_id=? AND version=? AND vault_id=? AND environment=? AND ${allowed}`,
+     WHERE id=? AND owner_id=? AND version=? AND vault_id=? AND environment=? AND ${allowed}
+       AND NOT EXISTS(SELECT 1 FROM team_resource_direct WHERE resource_id=team_resources.id)`,
     input.version, input.ownerWrapped, envelopes,
     id, owner, ifMatch, input.vaultId, input.environment, input.version, envelopes, owner,
   ))
@@ -288,4 +309,187 @@ async function historyPage(db, u, params, changes) {
     return { ...event, kind: row.kind, granted: JSON.parse(row.granted), removed: JSON.parse(row.removed) }
   })
   return { orgId: u.id, data, through, next: results.length > 100 ? data.at(-1).seq : null }
+}
+
+function ids(list) {
+  if (!Array.isArray(list) || list.length > 32 || !list.every(uuid) || new Set(list).size !== list.length)
+    throw 422
+  return list
+}
+
+function sameIds(list, expected) {
+  return list.length === expected.size && list.every((id) => expected.has(id))
+}
+
+async function changeGroup(db, owner, method, id, input, ifMatch) {
+  if (method !== 'POST') {
+    if (!ifMatch) throw 428
+    if (!uuid(ifMatch)) throw 409
+  }
+  const deleting = method === 'DELETE'
+  shape(input, deleting ? ['updates'] : ['id', 'version', 'wrapped', 'memberIds', 'resourceIds', 'updates'])
+  if (!Array.isArray(input.updates) || input.updates.length > 64) throw 422
+  if (!deleting) {
+    if (!uuid(input.id) || (id && id !== input.id) || !uuid(input.version) || !wrapped(input.wrapped, 4096)) throw 422
+    ids(input.memberIds)
+    ids(input.resourceIds)
+  }
+  const state = await overview(db, owner)
+  const groupId = id ?? input.id
+  const previous = state.groups.find((g) => g.id === groupId)
+  if (method === 'POST' ? previous : !previous || previous.version !== ifMatch) throw 409
+  const next = deleting ? null : {
+    id: groupId, version: input.version, wrapped: input.wrapped, memberIds: input.memberIds, resourceIds: input.resourceIds,
+  }
+  const pending = new Set([...(previous?.resourceIds ?? []), ...(next?.resourceIds ?? [])])
+  for (const update of input.updates) {
+    if (!pending.delete(update?.resource?.id)) throw 409
+  }
+  if (pending.size) throw 409
+  if (JSON.stringify(input).length > 8388608) throw 413
+  const groups = state.groups.filter((g) => g.id !== groupId)
+  if (next) groups.push(next)
+  return rewrite(db, state, groups, input.updates, { id: groupId, previous, next })
+}
+
+function groupStatement(db, owner, { id, previous, next }) {
+  if (!next) return db.authorized(
+    'DELETE FROM team_groups WHERE owner_id=? AND id=? AND version=?', owner, id, previous.version,
+  )
+  const args = [next.version, next.wrapped, JSON.stringify(next.memberIds), JSON.stringify(next.resourceIds)]
+  if (!previous) return db.authorized(
+    `INSERT INTO team_groups(id,version,wrapped,member_ids,resource_ids,owner_id)
+     SELECT ?,?,?,?,?,id FROM owner WHERE id=?
+     AND NOT EXISTS(SELECT 1 FROM team_group_versions WHERE group_id=? AND owner_id=?)`,
+    id, ...args, owner, id, owner,
+  )
+  return db.authorized(
+    `UPDATE team_groups SET version=?,wrapped=?,member_ids=?,resource_ids=?
+     WHERE owner_id=? AND id=? AND version=?`,
+    ...args, owner, id, previous.version,
+  )
+}
+
+// These statements never store data. A conditional no-op must abort the batch
+// just like a thrown SQL error, including when a session expires mid-operation.
+function conflictIf(db, condition, ...args) {
+  return db('INSERT INTO team_group_guard(conflict) SELECT 1 WHERE ' + condition, ...args)
+}
+
+function resourceBatch(db, owner, rows) {
+  // Pair resources to fit even a disjoint swap of two 32-resource sets in
+  // 32 statements. Bind each encrypted value once, never a combined large row.
+  const values = rows.map(() => '(?,?,?,?,?,?,?)').join(',')
+  return db.authorized(
+    `WITH patch(rid,prior,fresh,vault,scope,wrapped,boxes) AS (VALUES ${values})
+     UPDATE team_resources AS r SET version=p.fresh,owner_wrapped=p.wrapped,envelopes=p.boxes
+     FROM patch p WHERE r.owner_id=? AND r.id=p.rid AND r.version=p.prior
+       AND r.vault_id=p.vault AND r.environment=p.scope`,
+    ...rows.flat(), owner,
+  )
+}
+
+async function rewrite(db, state, groups, updates, change) {
+  const owner = state.orgId
+  const members = new Map(state.members.map((m) => [m.id, m]))
+  const time = Date.now()
+  const active = (m) => m?.active && (m.expiresAt == null || m.expiresAt > time)
+  const live = (id) => {
+    const m = members.get(id)
+    return active(m) && (m.kind === 'employee' || active(members.get(m.sponsorId)))
+  }
+  const recipients = new Set(change?.next?.memberIds ?? [])
+  if (![...recipients].every(live)) throw 409
+  const versions = new Set()
+  const checks = []
+  const rows = []
+  for (const update of updates) {
+    shape(update, ['previousVersion', 'directIds', 'resource'])
+    const { previousVersion, directIds, resource } = update
+    const boxes = validateResource(resource)
+    ids(directIds)
+    const { id, version, vaultId, environment, ownerWrapped, envelopes } = resource
+    const before = state.resources.find((r) => r.id === id)
+    if (!before || before.version !== previousVersion || before.vaultId !== vaultId ||
+        before.environment !== environment || versions.has(version) || previousVersion === version) throw 409
+    versions.add(version)
+    // A group operation cannot change live direct grants, including a direct
+    // grant that also arrives through a group. A standalone PUT may edit them.
+    if (!directIds.every(live)) throw 409
+    if (change && !sameIds(directIds, new Set((before.directIds ?? before.memberIds).filter(live)))) throw 409
+    const linked = groups.filter((g) => g.resourceIds.includes(id))
+    const expected = new Set(directIds)
+    for (const g of linked) for (const member of g.memberIds) if (live(member)) expected.add(member)
+    if (!sameIds(envelopes.map((e) => e.memberId), expected)) throw 409
+    for (const member of expected) recipients.add(member)
+    checks.push({ id, previousVersion, version, directIds: linked.length ? directIds : null })
+    rows.push([id, previousVersion, version, vaultId, environment, ownerWrapped, boxes])
+  }
+  // All changes to membership of a linked group necessarily advance each
+  // affected resource's version. Pinning those versions also pins its other groups.
+  const patch = JSON.stringify(checks)
+  const statements = []
+  if (change) {
+    const { id, previous, next } = change
+    statements.push(conflictIf(db,
+      `(SELECT version FROM team_groups WHERE owner_id=? AND id=?) IS NOT ?
+       OR EXISTS(SELECT 1 FROM team_group_versions WHERE version=?)`,
+      owner, id, previous?.version ?? null, next?.version ?? null,
+    ))
+    statements.push(groupStatement(db, owner, change))
+  }
+  if (rows.length) {
+    statements.push(conflictIf(db,
+      `EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN team_resources r
+        ON r.id=json_extract(j.value,'$.id') AND r.owner_id=?
+        WHERE r.version IS NOT json_extract(j.value,'$.previousVersion')
+        OR EXISTS(SELECT 1 FROM team_versions v WHERE v.version=json_extract(j.value,'$.version')))`,
+      patch, owner,
+    ))
+    for (let i = 0; i < rows.length; i += 2) statements.push(resourceBatch(db, owner, rows.slice(i, i + 2)))
+    statements.push(db.authorized(
+      `DELETE FROM team_resource_direct WHERE resource_id IN (
+        SELECT r.id FROM team_resources r JOIN json_each(?) j ON r.id=json_extract(j.value,'$.id')
+        WHERE r.owner_id=? AND json_extract(j.value,'$.directIds') IS NULL)`, patch, owner,
+    ))
+    statements.push(db.authorized(
+      `INSERT OR REPLACE INTO team_resource_direct(resource_id,member_ids)
+       SELECT r.id,json_extract(j.value,'$.directIds') FROM team_resources r
+       JOIN json_each(?) j ON r.id=json_extract(j.value,'$.id')
+       WHERE r.owner_id=? AND json_extract(j.value,'$.directIds') IS NOT NULL`, patch, owner,
+    ))
+    statements.push(conflictIf(db,
+      `EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN team_resources r
+        ON r.id=json_extract(j.value,'$.id') AND r.owner_id=?
+        LEFT JOIN team_resource_direct d ON d.resource_id=r.id
+        WHERE r.version IS NOT json_extract(j.value,'$.version')
+          OR d.member_ids IS NOT json_extract(j.value,'$.directIds')
+          OR NOT EXISTS(SELECT 1 FROM team_versions v WHERE v.owner_id=r.owner_id
+            AND v.resource_id=r.id AND v.version=r.version)
+          OR NOT EXISTS(SELECT 1 FROM team_changes c WHERE c.owner_id=r.owner_id
+            AND c.resource_id=r.id AND c.version=r.version AND c.kind='update'))`,
+      patch, owner,
+    ))
+  }
+  if (change) {
+    const { id, next } = change
+    statements.push(conflictIf(db,
+      `(SELECT version FROM team_groups WHERE owner_id=? AND id=?) IS NOT ?
+       OR (? IS NOT NULL AND NOT EXISTS(SELECT 1 FROM team_group_versions
+         WHERE owner_id=? AND group_id=? AND version=?))`,
+      owner, id, next?.version ?? null, next?.version ?? null, owner, id, next?.version ?? null,
+    ))
+  }
+  statements.push(conflictIf(db,
+    `EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(
+      SELECT 1 FROM team_active_members m WHERE m.owner_id=? AND m.id=j.value))`,
+    JSON.stringify([...recipients]), owner,
+  ))
+  try {
+    await db.batch(statements)
+  } catch (error) {
+    if (String(error).includes('team_group_conflict') || String(error?.cause).includes('team_group_conflict')) throw 409
+    throw error
+  }
+  return { ok: true }
 }

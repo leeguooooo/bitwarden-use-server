@@ -383,3 +383,205 @@ test('empty permission history remains explicitly unknown in Chinese and Japanes
   assert.ok(logs.some(row=>row.includes('不明')))
   assert.ok(logs.includes('配信記録なし'))
 })
+
+function readerFixture(t) {
+  const state = setup(t)
+  const {snapshot,api,writes} = state
+  const reader = { ...members[0], id:id(), label:'Synthetic reader' }
+  const group = {id:id(),version:id(),label:'Team A',memberIds:[guest],resourceIds:[record]}
+  snapshot.members.push(reader)
+  snapshot.groups = [group]
+  snapshot.resources[0].directIds = [employee]
+  snapshot.resources[0].memberIds = [employee,guest]
+  const calls = []
+  api.overview = async options => { calls.push(options); return snapshot }
+  api.putGroup = async input => {
+    assert.equal(input.previous,input.previous ? group : null)
+    writes.push(input)
+    return {id:input.previous?.id ?? id(),version:id(),...input}
+  }
+  api.removeGroup = async previous => {
+    assert.equal(previous,group)
+    writes.push(previous)
+  }
+  return {...state,reader,group,calls}
+}
+
+test('group grammar allows IDs only; listing shows scoped recipients without decrypting the resource', async t => {
+  const {run,logs,api,calls,group,snapshot}=readerFixture(t)
+  for (const args of [
+    ['group-create','Ops'], ['group-list',secret], ['group-add',group.id,link],
+    ['group-delete',group.id,'--yes'], ['group-drop',group.id],
+    ['group-attach',group.id,'demo'], ['group-detach',group.id,record,guest],
+  ]) await assert.rejects(run(args),/Invalid/)
+  assert.equal(calls.length,0)
+  api.read=async()=>assert.fail('must not fetch values')
+  for (const [lang,label] of [['en','Reader groups'],['zh','读者组'],['ja','閲覧グループ']]) {
+    assert.ok(teamHelp(lang).includes('team group-drop'))
+    logs.length=0
+    await run(['group-list'],[],lang)
+    assert.ok(logs[0].includes(label))
+    assert.ok(logs.some(row=>row.includes(group.id) && row.includes(group.version)))
+    assert.ok(logs.some(row=>row.includes(record) && row.includes('staging')))
+    assert.ok(logs.some(row=>row.includes(guest)))
+  }
+  snapshot.groups[0].label=link
+  await assert.rejects(run(['group-list']),/not confirmed/)
+  snapshot.groups[0].label=token
+  await run(['group-list'])
+  await run(['list'])
+  assert.ok(logs.some(row=>row.startsWith('Direct recipients') && row.includes(employee) && !row.includes(guest)))
+})
+
+test('group mutations confirm the exact verb, use one original snapshot and preserve its contents', async t => {
+  const {run,group,reader,snapshot,writes,calls}=readerFixture(t)
+  const extra = {...resource,id:id(),version:id(),memberIds:[]}
+  snapshot.resources.push(extra)
+  const before=structuredClone(snapshot)
+  const commands=[
+    ['group-create'],['group-add',group.id,reader.id],['group-drop',group.id,guest],
+    ['group-attach',group.id,extra.id],['group-detach',group.id,record],['group-delete',group.id],
+  ]
+  for (const args of commands) {
+    const input = args[0]==='group-create'?['Ops']:[]
+    await assert.rejects(run(args,[...input,'cancel']),/Canceled/)
+    await run(args,[...input,args[0]])
+  }
+  assert.equal(writes.length,commands.length)
+  assert.deepEqual(writes[0],{previous:null,label:'Ops',memberIds:[],resourceIds:[]})
+  assert.deepEqual(writes[1].memberIds,[guest,reader.id])
+  assert.deepEqual(writes[2].memberIds,[])
+  assert.deepEqual(writes[3].resourceIds,[record,extra.id])
+  assert.deepEqual(writes[4].resourceIds,[])
+  for (const row of writes.slice(1,5)) assert.equal(row.previous,group)
+  assert.equal(writes[5],group)
+  assert.deepEqual(snapshot,before)
+  assert.deepEqual(calls,commands.flatMap(()=>[{history:false},{history:false}]))
+})
+
+test('group impact distinguishes membership loss, direct access and overlapping groups', async t => {
+  const {run,group,snapshot,logs}=readerFixture(t)
+  await run(['group-drop',group.id,guest],['group-drop'])
+  assert.ok(logs.some(row=>row.startsWith('Readers losing access') && row.includes(guest)))
+  snapshot.resources[0].directIds.push(guest)
+  logs.length=0
+  await run(['group-detach',group.id,record],['group-detach'])
+  assert.ok(logs.some(row=>row.startsWith('Retained via') && row.includes(guest)))
+  assert.ok(!logs.some(row=>row.startsWith('Readers losing access') && row.includes(guest)))
+  snapshot.resources[0].directIds=[employee]
+  snapshot.groups.push({...group,id:id(),version:id(),label:'Other group'})
+  logs.length=0
+  await run(['group-delete',group.id],['group-delete'])
+  assert.ok(logs.some(row=>row.startsWith('Retained via') && row.includes(guest)))
+  assert.ok(logs.some(row=>row.includes('resources themselves remain')))
+})
+
+test('editing grouped variables never promotes inherited users or falsely claims direct revocation', async t => {
+  const {run,reader,snapshot,group,writes,logs}=readerFixture(t)
+  const row=snapshot.resources[0]
+  await run(['set',record],['TOKEN',secret,secret,'set'])
+  await run(['unset',record],['OTHER','unset'])
+  await run(['grant',record,reader.id],['grant'])
+  await run(['deny',record,employee],['deny'])
+  assert.deepEqual(writes.map(w=>w.memberIds),[[employee],[employee],[employee,reader.id],[]])
+  assert.ok(writes.every(w=>w.previous===row))
+  assert.ok(logs.some(line=>line.startsWith('Remaining recipients') && line.includes(guest)))
+  await assert.rejects(run(['grant',record,guest]),/group-list/)
+  await assert.rejects(run(['deny',record,guest]),/group-list/)
+  row.directIds.push(guest)
+  await assert.rejects(run(['deny',record,guest]),/group-list/)
+  await assert.rejects(run(['remove',record]),/group-detach/)
+  assert.ok(logs.some(line=>line.includes(group.id)))
+  delete row.directIds
+  await assert.rejects(run(['set',record]),/not confirmed/)
+  assert.equal(writes.length,4)
+})
+
+test('inactive, inconsistent, duplicate and over-capacity group requests cannot broaden access', async t => {
+  const {run,reader,group,snapshot,writes}=readerFixture(t)
+  for (const label of ['',link,'x'.repeat(101),'untrusted\nname'])
+    await assert.rejects(run(['group-create'],[label]),/Invalid/)
+  await assert.rejects(run(['group-add',group.id,retired]),/Invalid/)
+  await assert.rejects(run(['group-add',group.id,guest]),/Invalid/)
+  await assert.rejects(run(['group-drop',group.id,employee]),/Invalid/)
+  await assert.rejects(run(['group-attach',group.id,record]),/Invalid/)
+  await assert.rejects(run(['group-detach',group.id,id()]),/unique/)
+  group.memberIds.push(retired)
+  await run(['group-add',group.id,reader.id],['group-add'])
+  assert.deepEqual(writes[0].memberIds,[guest,reader.id])
+  group.memberIds=[guest]
+  for (let i=0;i<30;i++) {
+    const member={...reader,id:id()}
+    snapshot.members.push(member)
+    snapshot.resources[0].memberIds.push(member.id)
+    snapshot.resources[0].directIds.push(member.id)
+  }
+  await assert.rejects(run(['group-add',group.id,reader.id]),/32 active readers/)
+  group.memberIds.push(guest)
+  await assert.rejects(run(['group-delete',group.id]),/not confirmed/)
+  assert.equal(writes.length,1)
+})
+
+test('real team-client accepts the original group object, rewraps inherited access and leaves no direct grant', async t => {
+  const {run,vault}=setup(t)
+  const ownerKey=random(64)
+  const state={orgId,members:[],groups:[],resources:[],events:[]}
+  let body
+  function applyResource(input,directIds) {
+    body=input
+    const {id,version,vaultId,environment,envelopes}=input
+    const row={id,version,vaultId,environment,memberIds:envelopes.map(e=>e.memberId)}
+    if (directIds) row.directIds=directIds
+    state.resources=[row]
+  }
+  vault.team=async()=>teamClient(vault,()=>ownerKey)
+  vault.request=async (path,method,input,headers)=>{
+    if (path==='/v1/team' && method==='GET') return structuredClone(state)
+    if (path==='/v1/team/members' && method==='POST') {
+      state.members.push({...input,active:true})
+      return {ok:true}
+    }
+    if (path==='/v1/team/resources' && method==='POST') {
+      applyResource(input)
+      return {ok:true}
+    }
+    if (path==='/v1/team/resources/'+body.id) {
+      if (method==='GET') return {...state.resources[0],ownerWrapped:body.ownerWrapped}
+      if (method==='PUT') {
+        assert.equal(headers['if-match'],body.version)
+        applyResource(input,input.directIds)
+        return {ok:true}
+      }
+    }
+    if (path==='/v1/team/groups' || path==='/v1/team/groups/'+state.groups[0]?.id) {
+      if (method!=='POST') assert.equal(headers['if-match'],state.groups[0].version)
+      const {updates,...group}=input
+      state.groups=method==='DELETE'?[]:[group]
+      for (const update of updates) {
+        assert.equal(update.previousVersion,body.version)
+        applyResource(update.resource,group.resourceIds?.length ? update.directIds : undefined)
+      }
+      return {ok:true}
+    }
+    throw Error()
+  }
+  try {
+    await (await vault.team()).invite({label:'Synthetic'})
+    const memberId=state.members[0].id
+    await run(['create'],['demo','staging','TOKEN',secret,secret,'create'])
+    await run(['group-create'],['Readers','group-create'])
+    const groupId=state.groups[0].id
+    await run(['group-add',groupId,memberId],['group-add'])
+    await run(['group-attach',groupId,body.id],['group-attach'])
+    assert.deepEqual(state.resources[0].directIds,[])
+    assert.deepEqual(state.resources[0].memberIds,[memberId])
+    await run(['set',body.id],['TOKEN',secret,secret,'set'])
+    assert.deepEqual(state.resources[0].directIds,[])
+    assert.deepEqual(state.resources[0].memberIds,[memberId])
+    await run(['group-delete',groupId],['group-delete'])
+    assert.deepEqual(state.resources[0].memberIds,[])
+    assert.equal(state.resources[0].directIds,undefined)
+    assert.equal(state.groups.length,0)
+    assert.ok(!JSON.stringify([state,body]).includes(secret))
+  } finally { ownerKey.fill(0) }
+})

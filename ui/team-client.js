@@ -120,6 +120,130 @@ export function teamClient(vault,getKey) {
     check(new Set(r.memberIds).size===r.memberIds.length)
     return ['team-resource-v1',orgId,r.id,r.version,r.vaultId,r.environment,[...r.memberIds].sort()]
   }
+  // Authenticate both grant sources. Otherwise an inherited reader could
+  // silently become a direct reader the next time a resource is saved.
+  function ids(values) {
+    check(Array.isArray(values) && values.length<=32 && values.every(isId))
+    check(new Set(values).size===values.length)
+    return [...values].sort()
+  }
+  function groupBinding(orgId,g) {
+    check(isId(g.id) && isId(g.version))
+    return ['team-group-v1',orgId,g.id,g.version,ids(g.memberIds),ids(g.resourceIds)]
+  }
+  function related(groups,id) {
+    return groups.filter(g=>g.resourceIds.includes(id))
+  }
+  function binding(orgId,resource,groups) {
+    const attached=related(groups,resource.id)
+    const original=resourceBinding(orgId,resource)
+    if (!attached.length) {
+      check(resource.directIds===undefined)
+      return original
+    }
+    return ['grouped-v1',original,ids(resource.directIds),attached.map(g=>g.id).sort()]
+  }
+  function labelValue(value) {
+    check(typeof value==='string' && value.length<=100 && value.trim() && !/[\p{Cc}\p{Cf}]/u.test(value))
+    return value.trim()
+  }
+  async function groupList(result) {
+    const groups=[]
+    const seen=new Set()
+    for (const row of result.groups || []) {
+      check(!seen.has(row.id))
+      seen.add(row.id)
+      const {label}=await unpack(groupBinding(result.orgId,row),row.wrapped)
+      groups.push({id:row.id,version:row.version,label:labelValue(label),
+        memberIds:ids(row.memberIds),resourceIds:ids(row.resourceIds)})
+    }
+    return groups
+  }
+  function activeIds(members) {
+    const now=Date.now()
+    const current=m=>m.active && (m.expiresAt===null || m.expiresAt>now)
+    const staff=new Set(members.filter(m=>m.kind==='employee' && current(m)).map(m=>m.id))
+    return new Set(members.filter(m=>current(m) && (m.kind==='employee' ||
+      (m.kind==='guest' && staff.has(m.sponsorId)))).map(m=>m.id))
+  }
+  async function contents(orgId,resource,groups) {
+    check(validResource(resource))
+    const row=await request('/resources/'+resource.id)
+    const signed=binding(orgId,resource,groups)
+    check(JSON.stringify(binding(orgId,row,groups))===JSON.stringify(signed))
+    const fields=await unpack(signed,row.ownerWrapped)
+    verifyFields(fields)
+    return fields
+  }
+  async function encryptResource(state,r,fields,directIds,groups) {
+    const {orgId,members}=state
+    const active=activeIds(members)
+    const attached=related(groups,r.id)
+    check(directIds.every(id=>active.has(id)))
+    const inherited=attached.flatMap(g=>g.memberIds).filter(id=>active.has(id))
+    const memberIds=ids([...new Set([...directIds,...inherited])])
+    const row={...r,memberIds,...(attached.length ? {directIds} : {})}
+    verifyFields(fields)
+    const plain=utf8.encode(JSON.stringify(fields))
+    try {
+      const ownerWrapped=await pack(binding(orgId,row,groups),JSON.parse(decode(plain)))
+      const envelopes=[]
+      for (const memberId of memberIds) {
+        const m=members.find(member=>member.id===memberId)
+        const {secret}=await memberData(orgId,m)
+        const ciphertext=await encryptFor(secret,context(orgId,m.id,r),plain)
+        envelopes.push({memberId,ciphertext})
+      }
+      const input={...r,ownerWrapped,envelopes}
+      check(JSON.stringify(input).length<=524288)
+      return {input,row}
+    } finally { plain.fill(0) }
+  }
+  // Keep the authenticated state private. Never trust a mutated copy passed
+  // back from the UI as the list of previous recipients.
+  let snapshot
+  let issuedGroups=new WeakMap()
+  async function changeGroup(previous, draft) {
+    const state=snapshot
+    check(state && Array.isArray(state.groups))
+    const before=previous ? issuedGroups.get(previous) : null
+    check(!previous || before)
+    const active=activeIds(state.members)
+    const after=draft ? {
+      id:before?.id || crypto.randomUUID(),version:crypto.randomUUID(),label:labelValue(draft.label),
+      memberIds:ids(draft.memberIds).filter(id=>active.has(id)),resourceIds:ids(draft.resourceIds),
+    } : null
+    check(before || after)
+    if (after) check(draft.memberIds.every(id=>active.has(id) || before?.memberIds.includes(id)))
+    const groups=state.groups.filter(g=>g.id!==before?.id)
+    if (after) groups.push(after)
+    const impacted=new Set([...(before?.resourceIds||[]),...(after?.resourceIds||[])])
+    const updates=[]
+    let total=0
+    for (const id of impacted) {
+      const original=state.resources.find(r=>r.id===id)
+      check(original)
+      const fields=await contents(state.orgId,original,state.groups)
+      const directIds=ids(original.directIds ?? original.memberIds).filter(id=>active.has(id))
+      const r={id,version:crypto.randomUUID(),vaultId:original.vaultId,environment:original.environment}
+      const {input}=await encryptResource(state,r,fields,directIds,groups)
+      const update={previousVersion:original.version,directIds,resource:input}
+      total+=JSON.stringify(update).length
+      check(total<=8388608)
+      updates.push(update)
+    }
+    const input={updates}
+    if (after) {
+      const {id,version,memberIds,resourceIds,label}=after
+      Object.assign(input,{id,version,memberIds,resourceIds,
+        wrapped:await pack(groupBinding(state.orgId,after),{label})})
+    }
+    check(snapshot===state && JSON.stringify(input).length<=8388608)
+    const path='/groups'+(before?'/'+before.id:'')
+    snapshot=null
+    await request(path, after ? (before?'PUT':'POST') : 'DELETE',input,before?.version)
+    return after || {ok:true}
+  }
   const isId = value => typeof value === 'string' && uuid.test(value)
   function auditRow(row, changes) {
     const { seq, memberId, resourceId, version, at } = row
@@ -193,11 +317,15 @@ export function teamClient(vault,getKey) {
         members.push({id,kind,sponsorId,active,expiresAt,label})
       }
       getKey()
-      return {orgId,members,resources,events,eventCount,eventThrough,changes,changeCount,changeThrough}
+      const groups=await groupList(result)
+      getKey()
+      snapshot={orgId,members:result.members,resources:structuredClone(resources),groups:structuredClone(groups)}
+      issuedGroups=new WeakMap(groups.map((g,i)=>[g,snapshot.groups[i]]))
+      return {orgId,members,resources,groups,events,eventCount,eventThrough,changes,changeCount,changeThrough}
     },
     async invite({label,kind='employee',sponsorId=null,expiresAt=null}) {
       validOrigin(vault.origin)
-      check(typeof label==='string' && label.trim().length && label.length<=100)
+      label=labelValue(label)
       const {orgId}=await request()
       check(uuid.test(orgId))
       const id=crypto.randomUUID()
@@ -213,39 +341,27 @@ export function teamClient(vault,getKey) {
       check(uuid.test(id))
       return request('/members/'+id,'DELETE')
     },
+    putGroup(options) { return changeGroup(options.previous || null, options) },
+    removeGroup(previous) { return changeGroup(previous,null) },
     async read(resource) {
-      check(validResource(resource))
-      const {orgId}=await request()
-      const row=await request('/resources/'+resource.id)
-      check(JSON.stringify(resourceBinding(orgId,row))===JSON.stringify(resourceBinding(orgId,resource)))
-      const fields=await unpack(resourceBinding(orgId,resource),row.ownerWrapped)
-      verifyFields(fields)
-      return fields
+      const state=await request()
+      return contents(state.orgId,resource,await groupList(state))
     },
     async put({vaultId,environment,fields,memberIds,previous=null}) {
-      check(Array.isArray(memberIds) && memberIds.length<=32 && memberIds.length===new Set(memberIds).size)
+      const directIds=ids(memberIds)
       check(!previous || (validResource(previous) && vaultId===previous.vaultId && environment===previous.environment))
-      memberIds=[...memberIds]
       const r={id:previous?.id || crypto.randomUUID(),vaultId,environment,version:crypto.randomUUID()}
       check(validResource(r))
-      verifyFields(fields)
-      const plain=utf8.encode(JSON.stringify(fields))
-      try {
-        const {orgId,members}=await request()
-        const ownerWrapped=await pack(resourceBinding(orgId,{...r,memberIds}),JSON.parse(decode(plain)))
-        const envelopes=[]
-        for (const memberId of memberIds) {
-          const m=members.find(member=>member.id===memberId && member.active)
-          check(m)
-          const {secret}=await memberData(orgId,m)
-          const ciphertext=await encryptFor(secret,context(orgId,m.id,r),plain)
-          envelopes.push({memberId,ciphertext})
-        }
-        const input={...r,ownerWrapped,envelopes}
-        check(JSON.stringify(input).length<=524288)
-        await request('/resources'+(previous?'/'+r.id:''),previous?'PUT':'POST',input,previous?.version)
-        return {...r,memberIds:[...memberIds]}
-      } finally { plain.fill(0) }
+      const state=await request()
+      const groups=await groupList(state)
+      if (previous && (previous.directIds || related(groups,r.id).length)) {
+        await contents(state.orgId,previous,groups)
+      }
+      const {input,row}=await encryptResource(state,r,fields,directIds,groups)
+      if (row.directIds) input.directIds=directIds
+      check(JSON.stringify(input).length<=524288)
+      await request('/resources'+(previous?'/'+r.id:''),previous?'PUT':'POST',input,previous?.version)
+      return row
     },
     async remove(resource) {
       check(validResource(resource))

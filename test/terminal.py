@@ -78,6 +78,10 @@ with tempfile.TemporaryDirectory() as home:
             resource = identifier(created)
             assert b'DEMO_KEY' not in created
             drive(['team','list'],auth,resource)
+            group = identifier(drive(['team','group-create'],auth+[('组名（隐藏输入）','Example'),('确认请输入 group-create','group-create')],'已完成'))
+            drive(['team','group-attach',group,resource],auth+[('确认请输入 group-attach','group-attach')],'已完成')
+            drive(['team','group-list'],auth,resource)
+            drive(['team','group-delete',group],auth+[('确认请输入 group-delete','group-delete')],'已完成')
             drive(['team','remove',resource],auth+[('确认请输入 remove','remove')],'已完成')
             for bucket in ('archive','trash'):
                 drive([bucket, 'move', item], auth + [('输入 '+bucket+' 确认',bucket)], '已将')
