@@ -1893,3 +1893,9 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .stepFill button { flex:1 1 auto; min-height:40px; font-size:14px; }
 
 #useCurrentSite { width:100%; padding:8px 12px; overflow-wrap:anywhere; white-space:normal; font-size:13px; }
+#tagSettings { min-width: 0; border: 0; margin: 0; padding: 0; }
+#tagSettings select { width: 100%; max-width: 100%; }
+#tagItems { max-height: 32dvh; overflow: auto; overscroll-behavior: contain; }
+#tagItems label { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding-block: 8px; margin: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#tagItems small { grid-column: 2; }
+#tagStatus { overflow-wrap: anywhere; }

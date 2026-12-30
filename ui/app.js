@@ -34,7 +34,7 @@ let paused,
   report = review([])
 import { Vault } from './client.js'
 import { generatePassword } from './generate.js'
-import { compareDocuments, search, matches, migrate, tagsFor, updateLoginPassword } from './tools.js'
+import { compareDocuments, search, matches, migrate, tagsFor, tagPlan, tagTree, updateLoginPassword } from './tools.js'
 import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
@@ -189,6 +189,7 @@ function resetTimer() {
 }
 let sessionCheck
 function lock(automatic = false) {
+  clearTags()
   clearLargeType()
   clearTimeout(sessionCheck)
   $('folderFilter').replaceChildren()
@@ -382,7 +383,7 @@ async function enter() {
   resetTimer()
   $('auth').hidden = true
   $('lock').hidden = $('vault').hidden = $('settings').hidden = false
-  for (const id of ['import', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
+  for (const id of ['import', 'organizeTags', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
   if (!matchMedia('(max-width:680px)').matches) $('query').focus()
   await refresh()
 }
@@ -400,6 +401,7 @@ async function refresh() {
   if (folders.length && (value === '-' || folders.some((f) => f.id === value))) picker.value = value
   if (v !== vault) return
   items = data
+  $('organizeTags').disabled = false
   report = review(items)
   renderStatus(v)
   if (extension) {
@@ -418,6 +420,97 @@ function renderStatus(v) {
       : ''
   $('network').hidden = !$('network').textContent
 }
+let tagBatch
+function clearTags() {
+  tagBatch = null
+  $('tagApply').hidden = false
+  $('tagClose').textContent = t('cancel')
+  $('tagItems').replaceChildren()
+  $('tagSource').replaceChildren()
+  $('tagTarget').value = $('tagStatus').textContent = ''
+  $('tagAll').checked = false
+  $('tagSettings').disabled = $('tagClose').disabled = false
+}
+$('tags').onclose = clearTags
+$('tags').oncancel = event => { if (tagBatch?.busy) event.preventDefault() }
+$('tagClose').onclick = () => $('tags').close()
+$('organizeTags').onclick = () => {
+  if (!vault || vault.offline || tagBatch || $('organizeTags').disabled) return
+  const visible = new Set([...$('rows').querySelectorAll('.row')].map(row => row.dataset.id))
+  const rows = items.filter(item => visible.has(item.id))
+  tagBatch = { rows, busy:false }
+  $('tagAction').value = 'add'
+  for (const {path,count} of tagTree(rows))
+    $('tagSource').append(new Option(path + ' (' + count + ')', path))
+  for (const item of rows) {
+    const box = el('input')
+    box.type = 'checkbox'
+    const label = el('label')
+    label.append(box, el('span', item.name + (item.login?.username ? ' · ' + item.login.username : '')))
+    $('tagItems').append(label)
+  }
+  updateTags()
+  $('tags').showModal()
+}
+function updateTags(event) {
+  if (!tagBatch || tagBatch.busy) return
+  const action = $('tagAction').value
+  $('tagSourceLabel').hidden = action === 'add'
+  $('tagTargetLabel').hidden = action === 'remove'
+  const boxes = [...$('tagItems').querySelectorAll('input')]
+  if (event?.target === $('tagAll')) for (const box of boxes) box.checked = $('tagAll').checked
+  $('tagAll').checked = !!boxes.length && boxes.every(box => box.checked)
+  const selected = tagBatch.rows.filter((_,i) => boxes[i].checked)
+  tagBatch.plan = []
+  try {
+    if (selected.length) tagBatch.plan = tagPlan(selected, action, $('tagSource').value, $('tagTarget').value.trim())
+    $('tagStatus').textContent = t('tagPreview',{count:tagBatch.plan.length,total:selected.length})
+  } catch {
+    $('tagStatus').textContent = t('tagInvalid')
+  }
+  const changes = new Map(tagBatch.plan.map(item => [item.id, item]))
+  for (const [i,box] of boxes.entries()) {
+    const row = box.parentElement
+    row.querySelector('small')?.remove()
+    const item = tagBatch.rows[i]
+    const next = changes.get(item.id)
+    if (next) row.append(el('small', (tagsFor(item).join(', ') || '—') + ' → ' + (tagsFor(next).join(', ') || '—')))
+  }
+  $('tagApply').disabled = !tagBatch.plan.length
+}
+$('tagSettings').oninput = updateTags
+$('tagApply').onclick = guard(async () => {
+  const batch = tagBatch, v = vault
+  if (!batch || batch.busy || !v || v.offline) return
+  updateTags()
+  const plan = batch.plan
+  if (!plan.length) return
+  const active = () => batch === tagBatch && v === vault && $('tags').open
+  batch.busy = $('tagSettings').disabled = $('tagClose').disabled = true
+  let count = 0, synced = false
+  try {
+    for (const item of plan) {
+      if (!active()) return
+      $('tagStatus').textContent = t('tagProgress',{count,total:plan.length})
+      await v.save(item)
+      count++
+    }
+  } catch {
+    // Never replay an uncertain write. Refresh before allowing a new selection.
+  } finally {
+    if (active()) {
+      try { await refresh(); synced = true } catch {}
+      if (active()) {
+        if (!synced) $('organizeTags').disabled = true
+        batch.busy = $('tagClose').disabled = false
+        $('tagApply').hidden = true
+        $('tagClose').textContent = t('close')
+        $('tagStatus').textContent = t(count === plan.length ? 'tagDone' : 'tagStopped',
+          {count,total:plan.length,name:plan[count]?.name}) + (synced ? '' : ' ' + t('tagRefresh'))
+      }
+    }
+  }
+})
 $('connect').onclick = () =>
   ask(t('connectTitle'), t('connectBody', { origin: vault.origin }), () =>
     navigator.clipboard.writeText(vault.origin),

@@ -326,3 +326,68 @@ export function updateLoginPassword(item, value, keep, now = new Date()) {
   item.login.password = value
   if (before || value) item.login.passwordRevisionDate = now.toISOString()
 }
+
+// Paths share search's NFC and case folding. A slash always separates levels.
+function checkedPath(path) {
+  if (!path || path.length > 180 || /["\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(path) ||
+      path.split('/').some(part => !part || part !== part.trim())) throw RangeError('Invalid tag path')
+  return path
+}
+export function tagTree(items) {
+  const paths = new Map()
+  for (const item of items) {
+    const seen = new Set()
+    for (const tag of tagsFor(item)) {
+      try { checkedPath(tag) } catch { continue }
+      let path = ''
+      for (const part of tag.split('/')) {
+        path += (path ? '/' : '') + part
+        const id = fold(path)
+        if (seen.has(id)) continue
+        seen.add(id)
+        if (!paths.has(id)) paths.set(id, { path, count: 0 })
+        paths.get(id).count++
+      }
+    }
+  }
+  return [...paths.values()].sort((a,b) => fold(a.path).localeCompare(fold(b.path)))
+}
+export function tagPlan(items, action, source, target) {
+  if (!['add','rename','remove'].includes(action)) throw RangeError()
+  if (action !== 'add') checkedPath(source)
+  if (action !== 'remove') checkedPath(target)
+  const old = action === 'add' ? '' : fold(source)
+  if (action === 'rename' && (fold(target).startsWith(old + '/') || fold(target) === old)) throw RangeError()
+  const plan = []
+  for (const item of items) {
+    const fields = item.fields || []
+    const names = new Set(tagsFor(item).map(fold))
+    let next
+    if (action === 'add') {
+      if (names.has(fold(target))) continue
+      if (fields.length >= 512) throw RangeError()
+      next = [...fields, {type:0, name:'KeyTomo Tag', value:target}]
+    } else {
+      let changed = false
+      next = []
+      for (const field of fields) {
+        const [tag] = tagsFor({fields:[field]})
+        if (!tag || !(fold(tag) === old || fold(tag).startsWith(old + '/'))) {
+          next.push(field)
+          continue
+        }
+        checkedPath(tag)
+        changed = true
+        if (action === 'remove') continue
+        const tail = tag.split('/').slice(source.split('/').length)
+        const value = checkedPath([target,...tail].join('/'))
+        if (names.has(fold(value))) throw RangeError()
+        next.push({...field, value})
+      }
+      if (!changed) continue
+    }
+    if (!item.id || !item.revisionDate) throw RangeError()
+    plan.push({...item, fields:next})
+  }
+  return plan
+}

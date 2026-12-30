@@ -267,6 +267,7 @@
           </div>
           <div class="tools" id="tools">
             <h3><span data-i18n="tools">工具</span></h3>
+            <button id="organizeTags" data-icon="layers"><span data-i18n="organizeTags"></span></button>
             <button id="import" data-icon="import"><span data-i18n="import">导入条目</span></button>
             <button id="connect" data-icon="phone"><span data-i18n="connect">连接设备</span></button>
             <input id="file" type="file" accept=".json,.csv,.1pux,application/json,text/csv" hidden />
@@ -528,6 +529,26 @@
         <button id="cancelImport" data-i18n="cancel"></button>
         <button class="primary" id="pickImport" data-i18n="migrationChoose"></button>
       </div>
+    </dialog>
+    <dialog id="tags" aria-labelledby="tagTitle">
+      <h2 id="tagTitle" data-i18n="organizeTags"></h2>
+      <p data-i18n="tagScope"></p>
+      <fieldset id="tagSettings">
+        <select id="tagAction" aria-labelledby="tagTitle">
+          <option value="add" data-i18n="tagAdd"></option>
+          <option value="rename" data-i18n="tagRename"></option>
+          <option value="remove" data-i18n="tagRemove"></option>
+        </select>
+        <label id="tagSourceLabel" hidden><span data-i18n="tagSource"></span><select id="tagSource"></select></label>
+        <label id="tagTargetLabel"><span data-i18n="tagTarget"></span>
+          <input id="tagTarget" maxlength="180" autocomplete="off" spellcheck="false" />
+        </label>
+        <label><input type="checkbox" id="tagAll" /><span data-i18n="tagAll"></span></label>
+        <div id="tagItems"></div>
+      </fieldset>
+      <p role="status" id="tagStatus"></p>
+      <button id="tagClose" data-i18n="cancel"></button>
+      <button id="tagApply" class="primary" data-i18n="tagApply"></button>
     </dialog>
     <dialog id="confirm" aria-labelledby="prompt">
       <h2 id="prompt"></h2>
