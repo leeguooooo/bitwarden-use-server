@@ -19,6 +19,23 @@ const messages = {
   deleted: ['Resource removed', '资源已删除', '削除済みリソース'],
   receipt: ['Ciphertext delivered', '已交付密文', '暗号文を配信'],
   noReceipt: ['No recorded delivery', '未查到交付记录', '配信記録なし'],
+  sponsored: ['Sponsored guest', '担保访客', '保証対象のゲスト'],
+  invited: ['Member invited', '已邀请成员', 'メンバーを招待'],
+  revoked: ['Membership revoked', '已撤销成员资格', 'メンバーを無効化'],
+  observedMember: ['Member observed at migration', '迁移时观察到成员', '移行時に確認されたメンバー'],
+  observed: ['Assigned at migration', '迁移时观察到授权', '移行時に確認された割り当て'],
+  granted: ['Access granted', '已授予权限', '閲覧権限を付与'],
+  removed: ['Access removed', '已移除授权', '閲覧権限を削除'],
+  unknown: [
+    'Some permission history is unavailable. Earlier grants and removals are unknown.',
+    '授权变更历史不完整，早期授权与移除情况未知。',
+    '権限の変更履歴が不完全です。過去の付与と削除の状況は不明です。',
+  ],
+  distinguish: [
+    'Permission history alone does not show a delivery. Migration records show only the state when observed.',
+    '曾有权限不代表实际领取。迁移记录只表示当时观察到的授权状态。',
+    '権限履歴だけでは配信の有無は分かりません。移行記録は確認時点の状態のみを示します。',
+  ],
   evidence: [
     'Delivery to a link does not prove who decrypted it. A new version does not prove the source value changed.',
     '交付记录无法证明具体是谁解密。版本更新也无法证明来源系统已换值。',
@@ -80,7 +97,7 @@ function translate(lang) {
 
 export function teamHelp(lang) {
   return [
-    '  team events [AFTER [THROUGH]]',
+    '  team events [AFTER [THROUGH]] | team changes [AFTER [THROUGH]]',
     '  team list | team review <MEMBER_ID> | team revoke <MEMBER_ID>',
     '  team invite employee | team invite guest <SPONSOR_ID>',
     '  team create | team set <RESOURCE_ID> | team unset <RESOURCE_ID>',
@@ -99,7 +116,7 @@ const terminal = () => [0, 1, 2].every(fd => tty.isatty(fd))
 export function validTeamArgs(args) {
   if (!Array.isArray(args)) return false
   const [verb, first, second] = args
-  if (verb === 'events') return args.length <= 3 && args.slice(1).every(x =>
+  if (verb === 'events' || verb === 'changes') return args.length <= 3 && args.slice(1).every(x =>
     typeof x==='string' && /^(0|[1-9][0-9]*)$/.test(x) && Number.isSafeInteger(Number(x))) &&
     (second === undefined || Number(first)<=Number(second))
   if (['list','create'].includes(verb)) return args.length === 1
@@ -121,7 +138,7 @@ function display(text) {
 }
 
 function timestamp(value) {
-  if (!Number.isSafeInteger(value)) throw Error()
+  if (!Number.isSafeInteger(value) || value < 0) throw Error()
   return new Date(value).toISOString()
 }
 
@@ -152,23 +169,99 @@ function memberName(m, members, t) {
   return parts.join(' · ')
 }
 
+// Whitelist audit fields. Never serialize arbitrary fields from the server.
+function changeRow({seq, at, kind, memberId, resourceId, version, granted, removed}) {
+  if (!Number.isSafeInteger(seq) || seq < 1) throw Error()
+  timestamp(at)
+  for (const ids of [granted, removed]) {
+    if (!Array.isArray(ids) || ids.length > 32 || !ids.every(uuid) || new Set(ids).size !== ids.length)
+      throw Error()
+  }
+  if (granted.some(id => removed.includes(id))) throw Error()
+  if (memberId !== null) {
+    if (!uuid(memberId) || resourceId !== null || version !== null || granted.length || removed.length ||
+        !['invite', 'revoke', 'baseline'].includes(kind)) throw Error()
+  } else if (!uuid(resourceId) || !uuid(version) || !['create', 'update', 'delete', 'baseline'].includes(kind)) {
+    throw Error()
+  }
+  return {seq, at, kind, memberId, resourceId, version, granted:[...granted], removed:[...removed]}
+}
+
+function auditPage({orgId, data, through, next}, cursor, changes) {
+  if (!uuid(orgId) || !Array.isArray(data) || data.length > 100 || !Number.isSafeInteger(through) ||
+      through < cursor.after || (cursor.through !== undefined && through !== cursor.through)) throw Error()
+  let last = cursor.after
+  const rows = data.map(row => {
+    const {seq, memberId, resourceId, version, at} = row
+    if (!Number.isSafeInteger(seq) || seq <= last || seq > through) throw Error()
+    last = seq
+    if (changes) return changeRow(row)
+    if (!uuid(memberId) || !uuid(resourceId) || !uuid(version)) throw Error()
+    timestamp(at)
+    return {seq, memberId, resourceId, version, at}
+  })
+  if (next !== null && (!rows.length || next !== last || next >= through)) throw Error()
+  return {orgId, through, next, data:rows}
+}
+
 function review(member, snapshot, t) {
-  const {members, resources, events} = snapshot
-  const delivered = events.filter(e => e.memberId === member.id).sort((a,b) => a.at - b.at)
-  const granted = resources.filter(r => r.memberIds.includes(member.id))
-  console.log(memberName(member,members,t))
+  const {members, resources, events, changes} = snapshot
+  const people = [member, ...members.filter(m => m.kind === 'guest' && m.sponsorId === member.id)]
+  const history = new Map(people.map(m => [m.id, {membership:[], items:new Map()}]))
+  const lookup = new Map(resources.map(r => [r.id, r]))
+  function itemFor(person, id) {
+    if (!person.items.has(id)) person.items.set(id, {assigned:false, grants:[], receipts:[]})
+    return person.items.get(id)
+  }
+  for (const r of resources) {
+    for (const id of r.memberIds) {
+      const person = history.get(id)
+      if (person) itemFor(person, r.id).assigned = true
+    }
+  }
+  for (const event of events) {
+    const person = history.get(event.memberId)
+    if (person) itemFor(person, event.resourceId).receipts.push(event)
+  }
+  const rows = (changes ?? []).map(changeRow).sort((a,b) => a.seq - b.seq)
+  let last = 0
+  for (const row of rows) {
+    if (row.seq <= last) throw Error()
+    last = row.seq
+    if (row.memberId) {
+      history.get(row.memberId)?.membership.push(row)
+      continue
+    }
+    for (const action of ['granted','removed']) {
+      for (const id of row[action]) {
+        const person = history.get(id)
+        if (person) itemFor(person, row.resourceId).grants.push({
+          action: row.kind === 'baseline' ? 'observed' : action, at:row.at, version:row.version,
+        })
+      }
+    }
+  }
   console.log(t('evidence'))
-  for (const guest of members.filter(m => m.sponsorId === member.id))
-    console.log(t('guest'), memberName(guest,members,t))
-  if (!delivered.length) console.log(t('noReceipt'))
-  const ids = new Set([...granted.map(r => r.id), ...delivered.map(e => e.resourceId)])
-  for (const id of ids) {
-    const r = resources.find(row => row.id === id)
-    const rows = delivered.filter(e => e.resourceId === id)
-    console.log(t(rows.length ? 'rotate' : 'review'), r ? resourceName(r) : t('deleted') + ' ' + id)
-    if (r && granted.includes(r)) console.log(t('assigned'), t(eligible(member,members) ? 'readable' : 'blocked'))
-    if (!rows.length) console.log(t('noReceipt'))
-    for (const row of rows) console.log(t('receipt'), timestamp(row.at), row.version)
+  console.log(t('distinguish'))
+  for (const m of people) {
+    const {membership, items} = history.get(m.id)
+    console.log(m === member ? memberName(m,members,t) : t('sponsored') + ' · ' + memberName(m,members,t))
+    if (!membership.some(row => row.kind === 'invite') ||
+        (snapshot.changeCount != null && snapshot.changeCount !== rows.length)) console.log(t('unknown'))
+    for (const row of membership) {
+      const label = row.kind === 'baseline' ? 'observedMember' : row.kind === 'invite' ? 'invited' : 'revoked'
+      console.log(t(label), timestamp(row.at))
+    }
+    if (!items.size) console.log(t('noReceipt'))
+    for (const [id, {assigned, grants, receipts}] of items) {
+      const r = lookup.get(id)
+      console.log(t(receipts.length ? 'rotate' : 'review'), r ? resourceName(r) : t('deleted') + ' ' + id)
+      if (assigned) console.log(t('assigned'), t(eligible(m,members) ? 'readable' : 'blocked'))
+      for (const row of grants) console.log(t(row.action), timestamp(row.at), row.version)
+      if (!receipts.length) console.log(t('noReceipt'))
+      for (const row of receipts.sort((a,b) => a.at - b.at))
+        console.log(t('receipt'), timestamp(row.at), row.version)
+    }
   }
 }
 
@@ -188,9 +281,10 @@ export async function teamCommand(args, vault, { ask, lang }) {
   let issuing = false
   try {
     const team = await vault.team()
-    if (verb === 'events') {
-      const result = await team.eventsPage({ after:Number(first ?? 0), through:second===undefined ? undefined : Number(second) })
-      console.log(JSON.stringify(result))
+    if (verb === 'events' || verb === 'changes') {
+      const cursor = {after:Number(first ?? 0), through:second === undefined ? undefined : Number(second)}
+      const result = verb === 'changes' ? await team.changesPage(cursor) : await team.eventsPage(cursor)
+      console.log(JSON.stringify(auditPage(result, cursor, verb === 'changes')))
       return
     }
     const snapshot = await team.overview({history:verb === 'review' || verb === 'revoke'})

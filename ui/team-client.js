@@ -120,44 +120,72 @@ export function teamClient(vault,getKey) {
     check(new Set(r.memberIds).size===r.memberIds.length)
     return ['team-resource-v1',orgId,r.id,r.version,r.vaultId,r.environment,[...r.memberIds].sort()]
   }
-  async function eventsPage({after=0,through,from,until}={}) {
+  const isId = value => typeof value === 'string' && uuid.test(value)
+  function auditRow(row, changes) {
+    const { seq, memberId, resourceId, version, at } = row
+    check(Number.isSafeInteger(at) && at >= 0)
+    if (!changes) {
+      check(isId(memberId) && isId(resourceId) && isId(version))
+      return { seq, memberId, resourceId, version, at }
+    }
+    const { kind, granted, removed } = row
+    for (const list of [granted, removed])
+      check(Array.isArray(list) && list.every(isId) && new Set(list).size === list.length)
+    if (resourceId === null) {
+      check(isId(memberId) && version === null && ['baseline','invite','revoke'].includes(kind))
+      check(!granted.length && !removed.length)
+    } else {
+      check(memberId === null && isId(resourceId) && isId(version))
+      check(['baseline','create','update','delete'].includes(kind))
+      check(!granted.some(id => removed.includes(id)))
+    }
+    return { seq, memberId, resourceId, version, at, kind, granted, removed }
+  }
+  async function auditPage(changes, {after=0,through,from,until}={}) {
     const search=new URLSearchParams()
-    for(const [key,value] of Object.entries({after,through,from,until})) {
-      if(value===undefined)continue
+    for (const [key,value] of Object.entries({after,through,from,until})) {
+      if (value===undefined) continue
       check(Number.isSafeInteger(value) && value>=0)
       search.set(key,String(value))
     }
-    const page=await request('/events?'+search)
-    check(uuid.test(page.orgId) && Array.isArray(page.data) && page.data.length<=100)
+    const page=await request((changes ? '/changes?' : '/events?') + search)
+    check(isId(page.orgId) && Array.isArray(page.data) && page.data.length<=100)
     check(Number.isSafeInteger(page.through) && page.through>=after && (through===undefined || through===page.through))
     let last=after
-    for (const event of page.data) {
-      check(Number.isSafeInteger(event.seq) && event.seq>last && event.seq<=page.through)
-      check(uuid.test(event.memberId) && uuid.test(event.resourceId) && uuid.test(event.version) && Number.isSafeInteger(event.at))
-      last=event.seq
+    const data=page.data.map(row => {
+      check(Number.isSafeInteger(row.seq) && row.seq>last && row.seq<=page.through)
+      last=row.seq
+      return auditRow(row, changes)
+    })
+    check(page.next===null || (data.length===100 && page.next===last))
+    return {orgId:page.orgId,through:page.through,next:page.next,data}
+  }
+  async function loadHistory(changes,orgId,count,through) {
+    check(Number.isSafeInteger(count) && count>=0 && Number.isSafeInteger(through) && through>=count)
+    const rows=[]
+    let after=0
+    while (after!==null && rows.length<count) {
+      const page=await auditPage(changes,{after,through})
+      check(page.orgId===orgId)
+      rows.push(...page.data)
+      after=page.next
     }
-    check(page.next===null || (page.data.length===100 && page.next===last))
-    return {orgId:page.orgId,through:page.through,next:page.next,data:page.data.map(
-      ({seq,memberId,resourceId,version,at})=>({seq,memberId,resourceId,version,at}))}
+    check(rows.length===count && (count===0 || after===null))
+    return rows
   }
   return {
-    eventsPage,
+    eventsPage: options => auditPage(false,options),
+    changesPage: options => auditPage(true,options),
     async overview({history=true}={}) {
       const result=await request()
-      const {orgId,resources,events,eventCount=events.length,eventThrough}=result
-      if (history && eventCount > events.length) {
-        events.length=0
-        let after=0
-        do {
-          const page=await eventsPage({after,through:eventThrough})
-          check(page.orgId===orgId)
-          events.push(...page.data)
-          after=page.next
-          check(events.length<=eventCount)
-        } while (after!==null)
-        check(events.length===eventCount)
-      }
-      check(uuid.test(orgId))
+      const {orgId,resources,eventCount=result.events.length,eventThrough,changeCount,changeThrough}=result
+      check(isId(orgId))
+      const events = history && eventCount>result.events.length
+        ? await loadHistory(false,orgId,eventCount,eventThrough) : result.events
+      // A legacy server cannot supply historical assignments. Do not imply
+      // that an absent log is evidence nobody had access.
+      const changes = history && changeCount!==undefined
+        ? await loadHistory(true,orgId,changeCount,changeThrough) : undefined
       const members=[]
       for (const m of result.members) {
         const {id,kind,sponsorId,active,expiresAt}=m
@@ -165,7 +193,7 @@ export function teamClient(vault,getKey) {
         members.push({id,kind,sponsorId,active,expiresAt,label})
       }
       getKey()
-      return {orgId,members,resources,events,eventCount,eventThrough}
+      return {orgId,members,resources,events,eventCount,eventThrough,changes,changeCount,changeThrough}
     },
     async invite({label,kind='employee',sponsorId=null,expiresAt=null}) {
       validOrigin(vault.origin)

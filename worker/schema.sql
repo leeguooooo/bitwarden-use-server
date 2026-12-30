@@ -271,3 +271,65 @@ CREATE TABLE IF NOT EXISTS team_events (
  member_id TEXT NOT NULL, resource_id TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS team_events_owner ON team_events(owner_id,seq);
+
+-- Separate configuration history from actual deliveries. Never copy an
+-- envelope, token, label or secret into this log, including during upgrades.
+CREATE TABLE IF NOT EXISTS team_changes (
+ seq INTEGER PRIMARY KEY,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER)),
+ kind TEXT NOT NULL CHECK(kind IN ('invite','revoke','create','update','delete','baseline')),
+ member_id TEXT, resource_id TEXT, version TEXT,
+ granted TEXT NOT NULL DEFAULT '[]' CHECK(json_type(granted)='array'),
+ removed TEXT NOT NULL DEFAULT '[]' CHECK(json_type(removed)='array'),
+ CHECK((kind IN ('invite','revoke','baseline') AND member_id IS NOT NULL AND resource_id IS NULL AND version IS NULL
+         AND granted='[]' AND removed='[]') OR
+       (kind IN ('create','update','delete','baseline') AND member_id IS NULL AND resource_id IS NOT NULL AND version IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS team_changes_owner ON team_changes(owner_id,seq);
+CREATE INDEX IF NOT EXISTS team_changes_member ON team_changes(owner_id,member_id) WHERE member_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS team_changes_resource ON team_changes(owner_id,resource_id) WHERE resource_id IS NOT NULL;
+
+CREATE TRIGGER IF NOT EXISTS team_change_invite AFTER INSERT ON team_members BEGIN
+ INSERT INTO team_changes(owner_id,kind,member_id) VALUES(NEW.owner_id,'invite',NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS team_change_revoke AFTER UPDATE OF active ON team_members
+ WHEN OLD.active=1 AND NEW.active=0 BEGIN
+ INSERT INTO team_changes(owner_id,kind,member_id) VALUES(NEW.owner_id,'revoke',NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS team_change_create AFTER INSERT ON team_resources BEGIN
+ INSERT INTO team_changes(owner_id,kind,resource_id,version,granted)
+ VALUES(NEW.owner_id,'create',NEW.id,NEW.version,
+  (SELECT json_group_array(json_extract(value,'$.memberId')) FROM json_each(NEW.envelopes)));
+END;
+CREATE TRIGGER IF NOT EXISTS team_change_update AFTER UPDATE OF version ON team_resources
+ WHEN OLD.version<>NEW.version BEGIN
+ INSERT INTO team_changes(owner_id,kind,resource_id,version,granted,removed)
+ VALUES(NEW.owner_id,'update',NEW.id,NEW.version,
+  (SELECT json_group_array(member) FROM (
+   SELECT json_extract(value,'$.memberId') AS member FROM json_each(NEW.envelopes)
+   EXCEPT SELECT json_extract(value,'$.memberId') FROM json_each(OLD.envelopes)
+  )),
+  (SELECT json_group_array(member) FROM (
+   SELECT json_extract(value,'$.memberId') AS member FROM json_each(OLD.envelopes)
+   EXCEPT SELECT json_extract(value,'$.memberId') FROM json_each(NEW.envelopes)
+  )));
+END;
+-- Owner deletion cascades through both tables and must not recreate an event.
+CREATE TRIGGER IF NOT EXISTS team_change_delete AFTER DELETE ON team_resources
+ WHEN EXISTS(SELECT 1 FROM owner WHERE id=OLD.owner_id) BEGIN
+ INSERT INTO team_changes(owner_id,kind,resource_id,version,removed)
+ VALUES(OLD.owner_id,'delete',OLD.id,OLD.version,
+  (SELECT json_group_array(json_extract(value,'$.memberId')) FROM json_each(OLD.envelopes)));
+END;
+
+-- The migration observes current configuration only. It cannot establish
+-- historical timestamps or infer who received an older resource version.
+INSERT INTO team_changes(owner_id,kind,member_id)
+ SELECT m.owner_id,'baseline',m.id FROM team_members m
+ WHERE NOT EXISTS(SELECT 1 FROM team_changes c WHERE c.owner_id=m.owner_id AND c.member_id=m.id);
+INSERT INTO team_changes(owner_id,kind,resource_id,version,granted)
+ SELECT r.owner_id,'baseline',r.id,r.version,
+  (SELECT json_group_array(json_extract(value,'$.memberId')) FROM json_each(r.envelopes))
+ FROM team_resources r
+ WHERE NOT EXISTS(SELECT 1 FROM team_changes c WHERE c.owner_id=r.owner_id AND c.resource_id=r.id);

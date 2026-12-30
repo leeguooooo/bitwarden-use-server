@@ -25,6 +25,54 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     return picker
   }
 
+  const logTitle = () => tr('Access log','访问日志','アクセス履歴')
+  async function activity(team, deliveries=false, cursor={after:0}, earlier=[]) {
+    const {main,live}=view(logTitle())
+    const state=await team.overview({history:false})
+    if (!live()) return
+    const page = await (deliveries ? team.eventsPage(cursor) : team.changesPage(cursor))
+    if (!live()) return
+    if (page.orgId !== state.orgId) throw Error('数据已变更，请刷新')
+    const names=new Map(state.members.map(m=>[m.id,memberName(m)]))
+    const scopes=new Map(state.resources.map(r=>[r.id,resourceName(r)]))
+    const name = id => names.get(id) || id
+    const actions={
+      invite:tr('Member invited','邀请成员','招待'),
+      revoke:tr('Member link revoked','撤销成员链接','リンクを無効化'),
+      baseline:tr('First seen at migration','迁移时首次记录','移行時に初めて確認'),
+      create:tr('Variable added','新增变量','変数を追加'),
+      update:tr('Variable or access changed','更新变量或权限','変数または権限を更新'),
+      delete:tr('Variable deleted','删除变量','変数を削除'),
+      delivery:tr('Ciphertext delivered','交付密文','暗号化データを配信'),
+    }
+    const toolbar=el('div',null,{className:'teamActions'})
+    for (const [mode,label] of [[false,tr('Changes','授权变更','権限変更')],[true,tr('Deliveries','交付记录','配信履歴')]]) {
+      const filter=button(label,()=>activity(team,mode),mode===deliveries?'primary':'')
+      filter.setAttribute('aria-pressed',String(mode===deliveries))
+      toolbar.append(filter)
+    }
+    main.append(toolbar,el('p',deliveries ? tr('Delivery is not proof of decryption.',
+      '已交付密文不能证明对方已解密。','配信されても復号されたとは限りません。') :
+      tr('Assignments do not prove that a value was read. Migration times are observation times.',
+        '授权不代表已经读取。迁移记录只反映当时观察到的状态。','割り当ては閲覧の証明ではありません。移行時刻は確認時点です。')))
+    if (!page.data.length) main.append(el('p',tr('No records','暂无记录','記録はありません')))
+    for (const entry of page.data) {
+      const card=el('div',null,{className:'shelfRow'})
+      card.append(el('strong','#'+entry.seq+' · '+actions[entry.kind || 'delivery']),
+        el('small',new Date(entry.at).toLocaleString(locale)))
+      if (entry.memberId) card.append(el('small',name(entry.memberId)))
+      if (entry.resourceId) card.append(el('small',(scopes.get(entry.resourceId) || entry.resourceId)+' · '+entry.version.slice(0,8)))
+      if (entry.granted?.length) card.append(el('small',
+        (entry.kind==='baseline'?tr('Observed','当时已配置','確認済み'):tr('Granted','授予','追加'))+' · '+entry.granted.map(name).join(', ')))
+      if (entry.removed?.length) card.append(el('small',tr('Removed','移除','削除')+' · '+entry.removed.map(name).join(', ')))
+      main.append(card)
+    }
+    const go = (after, stack) => activity(team,deliveries,{after,through:page.through},stack)
+    if (earlier.length) main.append(button(tr('Previous page','上一页','前のページ'),()=>go(earlier.at(-1),earlier.slice(0,-1))))
+    if (page.next!==null) main.append(button(tr('Next page','下一页','次のページ'),()=>go(page.next,[...earlier,cursor.after])))
+    main.append(button(cancel(),home))
+  }
+
   async function home() {
     const {v,main,live}=view(teamTitle())
     const team=await v.team()
@@ -38,6 +86,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     )))
     const toolbar=el('div',null,{className:'teamActions'})
     toolbar.append(button(add(),()=>invite(team,members)),button(addSecret(),()=>edit(team,snapshot), 'primary'))
+    toolbar.append(button(logTitle(),()=>activity(team)))
     main.append(toolbar, el('h3',tr('Variables','环境变量','環境変数')+' · '+resources.length))
     for (const r of resources) {
       const card=el('div',null,{className:'teamResource'})
@@ -148,7 +197,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
 
   async function review(v,team,selected) {
     const {main,live}=view(memberName(selected))
-    const {members,resources,events}=await team.overview()
+    const {members,resources,events,changes}=await team.overview()
     if (!live()) return
     const m=members.find(x=>x.id===selected.id)
     if (!m) return home()
@@ -157,7 +206,22 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     const affected=new Map(subjects.map(x=>[x.id,x]))
     const actual=events.filter(e=>affected.has(e.memberId)).sort((a,b)=>a.at-b.at)
     const assigned=resources.filter(r=>r.memberIds.some(id=>affected.has(id)))
-    const listed=new Set([...actual.map(e=>e.resourceId),...assigned.map(r=>r.id)])
+    const changesByResource=new Map()
+    for (const entry of changes || []) {
+      if (!entry.resourceId) continue
+      for (const action of ['granted','removed']) for (const id of entry[action]) {
+        if (!affected.has(id)) continue
+        const history=changesByResource.get(entry.resourceId) || []
+        history.push({action:entry.kind==='baseline'?'observed':action,at:entry.at,memberId:id})
+        changesByResource.set(entry.resourceId,history)
+      }
+    }
+    const listed=new Set([...actual.map(e=>e.resourceId),...assigned.map(r=>r.id),...changesByResource.keys()])
+    if (!changes || changes.some(c=>c.kind==='baseline')) main.append(el('p',tr(
+      'Earlier permission history is unavailable. Check older assignments separately.',
+      '早期授权记录不完整，请另行核对迁移前的权限。',
+      '移行前の権限履歴は不完全です。以前の割り当てを別途確認してください。'
+    )))
     main.append(el('p',tr(
       'Delivery means the server released ciphertext to the link. It does not prove who decrypted it. Check these secrets for rotation.',
       '交付记录表示服务端向该链接返回过密文，无法证明具体是谁解密了它。请核对下列变量是否需要轮换。',
@@ -173,6 +237,21 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
         if (r.memberIds.includes(reader.id) && eligible(reader,members))
           row.append(el('small',tr('Can read','当前可读','閲覧可')+' · '+memberName(reader)))
       }
+      const log=changesByResource.get(id) || []
+      if (log.length) {
+        const actions={
+          granted:tr('Granted','授予读取','閲覧を許可'),
+          removed:tr('Removed','移除授权','権限を削除'),
+          observed:tr('Assigned at migration','迁移时已授权','移行時に割り当て済み'),
+        }
+        const details=el('details')
+        details.append(el('summary',tr('Assignment history','授权记录','権限履歴')+' · '+log.length))
+        for (const change of log.slice().reverse()) details.append(el('small',
+          memberName(affected.get(change.memberId))+' · '+actions[change.action]+' · '+new Date(change.at).toLocaleString(locale)))
+        row.append(details)
+      }
+      if (!times.length) row.append(el('small',tr('No delivery recorded. Verify prior access.',
+        '无交付记录，仍需核实曾经的权限。','配信記録はありません。過去の権限を確認してください。')))
       for(const e of times.slice(-10).reverse())
         row.append(el('small',memberName(affected.get(e.memberId))+' · '+new Date(e.at).toLocaleString(locale)+' · '+e.version.slice(0,8)))
       main.append(row)

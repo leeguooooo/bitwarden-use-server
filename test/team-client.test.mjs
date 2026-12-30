@@ -127,3 +127,33 @@ test('audit export pins the upper sequence through concurrent deliveries and fil
   const guest=await fetch(origin+'/v1/team/events',{headers:{Authorization:'Team '+credential(operator).token}})
   assert.equal(guest.status,401)
 })
+
+test('a revoked assignment remains reviewable after deletion without inventing a delivery', async t=>{
+  const {owner,team,origin}=await tenant(t)
+  const invite=await team.invite({label:'Guest test sponsor'})
+  const visitor=await team.invite({label:'Temporary',kind:'guest',sponsorId:invite.id,expiresAt:Date.now()+120000})
+  const fields=[['EXAMPLE','synthetic-original']]
+  const r=await team.put({vaultId:'qa',environment:'staging',fields,memberIds:[visitor.id]})
+  const changed=await team.put({...r,previous:r,fields,memberIds:[]})
+  await team.remove(changed)
+  await team.revoke(invite.id)
+  const report=await team.overview()
+  assert.equal(report.resources.length,0)
+  assert.equal(report.events.length,0)
+  assert.deepEqual(report.changes.map(c=>c.kind),['invite','invite','create','update','delete','revoke'])
+  assert.deepEqual(report.changes[2].granted,[visitor.id])
+  assert.deepEqual(report.changes[3].removed,[visitor.id])
+  assert.ok(!JSON.stringify(report.changes).includes('synthetic-original'))
+  const limited=await team.overview({history:false})
+  assert.equal(limited.changes,undefined)
+  assert.equal(limited.changeCount,6)
+  const response=await fetch(origin+'/v1/team/changes',{headers:{Authorization:'Team '+credential(visitor).token}})
+  assert.equal(response.status,401)
+  const original=owner.request.bind(owner)
+  owner.request=async (...args)=>{
+    const reply=await original(...args)
+    if (args[0].startsWith('/v1/team/changes?')) reply.data.pop()
+    return reply
+  }
+  await assert.rejects(team.overview())
+})

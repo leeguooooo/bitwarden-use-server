@@ -66,7 +66,9 @@ async function overview(db, owner) {
   // resource payloads or token digests into the owner list.
   const { results } = await db.read(
     `SELECT 'owner' AS kind,json_object('count',(SELECT count(*) FROM team_events WHERE owner_id=owner.id),
-      'through',COALESCE((SELECT max(seq) FROM team_events WHERE owner_id=owner.id),0)) AS item FROM owner WHERE id=?
+      'through',COALESCE((SELECT max(seq) FROM team_events WHERE owner_id=owner.id),0),
+      'changeCount',(SELECT count(*) FROM team_changes WHERE owner_id=owner.id),
+      'changeThrough',COALESCE((SELECT max(seq) FROM team_changes WHERE owner_id=owner.id),0)) AS item FROM owner WHERE id=?
      UNION ALL SELECT 'member',json_object('id',id,'kind',kind,'active',active,'expiresAt',expires_at,
       'sponsorId',sponsor_id,'wrapped',wrapped) FROM team_members WHERE owner_id=?
      UNION ALL SELECT 'resource',json_object('id',r.id,'vaultId',r.vault_id,'environment',r.environment,
@@ -82,6 +84,8 @@ async function overview(db, owner) {
     orgId: owner,
     eventCount: page.count,
     eventThrough: page.through,
+    changeCount: page.changeCount,
+    changeThrough: page.changeThrough,
     members: rows('member').map((m) => ({ ...m, active: m.active === 1 })),
     resources: rows('resource'),
     events: rows('event').reverse(),
@@ -238,31 +242,50 @@ export async function memberTeam(db, token, method, path, expectedVersion) {
 }
 
 
-// A fixed upper sequence keeps a long audit export stable while new deliveries arrive.
-export async function teamEvents(db, u, params) {
+// Each feed has an independent cursor. The boundary and the page are read
+// under the same session guard, even when the requested page contains no rows.
+export function teamEvents(db, u, params) {
+  return historyPage(db, u, params, false)
+}
+
+export function teamChanges(db, u, params) {
+  return historyPage(db, u, params, true)
+}
+
+async function historyPage(db, u, params, changes) {
   if (!u?.id) throw 401
   const seen = new Set()
-  for (const [key,value] of params) {
-    if (!['after','through','from','until'].includes(key) || seen.has(key) ||
+  for (const [key, value] of params) {
+    if (!['after', 'through', 'from', 'until'].includes(key) || seen.has(key) ||
         !/^(0|[1-9][0-9]*)$/.test(value) || !Number.isSafeInteger(Number(value))) throw 400
     seen.add(key)
   }
   const after = Number(params.get('after') ?? 0)
   const start = Number(params.get('from') ?? 0)
   const end = Number(params.get('until') ?? Number.MAX_SAFE_INTEGER)
-  const result = await db.read(
-    'SELECT COALESCE((SELECT max(seq) FROM team_events WHERE owner_id=o.id),0) AS top FROM owner o WHERE o.id=?',
-    u.id,
-  ).first()
-  if (!result) throw 401
-  const through = Number(params.get('through') ?? result.top)
-  if (start >= end || after > through || through > result.top) throw 400
-  const {results} = await db.read(
-    'SELECT seq,member_id AS memberId,resource_id AS resourceId,version,at FROM team_events ' +
-    'WHERE owner_id=? AND seq>? AND seq<=? AND at>=? AND at<? ORDER BY seq LIMIT 101',
-    u.id,after,through,start,end,
+  const bound = params.has('through') ? Number(params.get('through')) : null
+  if (start >= end || (bound !== null && after > bound)) throw 400
+  const table = changes ? 'team_changes' : 'team_events'
+  const extra = changes ? ',c.kind,c.granted,c.removed' : ''
+  const { results } = await db.read(
+    `WITH boundary AS (
+       SELECT id,COALESCE((SELECT max(seq) FROM ${table} WHERE owner_id=o.id),0) AS top
+       FROM owner o WHERE id=?
+     )
+     SELECT b.top,c.seq,c.member_id AS memberId,c.resource_id AS resourceId,c.version,c.at${extra}
+     FROM boundary b LEFT JOIN ${table} c ON c.owner_id=b.id AND c.seq>? AND c.seq<=COALESCE(?,b.top)
+       AND c.at>=? AND c.at<?
+     ORDER BY c.seq LIMIT 101`,
+    u.id, after, bound, start, end,
   ).all()
-  const hasMore = results.length>100
-  const data = results.slice(0,100)
-  return { orgId:u.id, data, through, next: hasMore ? data.at(-1).seq : null }
+  if (!results.length) throw 401
+  const through = bound ?? results[0].top
+  if (through > results[0].top || after > through) throw 400
+  const data = results.slice(0, 100).filter((row) => row.seq != null).map((row) => {
+    const { seq, memberId, resourceId, version, at } = row
+    const event = { seq, memberId, resourceId, version, at }
+    if (!changes) return event
+    return { ...event, kind: row.kind, granted: JSON.parse(row.granted), removed: JSON.parse(row.removed) }
+  })
+  return { orgId: u.id, data, through, next: results.length > 100 ? data.at(-1).seq : null }
 }

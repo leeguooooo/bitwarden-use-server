@@ -6,7 +6,7 @@
 
 ## 所有者操作
 
-沿用部署所有者的 Bearer 会话。仅领取记录分页接口接受查询参数。只有 POST 和 PUT 接收 JSON 请求体。所有写操作成功返回同一结果。
+沿用部署所有者的 Bearer 会话。仅领取记录和变更记录的分页接口接受查询参数。只有 POST 和 PUT 接收 JSON 请求体。所有写操作成功返回同一结果。
 
 ```json
 {
@@ -16,7 +16,9 @@
 
 | 请求 | 行为 |
 | --- | --- |
-| GET /v1/team | 返回 orgId、members、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源只含 id、vaultId、environment、version、memberIds。events 只含最近 100 条。eventCount 是总数，eventThrough 是快照截止序号。事件含 memberId、resourceId、version、at |
+| GET /v1/team | 返回 orgId、members、resources 和 events。成员含 id、kind、active、expiresAt、sponsorId、wrapped。资源只含 id、vaultId、environment、version、memberIds。events 只含最近 100 条。eventCount 是总数，eventThrough 是快照截止序号。事件含 memberId、resourceId、version、at。changeCount 和 changeThrough 是同一时刻的变更总数及其截止序号 |
+| GET /v1/team/events | 分页获取成员领取密文的记录 |
+| GET /v1/team/changes | 分页获取成员及资源的变更记录 |
 | POST /v1/team/members | 新增员工或访客，凭据由客户端生成 |
 | DELETE /v1/team/members/{id} | 停用成员并保留记录。其担保的访客也无法继续访问 |
 | GET /v1/team/resources/{id} | 取单项资源元数据和 ownerWrapped，供所有者在本机读取或重新分配 |
@@ -79,7 +81,7 @@ ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 
 
 服务端以实际成员、担保关系和现有授权生成最小策略输入，不接收客户端策略快照。领取时在同一条 SQL 中再次校验令牌、成员、担保人、到期、资源版本及授权，写入审计记录后返回密文。若资源在本次检查期间换版，请重新获取列表。客户端也须在解密前核对返回的版本与所选版本一致。
 
-事件记录的是服务端已处理领取，即使响应中途丢失或客户端解密失败也可能留下记录。这里只记录成员领取，没有记录所有者查看、列表浏览或外部私下复制。删除资源后保留事件，删除部署账户时通过外键级联清除所有团队表中的对应数据。事件和版本登记随使用累积，目前没有分页和自动清理，部署前要评估数据库配额和留存要求。
+事件记录的是服务端已处理领取，即使响应中途丢失或客户端解密失败也可能留下记录。领取记录不包含所有者查看、列表浏览或外部私下复制。删除资源后保留事件，删除部署账户时通过外键级联清除所有团队表中的对应数据。领取记录、变更记录和版本登记随使用累积，没有自动清理，部署前要评估数据库配额和留存要求。
 
 ## 错误与验证
 
@@ -89,6 +91,7 @@ ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 
 
 ```sh
 node --test --test-concurrency=1 test/teams.test.mjs
+node --test --test-concurrency=1 test/team-changes.test.mjs
 ```
 
 ## 分页核对领取记录
@@ -100,3 +103,48 @@ node --test --test-concurrency=1 test/teams.test.mjs
 - 每页最多 100 条。若 `next` 非空，下一页传 `after=next` 并保留原来的 `through` 与时间条件。所有页都处理完再保存 `through`，下次只传 `after`，以便取得期间新增的事件。不同组织不能混用进度。
 
 CLI 用 `keytomo team events` 获取第一页。假设服务返回的 next 为 100，through 为 205，下一次运行 `keytomo team events 100 205`。按组织 ID 和事件序号去重。该接口没有自动清理历史数据。
+
+## 分页核对变更记录
+
+所有者使用 `GET /v1/team/changes`。仅凭分配记录无法判断成员是否领取过密文。离职复查时，分别读取变更和领取记录，以资源 ID、版本和成员 ID 核对。即使资源已删除，仍能看到跟踪开始后的历史分配。
+
+| kind | 含义 | granted 和 removed |
+| --- | --- | --- |
+| invite | 创建成员 | 两者为空，仅 memberId 有值 |
+| revoke | 显式撤销成员 | 两者为空，仅 memberId 有值 |
+| create | 创建资源 | granted 列出初始读者 |
+| update | 更新资源 | granted 和 removed 分别列出新增与移除的读者。单纯换值或重新排序也会留下版本记录，两者均为空 |
+| delete | 删除资源 | removed 列出删除前的读者，version 为被删版本 |
+| baseline | 旧库迁移时首次观察到的成员或仍存在的资源 | 成员只记 memberId，资源的 granted 表示当时配置的读者 |
+
+成员事件的 resourceId 和 version 为 null。资源事件的 memberId 为 null。读者数组只记录成员 UUID，未使用的数组为空。变更记录不含令牌、摘要、名称、环境标识、变量内容或密文。
+
+示例响应
+
+```json
+{
+  "orgId": "5075aa8c-3732-45c5-84f2-f1041fd93543",
+  "through": 3,
+  "next": null,
+  "data": [
+    {
+      "seq": 3,
+      "at": 1790000000000,
+      "kind": "update",
+      "memberId": null,
+      "resourceId": "c178eb1e-7ddb-427d-b0ae-d0165fbebe11",
+      "version": "811b2696-41a2-4c02-b478-a2444c6b46bb",
+      "granted": [],
+      "removed": [
+        "06db2a12-2ba6-440f-8076-e4d09806668b"
+      ]
+    }
+  ]
+}
+```
+
+分页参数和时间过滤与领取接口相同。两条记录流的序号互相独立。需要一致快照时，先读取团队概览。领取接口传 `through=eventThrough`，变更接口传 `through=changeThrough`。从两边各自的 next 继续，不要共用游标。总数为零时，相应截止序号也为零。
+
+变更写入和原操作使用同一条数据库语句。变更记录失败会回滚该操作。成员到期、担保人失效会影响实时权限，但不会伪造显式撤销记录，读者名单仍然反映当时配置的授权。注销部署账户时清除两类记录。
+
+旧库应用 `worker/schema.sql` 后，baseline 的 at 是迁移观察时间。不能据此判断最初邀请、撤销或授权时间，也无法还原迁移前已经移除的读者或已删除资源的授权。重复应用迁移不会重记已有记录。

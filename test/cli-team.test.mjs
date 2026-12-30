@@ -101,7 +101,10 @@ test('review keeps historical and deleted deliveries separate from current grant
   assert.ok(logs.some(row => row.includes(guest)))
   assert.ok(logs.some(row => row.includes(original)))
   assert.ok(logs.some(row => row.includes(removed) && row.includes('removed')))
-  assert.ok(!logs.some(row => row.includes(events[2].version)))
+  const guestStart = logs.findIndex(row => row.startsWith('Sponsored guest') && row.includes(guest))
+  const guestReceipt = logs.findIndex(row => row.includes(events[2].version))
+  assert.ok(guestStart > logs.findIndex(row => row.includes(original)) && guestReceipt > guestStart)
+  assert.equal(logs.filter(row => row.includes('Earlier grants and removals are unknown')).length,2)
   assert.ok(logs.some(row => row.includes('Can read')))
   assert.ok(logs.some(row => row.includes('does not prove')))
   snapshot.members[0].active=false
@@ -251,4 +254,132 @@ test('real team-client wraps invitation and variables for an in-memory mock tran
     assert.equal(payload.envelopes.length,1)
     assert.ok(!JSON.stringify([payload,state.members]).includes(secret))
   } finally { ownerKey.fill(0) }
+})
+
+const memberChange = (seq, kind, memberId) => ({
+  seq, kind, memberId, at: 1700000000000 + seq, resourceId:null, version:null, granted:[], removed:[],
+})
+const resourceChange = (seq, kind, resourceId, granted, removed) => ({
+  seq, kind, memberId:null, at: 1700000000000 + seq, resourceId, version:id(), granted, removed,
+})
+
+test('changes cursor grammar and one-page output preserve the snapshot and strip extra fields', async t => {
+  const {run,logs,api}=setup(t)
+  const cursors=[]
+  const data=[memberChange(1,'baseline',employee),memberChange(2,'invite',guest),
+    resourceChange(3,'create',record,[guest],[]),resourceChange(4,'update',record,[],[guest]),
+    resourceChange(5,'delete',record,[],[]),memberChange(6,'revoke',guest)]
+  api.overview=async()=>assert.fail('overview unnecessary')
+  api.changesPage=async cursor=>{
+    cursors.push(cursor)
+    return {orgId,through:6,next:null,link,data:data.filter(row=>row.seq>cursor.after).map(row=>({...row,token}))}
+  }
+  for (const suffix of [['-1'],['1e2'],['00'],['01'],['2','1'],['0','1','2'],['9007199254740992'],[key]])
+    await assert.rejects(run(['changes',...suffix]),/Invalid/)
+  assert.deepEqual(cursors,[])
+  await run(['changes'])
+  await run(['changes','3','6'])
+  await run(['changes','6'])
+  assert.deepEqual(cursors,[{after:0,through:undefined},{after:3,through:6},{after:6,through:undefined}])
+  assert.deepEqual(JSON.parse(logs[0]),{orgId,through:6,next:null,data})
+  assert.deepEqual(JSON.parse(logs[1]).data,data.slice(3))
+  assert.deepEqual(JSON.parse(logs[2]).data,[])
+  assert.ok(teamHelp('ja').includes('team changes [AFTER [THROUGH]]'))
+})
+
+test('both audit commands use real team-client paging without reading a resource body', async t => {
+  const {run,logs,vault}=setup(t)
+  const history=Array.from({length:101},(_,i)=>memberChange(i+1,'invite',id()))
+  const requests=[]
+  vault.request=async (path,method)=>{
+    requests.push([method,path])
+    if (path==='/v1/team/changes?after=0')
+      return {orgId,through:101,next:100,data:history.slice(0,100)}
+    if (path==='/v1/team/changes?after=100&through=101')
+      return {orgId,through:101,next:null,data:history.slice(100)}
+    if (path==='/v1/team/events?after=0')
+      return {orgId,through:1,next:null,data:[{seq:1,...events[0],secret}]}
+    throw Error()
+  }
+  vault.team=async()=>teamClient(vault,()=>true)
+  await run(['changes'])
+  const first=JSON.parse(logs[0])
+  assert.equal(first.data.length,100)
+  await run(['changes',String(first.next),String(first.through)])
+  const last=JSON.parse(logs[1])
+  assert.equal(last.next,null)
+  assert.deepEqual([...first.data,...last.data],history)
+  await run(['events'])
+  assert.deepEqual(JSON.parse(logs[2]).data,[{seq:1,...events[0]}])
+  assert.equal(requests.length,3)
+  assert.ok(requests.every(([method])=>method==='GET'))
+})
+
+test('malformed changes cannot leak untrusted values, go backwards or change the snapshot', async t => {
+  const {api,run,logs}=setup(t)
+  const change=resourceChange(2,'update',record,[guest],[employee])
+  for (const patch of [
+    {kind:secret},{resourceId:link},{memberId:guest},{version:token},{granted:[key]},
+    {granted:[guest,guest]},{removed:[guest]},{seq:1},{seq:4},{at:-1},
+  ]) {
+    api.changesPage=async()=>({orgId,through:3,next:null,data:[{...change,...patch}]})
+    await assert.rejects(run(['changes','1','3']),/not confirmed/)
+  }
+  api.changesPage=async()=>({orgId,through:4,next:null,data:[change]})
+  await assert.rejects(run(['changes','1','3']),/not confirmed/)
+  api.changesPage=async()=>({orgId,through:3,next:1,data:[change]})
+  await assert.rejects(run(['changes','1','3']),/not confirmed/)
+  assert.deepEqual(logs,[])
+})
+
+test('review and revoke cover removed assignments, baseline uncertainty and per-guest deliveries', async t => {
+  const {run,api,logs,snapshot,writes}=setup(t)
+  const former=id(), baseline=id()
+  snapshot.changes=[
+    memberChange(1,'invite',employee),
+    memberChange(2,'baseline',guest),
+    resourceChange(3,'create',former,[employee],[]),
+    resourceChange(4,'update',former,[],[employee]),
+    resourceChange(5,'baseline',baseline,[guest],[]),
+    resourceChange(6,'delete',baseline,[],[guest]),
+    memberChange(7,'revoke',guest),
+  ]
+  snapshot.members[1].active=false
+  const calls=[]
+  api.overview=async options=>{calls.push(options);return snapshot}
+  for (const verb of ['review','revoke']) {
+    logs.length=0
+    await run([verb,employee],verb==='revoke'?['revoke']:[])
+    const split=logs.findIndex(line=>line.startsWith('Sponsored guest'))
+    assert.ok(split>0)
+    const owner=logs.slice(0,split), visitor=logs.slice(split)
+    assert.ok(owner.some(line=>line.includes(former)))
+    assert.ok(!owner.some(line=>line.includes('unknown') || line.includes(baseline) || line.includes(events[2].version)))
+    assert.ok(owner.some(line=>line.startsWith('Access granted') && line.includes(snapshot.changes[2].version)))
+    assert.ok(owner.some(line=>line.startsWith('Access removed') && line.includes(snapshot.changes[3].version)))
+    assert.equal(owner.filter(line=>line.startsWith('Ciphertext delivered')).length,2)
+    assert.ok(owner.includes('No recorded delivery'))
+    assert.ok(visitor.some(line=>line.includes('Member observed at migration')))
+    assert.ok(visitor.some(line=>line.includes('Earlier grants and removals are unknown')))
+    assert.ok(visitor.some(line=>line.includes('Membership revoked')))
+    assert.ok(visitor.some(line=>line.includes(baseline)))
+    assert.ok(visitor.some(line=>line.includes('Assigned at migration') && line.includes(snapshot.changes[4].version)))
+    assert.ok(visitor.some(line=>line.startsWith('Ciphertext delivered') && line.includes(events[2].version)))
+    assert.equal(visitor.filter(line=>line.startsWith('Ciphertext delivered')).length,1)
+    assert.ok(!visitor.some(line=>line.includes(former) || line.includes('Can read')))
+  }
+  assert.deepEqual(calls,[{history:true},{history:true}])
+  assert.deepEqual(writes,[employee])
+})
+
+test('empty permission history remains explicitly unknown in Chinese and Japanese', async t => {
+  const {run,logs,snapshot}=setup(t)
+  snapshot.changes=[]
+  snapshot.events=[]
+  await run(['review',guest],[],'zh')
+  assert.ok(logs.some(row=>row.includes('未知')))
+  assert.ok(logs.includes('未查到交付记录'))
+  await run(['review',guest],[],'ja')
+  assert.ok(logs.some(row=>row.includes('不明')))
+  assert.ok(logs.includes('配信記録なし'))
 })

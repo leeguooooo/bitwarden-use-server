@@ -52,7 +52,21 @@ try {
     await owner.click('#settings')
     await click('Team access')
   }
+  // Remove the reader from a separate owner session after the page was opened.
+  const admin=await v.team()
+  const before=(await admin.overview()).resources[0]
+  await admin.put({...before,previous:before,fields:[['EXAMPLE_KEY','new-value']],memberIds:[]})
+  await click('Access log')
+  await owner.getByText(/Variable or access changed/).waitFor()
+  await owner.getByText(/Removed · Team test/).waitFor()
+  await click('Deliveries')
+  await owner.getByText(/Ciphertext delivered/).waitFor()
+  assert.ok(!(await owner.locator('#vaultTools').innerText()).includes('synthetic-text'))
+  await click('Back to team')
   await click('Review access')
+  await owner.locator('.shelfRow summary').click()
+  await owner.getByText(/Removed · /).waitFor()
+  assert.equal(await owner.getByText(/Can read · /).count(),0)
   await click('Revoke member link')
   await owner.click('#yes')
   await owner.getByText('Inactive',{exact:true}).waitFor()
