@@ -2,7 +2,7 @@
 
 # キートモ · KeyTomo
 
-[简体中文](README.md) · [English](README.en.md) · [動作確認の記録](docs/verification.md)
+[公式サイト](https://keytomo.leeguooooo.workers.dev/ja/) · [简体中文](README.md) · [English](README.en.md) · [動作確認の記録](docs/verification.md)
 
 自分の Cloudflare アカウントで運用できる、個人用のパスワードマネージャーです。Web、ブラウザー拡張機能、コマンドラインから同じ保管庫を使えます。Bitwarden の公式 CLI と Chrome 拡張機能からも、個人のログイン項目を読み書きできます。
 

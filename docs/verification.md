@@ -2,6 +2,14 @@
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
+## 0.3.0 迁移预览与官网
+
+[发行包](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.0-preview.1) 对应 f53af71。新导入入口位于网页、扩展和 CLI。已安装的旧版桌面应用、Android 包和 iPhone TestFlight 不会随服务端升级自动更新界面。
+
+- [83 项自动化测试及集成回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52752847572) 验证 CSV 与 1PUX 解析、格式上限、损坏文件拒绝、来源识别、预览取消、加密保存、重试和去重。浏览器实际解压了合成 1PUX，并在重新登录后读回密码。未读取用户密码库、钥匙串数据库或真实导出。
+- [四平台安装验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52753628221) 在 macOS 和 Linux 的 ARM64、x64 环境验证 Apple CSV 和 1Password 1PUX 导入。Linux x64 另验从 0.2.3 升级。 [Edge 发布包验收](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52754037985) 验证加载、登录、锁定和填充。
+- [官网回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52755281194) 在 Chromium 中覆盖三种语言共 15 个页面，检查 320、390 和 1440 像素宽度、切换锁定场景、迁移演示、结构化数据和分享图片。发布后回读静态资源、[站点地图](https://keytomo.leeguooooo.workers.dev/sitemap.xml)、[抓取规则](https://keytomo.leeguooooo.workers.dev/robots.txt) 与 [llms.txt](https://keytomo.leeguooooo.workers.dev/llms.txt)。官网无密码库接口。搜索排名、实际收录和生成式搜索引用尚未验证。
+
 ## 0.2.3 发布包验收
 
 [0.2.3 预览版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.3-preview.1) 对应 385dc9e。验收脚本从发布页下载归档，隔离本机配置，仅使用合成账号。移动端和 macOS 桌面应用沿用下方单独列出的版本。

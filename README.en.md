@@ -4,7 +4,7 @@
 
 一串 · キートモ
 
-[简体中文](README.md) · [日本語](README.ja.md) · [Deployment](CLOUD.md) · [Compatibility tests](docs/verification.md) · [Security](SECURITY.md)
+[Website](https://keytomo.leeguooooo.workers.dev/en/) · [简体中文](README.md) · [日本語](README.ja.md) · [Deployment](CLOUD.md) · [Compatibility tests](docs/verification.md) · [Security](SECURITY.md)
 
 A self-hosted password manager for one person. Use the web vault, a browser extension or the CLI against the same encrypted records. Selected Bitwarden clients can connect directly to your server.
 
