@@ -411,6 +411,8 @@ const messages = {
     'Recovery is registered for a different server address. Check the original address or enroll again.',
     '別のサーバーに登録されています。元のアドレスを確認するか、再登録してください。',
   ],
+  alertsMigration: ['恢复记录不可用，请核对服务端数据库迁移。','Recovery activity unavailable. Check the database migration.','復旧履歴を利用できません。データベースの移行を確認してください。'],
+  alertsBacklog: ['全部记录中有 {0} 条通知尚未收到回执。','Notices without receipts across all records ({0})','全履歴の未確認通知（{0} 件）'],
   alertsTitle: [
     '最近的恢复记录（UTC，最多 50 条）',
     'Recent recovery activity (UTC, up to 50 entries)',

@@ -21,6 +21,8 @@ export const messages = {
   recoveryAuthorized: ['原库恢复已获授权', 'Vault recovery authorized', '保管庫の復旧を承認'],
   recoveryRecovered: ['原库恢复已完成', 'Vault recovered', '保管庫の復旧が完了'],
   recoveryInvalidated: ['恢复文件已失效', 'Recovery file invalidated', '復旧ファイルが失効'],
+  recoveryMigration: ['恢复记录尚未就绪，请核对服务端数据库迁移。','Recovery activity is unavailable. Check the database migration.','復旧履歴を利用できません。データベースの移行を確認してください。'],
+  recoveryBacklog: ['尚未收到回执的通知共 {count} 条，包含列表外的记录。','Notices without receipts across all records ({count})','全履歴の未確認通知（{count} 件）'],
   recoveryUnconfigured: ['未设置通知渠道', 'Delivery not configured', '通知先は未設定'],
   recoveryPending: ['等待投递', 'Delivery pending', '配信待ち'],
   recoveryDelivered: ['已投递', 'Delivered', '配信済み'],

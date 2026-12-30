@@ -5,7 +5,7 @@ import { versionsRoute } from './versions.js'
 import { devicesRoute } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
-import { recoveryPreview, recoveryAlerts, kickRecoveryAlerts, drainRecoveryAlerts } from './recovery-alerts.js'
+import { recoveryPreview, recoveryReady, recoveryAlerts, kickRecoveryAlerts, drainRecoveryAlerts } from './recovery-alerts.js'
 import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
@@ -89,6 +89,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     )
       throw 429
   }
+  if (recovery && !await recoveryReady(db)) throw 503
   if (['challenge','authorize','complete'].includes(recovery)) {
     if (req.headers.has('authorization')) throw 400
     const input=JSON.parse(await body(req,4096))
@@ -192,8 +193,13 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (m === 'GET' && p === '/v1/security') {
     const status=await securityStatus(db,u)
     if (recoveryPreview(env,origin)) {
-      await kickRecoveryAlerts(env,ctx)
-      status.recoveryAlerts=await recoveryAlerts(db,env,u)
+      // Missing optional tables must not disable ordinary account security.
+      try {
+        if (await recoveryReady(db)) {
+          await kickRecoveryAlerts(env,ctx)
+          Object.assign(status,await recoveryAlerts(db,env,u))
+        } else status.recoveryMigrationRequired=true
+      } catch { status.recoveryMigrationRequired=true }
     }
     return status
   }

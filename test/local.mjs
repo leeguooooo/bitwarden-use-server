@@ -74,8 +74,26 @@ export function fixture() {
   return { db, env, server }
 }
 if (import.meta.main) {
-  const { server, env } = fixture()
-  if (process.env.KEYTOMO_RECOVERY_PREVIEW==='1') env.KEYTOMO_RECOVERY_PREVIEW='1'
+  const { server, env, db } = fixture()
+  if (process.env.KEYTOMO_RECOVERY_PREVIEW==='1') {
+    env.KEYTOMO_RECOVERY_PREVIEW='1'
+    if (process.env.KEYTOMO_RECOVERY_INBOX) {
+      const {localInbox} = await import('../scripts/recovery-inbox.mjs')
+      // This is a disposable single-owner fixture. Never follow a replacement
+      // owner or forward records from a new registration to the old inbox.
+      server.prependListener('request',()=>{
+        if (env.RECOVERY_ALERTS_OWNER_ID) return
+        const id=db.prepare('SELECT id FROM owner').get()?.id
+        if (!id) return
+        env.RECOVERY_ALERTS_OWNER_ID=id
+        try { env.RECOVERY_ALERTS=localInbox(process.env.KEYTOMO_RECOVERY_INBOX,id) }
+        catch { console.error('Local recovery inbox unavailable') }
+      })
+      const timer=setInterval(()=>worker.scheduled({},env).catch(()=>{}),30000)
+      timer.unref()
+      server.on('close',()=>clearInterval(timer))
+    }
+  }
   server.listen(0, '127.0.0.1', () =>
     console.log('Temporary test vault: http://127.0.0.1:' + server.address().port, 'setup:', env.SETUP),
   )

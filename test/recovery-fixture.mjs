@@ -2,6 +2,7 @@
 // synthetic authenticator clock over private pipes. No request logs or files.
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
+import { localInbox } from '../scripts/recovery-inbox.mjs'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import { totp } from '../ui/totp.js'
@@ -31,6 +32,10 @@ try {
     if (action==='start' && !seed) {
       await owner.setup(email,value,env.SETUP)
       await owner.unlock(email,value)
+      if (process.env.KEYTOMO_RECOVERY_INBOX) {
+        env.RECOVERY_ALERTS_OWNER_ID=db.prepare('SELECT id FROM owner').get().id
+        env.RECOVERY_ALERTS=localInbox(process.env.KEYTOMO_RECOVERY_INBOX,env.RECOVERY_ALERTS_OWNER_ID)
+      }
       await owner.save({type:1,name:'Fixture',login:{username:'example',password:secret}})
       seed=await owner.beginTotp()
       await owner.enableTotp(value,seed,await next())

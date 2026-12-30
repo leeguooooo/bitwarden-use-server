@@ -1,6 +1,9 @@
 """Real CLI, private disposable HOME and synthetic loopback owner."""
 import json
 import os
+import re
+import shutil
+from contextlib import contextmanager
 from pathlib import Path
 import pty
 import secrets
@@ -53,11 +56,40 @@ def drive(args, steps, result):
             process.kill()
             process.wait()
 
-with tempfile.TemporaryDirectory() as temp:
-    home = Path(temp).resolve()
-    env = {'PATH':os.environ['PATH'], 'HOME':str(home)}
+def inbox_line(receiver):
+    assert select.select([receiver.stdout], [], [], 8)[0], 'No independent receipt'
+    line = receiver.stdout.readline().decode().strip()
+    assert line
+    return line
+
+@contextmanager
+def inbox(env, resume=None):
+    args = ['node','scripts/recovery-inbox.mjs']
+    if resume:
+        args.extend(['--resume',str(resume)])
+    listener = subprocess.Popen(args, stdout=subprocess.PIPE, bufsize=0,
+                                env={**env,'KEYTOMO_RECOVERY_PREVIEW':'1','KEYTOMO_LANG':'en'})
+    try:
+        key, path = inbox_line(listener).split('=',1)
+        assert key == 'KEYTOMO_RECOVERY_INBOX'
+        assert re.fullmatch(r'/(?:private/)?tmp/keytomo-inbox-[a-zA-Z0-9]{6}',path)
+        directory = Path(path)
+        assert directory.resolve()==directory and directory.stat().st_uid==os.getuid()
+        assert directory.stat().st_mode & 0o777 == 0o700
+        assert inbox_line(listener)=='Local recovery inbox · UTC'
+        yield listener, directory
+    finally:
+        listener.terminate()
+        listener.wait(timeout=8)
+
+def notice(receiver, expected):
+    line = inbox_line(receiver)
+    assert re.fullmatch(r'[0-9T:.Z-]+ · '+re.escape(expected),line), 'Unexpected notice format'
+
+def exercise(home,env,receiver,folder):
+    global server, kit
     server = subprocess.Popen(['node','test/recovery-fixture.mjs'], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True, env=env)
+                              stdout=subprocess.PIPE, text=True, env={**env,'KEYTOMO_RECOVERY_INBOX':str(folder)})
     try:
         password, new = secrets.token_hex(20), secrets.token_hex(20)
         config = json.loads(exchange('start', password))
@@ -69,6 +101,7 @@ with tempfile.TemporaryDirectory() as temp:
         auth = [('Master password',password),('Authenticator or one-time',None)]
         fresh = ('Enter a fresh six-digit',None)
         drive(['enable',str(kit)], auth+[('Type ENABLE','ENABLE'),fresh], 'read back and activated')
+        notice(receiver,'Recovery enabled')
         drive(['status'], auth, 'Vault recovery on')
         drive(['check',str(kit)], auth, 'Active version and signing key match')
         profile.unlink()
@@ -77,6 +110,9 @@ with tempfile.TemporaryDirectory() as temp:
               ('original account email',config['email']),('New master password',new),
               ('Confirm new master password',new),('Type RESTORE','RESTORE'),fresh], 'Recovery completed')
         assert not profile.exists()
+        # No session or local vault profile exists when the alert arrives.
+        notice(receiver,'Recovery authorized')
+        notice(receiver,'Vault recovered')
         assert exchange('verify',new)=='ok'
         profile.parent.mkdir(mode=0o700)
         profile.touch(mode=0o600)
@@ -92,3 +128,23 @@ with tempfile.TemporaryDirectory() as temp:
             except subprocess.TimeoutExpired:
                 server.terminate()
                 server.wait()
+
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp).resolve()
+    env = {'PATH':os.environ['PATH'], 'HOME':str(home)}
+    folder = None
+    try:
+        with inbox(env) as (receiver,folder):
+            exercise(home,env,receiver,folder)
+        with inbox(env,folder) as (viewer,same):
+            assert same==folder
+            for expected in ['Recovery enabled','Recovery authorized','Vault recovered']:
+                notice(viewer,expected)
+            assert not select.select([viewer.stdout], [], [], .1)[0]
+        print('Separate private receiver notified before sign-in and replayed exactly three stored alerts')
+    finally:
+        if folder is not None:
+            assert folder.resolve()==folder and folder.stat().st_uid==os.getuid()
+            assert shutil.rmtree.avoids_symlink_attacks
+            shutil.rmtree(folder)

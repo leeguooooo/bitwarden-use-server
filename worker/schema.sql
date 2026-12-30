@@ -409,12 +409,20 @@ CREATE TRIGGER IF NOT EXISTS recovery_alert_authorized AFTER UPDATE OF approval 
  WHEN NEW.approval IS NOT NULL AND NEW.approval IS NOT OLD.approval BEGIN
  INSERT INTO recovery_alerts(owner_id,kind) VALUES(NEW.owner_id,'authorized');
 END;
-CREATE TRIGGER IF NOT EXISTS recovery_alert_revoked AFTER DELETE ON owner_recovery BEGIN
+-- Retire the two old trigger versions, including during an in-place upgrade.
+DROP TRIGGER IF EXISTS recovery_alert_revoked;
+DROP TRIGGER IF EXISTS recovery_alert_retention;
+CREATE TRIGGER IF NOT EXISTS recovery_alert_revoked_v2 AFTER DELETE ON owner_recovery BEGIN
  INSERT INTO recovery_alerts(owner_id,kind)
- SELECT id,CASE WHEN stamp=OLD.stamp THEN 'revoked' ELSE 'invalidated' END
+ SELECT id,CASE WHEN stamp=OLD.stamp THEN 'revoked'
+                WHEN stamp=OLD.operation THEN 'recovered' ELSE 'invalidated' END
  FROM owner WHERE id=OLD.owner_id;
 END;
-CREATE TRIGGER IF NOT EXISTS recovery_alert_retention AFTER INSERT ON recovery_alerts BEGIN
- DELETE FROM recovery_alerts WHERE owner_id=NEW.owner_id AND seq<=(
-   SELECT seq FROM recovery_alerts WHERE owner_id=NEW.owner_id ORDER BY seq DESC LIMIT 1 OFFSET 250);
+-- Bound acknowledged history. An undelivered notice remains part of the
+-- outbox regardless of queue depth, including while a lease is held.
+CREATE TRIGGER IF NOT EXISTS recovery_alert_retention_v2
+ AFTER UPDATE OF delivered_at ON recovery_alerts WHEN NEW.delivered_at IS NOT NULL BEGIN
+ DELETE FROM recovery_alerts WHERE owner_id=NEW.owner_id AND delivered_at IS NOT NULL AND seq<=(
+   SELECT seq FROM recovery_alerts WHERE owner_id=NEW.owner_id AND delivered_at IS NOT NULL
+   ORDER BY seq DESC LIMIT 1 OFFSET 250);
 END;

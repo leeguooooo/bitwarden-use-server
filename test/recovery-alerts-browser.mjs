@@ -104,6 +104,7 @@ try {
   const list = page.locator('#recoveryEvents li')
   await list.first().waitFor()
   assert.equal(await list.count(),2)
+  assert.match(await page.innerText('#recoveryEvents'),/without receipts across all records \(2\)/)
   assert.match(await list.first().innerText(),/Delivery not configured/)
   assert.match(await list.last().innerText(),/Recovery file enabled/)
   assert.match(await page.innerText('#recoveryEvents'),/Revoke all links and sessions/)

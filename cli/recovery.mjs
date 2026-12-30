@@ -137,6 +137,9 @@ const deliveries = {
 
 function formatAlerts(info, t) {
   check(info && typeof info === 'object' && !Array.isArray(info))
+  if (info.recoveryMigrationRequired===true) return t('alertsMigration')
+  const count=info.recoveryUndelivered ?? 0
+  check(Number.isSafeInteger(count) && count>=0)
   if (!Object.hasOwn(info,'recoveryAlerts')) return t('alertsUnavailable')
   const alerts = info.recoveryAlerts
   check(Array.isArray(alerts) && alerts.length <= 50)
@@ -158,7 +161,7 @@ function formatAlerts(info, t) {
   }
   const rows = alerts.map(({kind,at,delivery}) =>
     [new Date(at).toISOString(),t(alertKinds[kind]),t(deliveries[delivery])].join(' · '))
-  return [t('alertsTitle'),...rows,t('alertsReceipt'),t('alertsReview')].join('\n')
+  return [t('alertsTitle'),...(count ? [t('alertsBacklog',count)] : []),...rows,t('alertsReceipt'),t('alertsReview')].join('\n')
 }
 
 export async function recoveryCommand(args, { profile, ask, t, protocol, createVault = origin => new Vault(origin,null) }) {

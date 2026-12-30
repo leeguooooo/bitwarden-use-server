@@ -165,27 +165,29 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       main.append(card)
     }
   }
-  let alertRead = 0, alerts
+  let alertRead = 0, alerts, migrationRequired = false, backlog = 0
   const renderedAlerts = new WeakMap()
   function showRecovery() {
     const latest = alerts?.[0]
-    const message = latest ? t('recoveryLatest', {
+    const message = migrationRequired ? t('recoveryMigration') : latest ? t('recoveryLatest', {
       event: t(latest.kind), time: new Date(latest.at).toLocaleString(locale),
     }) : alerts === null ? t('recoveryUnavailable') : ''
     if ($('recoveryLatest').textContent !== message) $('recoveryLatest').textContent = message
     $('recoveryNotice').hidden = !message
     const box = panel.querySelector('#recoveryEvents')
     if (!box) return
-    const signature = JSON.stringify([locale, alerts === undefined ? false : alerts])
+    const signature = JSON.stringify([locale, migrationRequired, backlog, alerts === undefined ? false : alerts])
     if (renderedAlerts.get(box) === signature) return
     renderedAlerts.set(box, signature)
-    box.hidden = alerts === undefined
+    box.hidden = !migrationRequired && alerts === undefined
     box.replaceChildren()
     if (box.hidden) return
     box.append(element('h3',t('recoveryEvents'),{id:'recoveryHeading'}))
+    if (migrationRequired) return box.append(element('p',t('recoveryMigration')))
     if (alerts === null) return box.append(element('p',t('recoveryUnavailable')))
     if (!alerts.length) return box.append(element('p',t('recoveryNoEvents')))
     box.append(element('p',t('recoveryCheck')),element('p',t('recoveryDeliveryNote')))
+    if (backlog) box.append(element('p',t('recoveryBacklog',{count:backlog})))
     const list = element('ol',null,{tabIndex:0})
     list.setAttribute('aria-labelledby','recoveryHeading')
     for (const event of alerts) {
@@ -200,10 +202,15 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
   function clearRecovery() {
     alertRead++
     alerts = undefined
+    backlog = 0
+    migrationRequired = false
     showRecovery()
   }
   function acceptRecovery(v, read, status) {
     if (read !== alertRead || getVault() !== v || !recoveryPreview(v)) return
+    migrationRequired = status?.recoveryMigrationRequired === true
+    const count = status?.recoveryUndelivered
+    backlog = Number.isSafeInteger(count) && count>0 ? count : 0
     alerts = recoveryRows(status?.recoveryAlerts)
     showRecovery()
   }
