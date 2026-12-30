@@ -27,7 +27,9 @@
 
 ## iPhone 未签名构建
 
-[真机架构构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52737292948/job/163221486110) 在 f0d22f4 生成未签名 IPA。解包后，KeyTomo.app 与 KeyTomoAutoFill.appex 均通过 ARM64 和 iphoneos 检查。此作业为 check-only，没有上传 IPA。没有验证开发签名、设备安装、系统凭据选择器或 Secure Enclave。
+[真机架构构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52737292948/job/163221486110) 在 f0d22f4 生成未签名 IPA。解包后，KeyTomo.app 与 KeyTomoAutoFill.appex 均通过 ARM64 和 iphoneos 检查。此作业为 check-only，没有上传 IPA。
+
+[iPhone 开发包](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1) 由隔离的 macOS 构建机从 25e1581 生成，原生输入与上述构建相同。使用 Xcode 27.2、Rust 1.101.0 和 Tauri CLI 2.13.1。GitHub Actions 临时产物额度已满，归档通过独立构建取回。已验证发布标签、摘要、主应用与扩展的标识和平台，并从发布页重新下载比对 IPA。[发布提交回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52741099809) 通过 69 项测试及集成检查。没有验证开发签名、设备安装、系统凭据选择器或 Secure Enclave。
 
 ## Android 16 真机填充
 

@@ -82,4 +82,6 @@ keytomo attachment remove ITEM_ID FILE_ID
 
 [プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、iOS シミュレーター版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
 
+[iPhone 開発用 IPA](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1) は未署名です。実機にインストールするには、アプリ本体と自動入力拡張の両方に開発用の署名とプロビジョニングプロファイルが必要です。
+
 Android ARM64 には[修正版 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1)を使ってください。Android 15 エミュレーターで自動入力のキャンセルと確認後の入力を再試行時に検証しました。Android 16 の Xiaomi 実機では初回の要求がタイムアウトしました。再試行でアプリの署名確認、キャンセル、候補の絞り込み、確認後のユーザー名とパスワードの入力を検証しました。生体認証とパスキーは実機で未検証です。端末内のパスキーは同期やバックアップの対象外です。別のログイン手段を残してください。
