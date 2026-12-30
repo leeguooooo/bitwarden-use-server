@@ -11,7 +11,7 @@ if len(sys.argv) != 2 or sys.argv[1] not in ('macos', 'ios'):
     raise SystemExit('Expected macos or ios')
 target = sys.argv[1]
 sdk = 'macosx' if target == 'macos' else 'iphonesimulator'
-app_id = 'com.leeguooooo.keytomo.safari.preview'
+app_id = 'com.leeguooooo.keytomo.safari.KeyTomo'
 source = root / 'dist' / 'safari'
 
 
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='kt-safari-') as temp:
     extension = one((contents / 'PlugIns').glob('*.appex'))
     ext = extension / 'Contents' if target == 'macos' else extension
     info = plistlib.loads((ext / 'Info.plist').read_bytes())
-    assert info['CFBundleIdentifier'].startswith(app_id + '.')
+    assert info['CFBundleIdentifier'] == app_id + '.Extension', info['CFBundleIdentifier']
     assert info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.Safari.web-extension'
     resources = one(ext.rglob('manifest.json')).parent
     manifest = json.loads((resources / 'manifest.json').read_text())
