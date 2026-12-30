@@ -1,0 +1,96 @@
+"""Offline checks. No personal HOME, cloud login, network request or real key material."""
+from pathlib import Path
+import hashlib
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / 'scripts'))
+import package as packaging  # noqa: E402
+
+
+class PackagingTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name).resolve()
+
+    def test_source_boundary(self):
+        for name in ['.local/cloud/x/secrets.json', '.env', '.git/config', 'dist/extension/index.html',
+                     'ui/state.js', 'worker/credentials.js', 'ui/icons/key.pem', 'cli/private-key.mjs',
+                     'ui/../secret.js', 'ui/.hidden', 'scripts/wrangler.toml', 'worker/db.sql']:
+            self.assertFalse(packaging.allowed(name), name)
+        for name in ['ui/i18n.js', 'cli/bwu.mjs', 'ui/icons/32x32.png', 'worker/schema.sql',
+                     'scripts/deploy.mjs', 'scripts/cloud-config.json']:
+            self.assertTrue(packaging.allowed(name), name)
+        packaging.copy_source(self.work, '0' * 40, ROOT)
+        self.assertTrue((self.work / 'ui/index.html').is_file())
+        self.assertFalse((self.work / '.local').exists())
+        (self.work / 'cli/leak.mjs').symlink_to(self.work / 'ui/index.html')
+        with self.assertRaises(ValueError):
+            packaging.copy_source(self.work / 'dest', '0' * 40, self.work)
+
+    def test_bad_node_checksum(self):
+        target='linux-x64'
+        (self.work / f'node-{packaging.NODE}-{target}.tar.gz').write_bytes(b'wrong')
+        with self.assertRaisesRegex(ValueError, 'Invalid runtime'):
+            packaging.runtime(target, self.work, self.work)
+
+    def test_installer_integrity_and_upgrade(self):
+        # Stub only tar extraction, allowing tests on a laptop without building binaries.
+        fake = self.work / 'fake'
+        fake.mkdir()
+        tar = fake / 'tar'
+        tar.write_text("""#!/bin/sh
+set -eu
+cd "$4"
+mkdir -p keytomo/bin keytomo/runtime keytomo/worker keytomo/ui
+printf '#!/bin/sh\\necho help\\n' > keytomo/bin/keytomo
+touch keytomo/runtime/node
+chmod +x keytomo/bin/keytomo keytomo/runtime/node
+echo v0.1.0-preview.1 > keytomo/RELEASE
+""")
+        tar.chmod(0o700)
+        home = self.work / 'home with spaces'
+        env = dict(HOME=str(home), PATH=str(fake)+os.pathsep+os.environ['PATH'],
+                   KEYTOMO_ASSET_DIR=str(self.work))
+        machine = {'x86_64':'x64', 'aarch64':'arm64'}.get(platform.machine(), platform.machine())
+        archive = self.work / f'keytomo-{platform.system().lower()}-{machine}.tar.gz'
+        archive.write_bytes(b'fixture')
+        sums = self.work / (archive.name + '.sha256')
+        line = hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n'
+
+        def install(ok=True):
+            p = subprocess.run(['sh', str(ROOT / 'install.sh'), 'v0.1.0-preview.1'], env=env,
+                               text=True, capture_output=True)
+            self.assertEqual(p.returncode == 0, ok, p.stderr)
+
+        sums.write_text(line + line)
+        install(False)
+        root = home / '.local/share/keytomo'
+        self.assertFalse((root / 'current').exists())
+        sums.write_text(line)
+        install()
+        previous = (root / 'current').resolve()
+        state = previous / '.local/cloud'
+        state.mkdir()
+        (state / 'test').write_text('preserved')
+        install()
+        active = (root / 'current').resolve()
+        self.assertNotEqual(previous, active)
+        self.assertEqual((active / '.local/cloud/test').read_text(), 'preserved')
+        self.assertEqual((root / 'ui').resolve(), active / 'ui')
+        self.assertEqual(subprocess.check_output([home / '.local/bin/keytomo', 'help'], env=env),
+                         b'help\n')
+        archive.write_bytes(b'corrupted')
+        install(False)
+        self.assertEqual(active, (root / 'current').resolve())
+
+
+if __name__ == '__main__':
+    unittest.main()
