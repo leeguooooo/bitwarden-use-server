@@ -14,6 +14,7 @@
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "dev": "node test/local.mjs",
     "extension": "node scripts/extension.mjs",
+    "firefox": "node scripts/extension.mjs --firefox",
     "deploy": "node scripts/deploy.mjs",
     "tauri": "npx --yes @tauri-apps/cli@2.13.1"
   }

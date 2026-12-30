@@ -92,3 +92,22 @@ jobs:
           auditor=$(find "$RUNNER_TEMP" -type f -name cargo-audit -print -quit)
           cd "$GITHUB_WORKSPACE"
           "$auditor" audit --file src-tauri/Cargo.lock
+  firefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install temporary Firefox extension and verify synthetic vault
+        run: |
+          firefox --version
+          geckodriver --version
+          npm run firefox
+          python3 -m venv "$RUNNER_TEMP/firefox-test"
+          "$RUNNER_TEMP/firefox-test/bin/pip" install --quiet selenium==4.36.0
+          "$RUNNER_TEMP/firefox-test/bin/python" test/firefox-installed.py

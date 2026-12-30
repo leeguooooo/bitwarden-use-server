@@ -27,6 +27,7 @@ FIXED = [
     'docs/auth.png', 'docs/detail.png', 'docs/mobile.png', 'docs/vault.png', 'SECURITY.md', 'CLOUD.md',
     'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs',
+    'docs/feature-coverage.md', 'docs/devices.md', 'docs/shelf.md', 'docs/team-audit.md', 'docs/team-policy.md',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',
 ]
@@ -135,12 +136,13 @@ def bundle(source, out, target=None):
                     tar.addfile(info, payload)
 
 
-def extension(source, out, version):
-    subprocess.run(['node', 'scripts/extension.mjs'], cwd=source, check=True)
-    dist = source / 'dist/extension'
+def extension(source, out, version, firefox=False):
+    subprocess.run(['node', 'scripts/extension.mjs', *(['--firefox'] if firefox else [])], cwd=source, check=True)
+    dist = source / ('dist/firefox' if firefox else 'dist/extension')
     manifest = json.loads((dist / 'manifest.json').read_text())
     manifest['version'] = version[1:].split('-')[0]
-    manifest['version_name'] = version[1:]
+    if not firefox:
+        manifest['version_name'] = version[1:]
     (dist / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     with zipfile.ZipFile(out, 'x') as archive:
         for path, name in files(dist):
@@ -190,6 +192,7 @@ def main():
         copy_source(src, revision, args.source_dir.resolve() if args.source_dir else None)
         shutil.copyfile(src / 'install.sh', out / 'install.sh')
         extension(src, out / 'keytomo-extension.zip', args.version)
+        extension(src, out / 'keytomo-firefox-unsigned.zip', args.version, firefox=True)
         (src / 'RELEASE').write_text(f'{args.version}\n{revision}\n')
         for name in ('keytomo', 'bwu', 'keytuft'):
             (src / 'bin' / name).write_bytes(LAUNCHER.replace(b'"$base/runtime/node"', b'node'))

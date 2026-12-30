@@ -47,7 +47,8 @@ for (const button of document.querySelectorAll('[data-privacy]')) {
 }
 $('closePrivacy').onclick = () => $('privacy').close()
 $('copyPrivacy').onclick = guard(() => navigator.clipboard.writeText($('privacyAddress').textContent))
-const extension = location.protocol === 'chrome-extension:'
+const extension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:'
+const extensionApi = extension ? (globalThis.browser || globalThis.chrome) : null
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 function menu(open) {
   $('toolMenu').setAttribute('aria-expanded', String(open))
@@ -360,7 +361,7 @@ async function refresh() {
   report = review(items)
   renderStatus(v)
   if (extension) {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    const [tab] = await extensionApi.tabs.query({ active: true, currentWindow: true })
     if (v !== vault) return
     activeTab = tab
     page = tab?.url
@@ -444,7 +445,7 @@ async function fill(event, item) {
   if (!event?.isTrusted || !v || !extension) return
   const { fillLogin } = await import('./extension.js')
   await fillLogin(
-    chrome,
+    extensionApi,
     tab,
     item,
     () => v === vault && item === current && tab === activeTab && !document.hidden,

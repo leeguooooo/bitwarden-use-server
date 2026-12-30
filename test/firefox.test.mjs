@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, readdirSync, symlinkSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+test('Firefox and Chromium packages share code but separate target metadata and permissions', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'keytomo-ext-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  symlinkSync(fileURLToPath(new URL('../ui/',import.meta.url)),join(cwd,'ui'),'dir')
+  const script = fileURLToPath(new URL('../scripts/extension.mjs',import.meta.url))
+  for (const args of [[], ['--firefox']]) execFileSync(process.execPath,[script,...args],{cwd})
+  const read = (dir,file) => readFileSync(join(cwd,'dist',dir,file),'utf8')
+  const firefox = JSON.parse(read('firefox','manifest.json'))
+  const chrome = JSON.parse(read('extension','manifest.json'))
+  assert.equal(firefox.browser_specific_settings.gecko.strict_min_version,'153.0')
+  assert.equal(firefox.minimum_chrome_version,undefined)
+  assert.equal(chrome.browser_specific_settings,undefined)
+  for (const m of [firefox,chrome]) {
+    assert.deepEqual(m.permissions,['activeTab','scripting'])
+    assert.equal(m.host_permissions,undefined)
+    assert.equal(m.content_scripts,undefined)
+    assert.equal(m.background,undefined)
+    assert.doesNotMatch(m.content_security_policy.extension_pages,/unsafe-eval|unsafe-inline/)
+  }
+  for (const file of readdirSync(join(cwd,'dist','extension')).filter(f => f.endsWith('.js'))) {
+    assert.equal(read('extension',file),read('firefox',file))
+  }
+})

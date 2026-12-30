@@ -1,6 +1,8 @@
 import { brandName } from '../ui/brand.js'
 import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs'
-const path = 'dist/extension/'
+const firefox = process.argv[2] === '--firefox'
+if (process.argv.length !== (firefox ? 3 : 2)) throw Error('Expected --firefox or no arguments')
+const path = firefox ? 'dist/firefox/' : 'dist/extension/'
 mkdirSync(path, { recursive: true })
 mkdirSync(path + 'icons/', { recursive: true })
 for (const f of [
@@ -63,7 +65,17 @@ writeFileSync(
       homepage_url: 'https://keytomo.leeguoo.com/',
       icons: { 32: 'icons/32x32.png', 128: 'icons/128x128.png' },
       version: '0.3.2',
-      minimum_chrome_version: '106',
+      ...(firefox ? {
+        browser_specific_settings: {
+          gecko: {
+            id: 'keytomo@leeguoo.com',
+            strict_min_version: '153.0',
+            data_collection_permissions: {
+              required: ['authenticationInfo', 'personallyIdentifyingInfo'],
+            },
+          },
+        },
+      } : { minimum_chrome_version: '106' }),
       content_security_policy: {
         extension_pages:
           "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https: http://localhost:* http://127.0.0.1:*",

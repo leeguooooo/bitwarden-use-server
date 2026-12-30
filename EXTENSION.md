@@ -22,3 +22,9 @@ node test/extension-browser.mjs
 ```
 
 最后一项需本机已有 playwright-core 和 Chromium，可通过 PLAYWRIGHT_MODULE 和 CHROME_BIN 指定路径。它使用独立的临时浏览器上下文、合成登录页面和模拟的扩展 API。Chrome、Edge 实际加载扩展后的权限与弹窗行为仍需单独验收。
+
+## Firefox 开发包
+
+使用 Firefox 153 或更新版本，运行 `npm run firefox`，在独立测试配置的 `about:debugging` 中临时加载 `dist/firefox/manifest.json`。只用合成库。发布脚本会另打包 `keytomo-firefox-unsigned.zip`，供签名和审核。未签名文件不能当作商店版本分发。
+
+[MDN 兼容数据](https://github.com/mdn/browser-compat-data/blob/main/webextensions/api/scripting.json)列出了目标文档 ID 的最低版本。填入前会检查同一标签、顶层文档、网址和用户选择，取不到文档 ID 则取消操作。[数据权限声明](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)涵盖发送给用户指定服务器的邮箱和身份验证信息。与 Chrome 版一样，未申请常驻网站权限。临时安装与正式签名分开验收。
