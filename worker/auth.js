@@ -209,7 +209,8 @@ export async function securityStatus(db, u) {
 // The personal database has a singleton owner. Remove the authenticated owner
 // first, then purge dependants only while that row is absent. D1 runs the entire
 // batch in one transaction. Failure of any statement restores all prior rows.
-// No new columns or migrations are required for a previously provisioned D1.
+// Shelf rows and their files cascade from owner when installed. Keeping them
+// out of the explicit table list also supports databases predating the shelf.
 async function deleteOwner(db, secret, u, access, b) {
   if (b.confirmation !== 'DELETE') throw 400
   const factor = u.mfa_enabled ? await deletionFactor(db, secret, u, b.code) : null

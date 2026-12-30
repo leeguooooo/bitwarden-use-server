@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
@@ -149,6 +150,8 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return result
   }
+  const shelf = p.match(/^\/v1\/shelf\/(archive|trash)(?:\/([a-f0-9-]{36})(?:\/(move|restore))?)?$/)
+  if (shelf) return changed(shelfRoute(db, u, m, shelf[1], shelf[2], shelf[3], req.headers.get('if-match')))
   const write = (...args) => changed(entries(db, u, ...args))
   const folder = p.match(/^\/(api|v1)\/folders(?:\/([a-f0-9-]{36}))?$/)
   if (folder) {

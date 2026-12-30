@@ -60,6 +60,18 @@ try {
     }
     if (key) assert.equal(row[kind][key], 'synthetic')
   }
+  for (const bucket of ['archive', 'trash']) {
+    await page.locator('.row').filter({ hasText: 'Record 2' }).click()
+    await page.click('.storageAction')
+    await page.getByRole('button', { name: 'Move to ' + bucket, exact: true }).click()
+    await page.click('#yes')
+    await page.locator('.row').filter({ hasText: 'Record 2' }).waitFor({ state: 'detached' })
+    await page.click('#settings')
+    await page.getByRole('button', { name: bucket === 'trash' ? 'Trash' : 'Archive', exact: true }).click()
+    await page.getByRole('button', { name: 'Restore item', exact: true }).click()
+    await page.click('#yes')
+    await page.locator('.row').filter({ hasText: 'Record 2' }).waitFor()
+  }
   await page.click('#lock')
   assert.equal(await page.locator('#folderFilter').textContent(), '')
   assert.equal(await page.locator('#extraFields').textContent(), '')

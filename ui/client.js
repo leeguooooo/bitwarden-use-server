@@ -408,6 +408,48 @@ export class Vault {
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })
       : this.request('/v1/items', 'POST', body)
   }
+  #shelfPath(bucket, item, action) {
+    if (!this.#token || this.offline || !this.#key) throw Error('请先在线登录')
+    if (!['archive', 'trash'].includes(bucket)) throw Error('登录或参数错误')
+    const base = '/v1/shelf/' + bucket
+    if (!action) return base
+    if (!/^[0-9a-f-]{36}$/.test(item?.id) || typeof item?.revisionDate !== 'string' ||
+        !item.revisionDate) throw Error('登录或参数错误')
+    return base + '/' + item.id + (action === 'purge' ? '' : '/' + action)
+  }
+  async shelf(bucket) {
+    const generation = this.#generation
+    const { data } = await this.request(this.#shelfPath(bucket))
+    const result = []
+    for (const row of data) {
+      if (generation !== this.#generation) throw Error('已锁定')
+      const key = row.key ? await open(this.#key, row.key) : this.#key
+      try {
+        const name = new TextDecoder().decode(await open(key, row.name))
+        const { id, type, revisionDate, storedAt, expiresAt } = row
+        result.push({ id, type, revisionDate, storedAt, expiresAt, name })
+      } finally {
+        if (row.key) key.fill(0)
+      }
+    }
+    if (generation !== this.#generation) throw Error('已锁定')
+    return result
+  }
+  async #moveShelved(item, bucket, action) {
+    const path = this.#shelfPath(bucket, item, action)
+    return this.request(path, action === 'purge' ? 'DELETE' : 'POST', undefined, {
+      'if-match': item.revisionDate,
+    })
+  }
+  shelve(item, bucket) {
+    return this.#moveShelved(item, bucket, 'move')
+  }
+  restoreShelved(item, bucket) {
+    return this.#moveShelved(item, bucket, 'restore')
+  }
+  purgeShelved(item, bucket) {
+    return this.#moveShelved(item, bucket, 'purge')
+  }
   async remove(item) {
     return this.request('/v1/items/' + item.id, 'DELETE', undefined, { 'if-match': item.revisionDate })
   }

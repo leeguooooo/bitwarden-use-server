@@ -111,7 +111,15 @@ try {
   await assert.rejects(v.unlock(email, pass))
   await v.unlock(email, next)
   assert.equal((await v.list())[0].login.password, 'synthetic')
-  await v.remove(entry)
+  await v.shelve(entry, 'archive')
+  assert.deepEqual((await v.request('/api/sync')).ciphers, [])
+  const [stored] = await v.shelf('archive')
+  assert.equal(stored.name, 'Workerd')
+  await v.restoreShelved(stored, 'archive')
+  const [restored] = await v.list()
+  assert.equal(new TextDecoder().decode(await v.storage().download(restored, restored.attachments[0])), 'synthetic')
+  await v.shelve(restored, 'trash')
+  assert.equal((await v.shelf('trash')).length, 1)
   console.log(
     'Workerd migration, folder, encrypted attachment, MFA, revoke, replay denial, password rotation OK',
   )

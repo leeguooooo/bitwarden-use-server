@@ -554,10 +554,10 @@ function show(item, selected = true) {
   group = null
   for (const u of item.login?.uris || []) field(t('url'), u.uri, false, 'globe')
   group = null
-  const labels = tagsFor(item)
-  if (labels.length) {
+  const tags = tagsFor(item)
+  if (tags.length) {
     const chips = el('div', null, 'itemTags')
-    for (const tag of labels) {
+    for (const tag of tags) {
       if (/["\r\n]/.test(tag)) continue
       chips.append(button('#' + tag, () => {
         $('query').value = 'tag:"' + tag + '"'

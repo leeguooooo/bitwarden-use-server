@@ -9,6 +9,17 @@ function element(tag, value, attrs = {}) {
   return node
 }
 const translations = () => ({
+  archive: text('归档', 'Archive', 'アーカイブ'),
+  trash: text('回收站', 'Trash', 'ゴミ箱'),
+  archiveInfo: text('归档后不再参与填充或常规备份。', 'Archived items are excluded from autofill and regular backups.', 'アーカイブは自動入力と通常のバックアップの対象外です。'),
+  trashInfo: text('30 天内可恢复。回收站不包含在常规备份中。', 'Restore within 30 days. Trash is excluded from regular backups.', '30 日以内に復元できます。通常のバックアップには含まれません。'),
+  moveArchive: text('移到归档', 'Move to archive', 'アーカイブへ移動'),
+  moveTrash: text('移到回收站', 'Move to trash', 'ゴミ箱へ移動'),
+  emptyShelf: text('暂无条目', 'No items here', '項目はありません'),
+  stored: text('归档日期', 'Archived', '保存日'),
+  expires: text('到期日期', 'Expires', '期限'),
+  restoreItem: text('恢复条目', 'Restore item', '項目を復元'),
+  purge: text('永久删除条目', 'Delete permanently', '項目を完全に削除'),
   account: text('账户安全', 'Account security', 'アカウントの安全性'),
   folders: text('管理文件夹', 'Manage folders', 'フォルダー管理'),
   storage: text('文件夹和附件', 'Folder and attachments', 'フォルダーと添付ファイル'),
@@ -329,11 +340,50 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
+    for (const bucket of ['archive', 'trash']) {
+      const title = bucket === 'archive' ? labels.moveArchive : labels.moveTrash
+      main.append(button(title, () => {
+        if (!live()) return
+        clear()
+        ask(title, bucket === 'archive' ? labels.archiveInfo : labels.trashInfo, async () => {
+          if (v !== getVault()) return
+          await v.shelve(item, bucket)
+          if (v === getVault()) await refresh()
+        })
+      }))
+    }
+  }
+  async function shelf(bucket) {
+    const { main, v, live } = view(labels[bucket])
+    main.append(element('p', bucket === 'trash' ? labels.trashInfo : labels.archiveInfo))
+    const records = await v.shelf(bucket)
+    if (!live()) return
+    if (!records.length) main.append(element('p', labels.emptyShelf))
+    for (const record of records) {
+      const row = element('div', null, { className: 'shelfRow' })
+      const date = new Date(record.expiresAt || record.storedAt).toLocaleDateString(locale)
+      row.append(element('strong', record.name),
+        element('small', (record.expiresAt ? labels.expires : labels.stored) + ' · ' + date))
+      const change = (purge) => {
+        if (!live()) return
+        clear()
+        ask(purge ? labels.purge : labels.restoreItem, record.name, async () => {
+          if (v !== getVault()) return
+          if (purge) await v.purgeShelved(record, bucket)
+          else await v.restoreShelved(record, bucket)
+          if (v !== getVault()) return
+          await refresh()
+        })
+      }
+      row.append(button(labels.restoreItem, () => change(false)), button(labels.purge, () => change(true), 'danger'))
+      main.append(row)
+    }
   }
   const actions = element('div')
   function translate() {
     labels = translations()
-    actions.replaceChildren(button(labels.account, security), button(labels.folders, manage))
+    actions.replaceChildren(button(labels.account, security), button(labels.folders, manage),
+      button(labels.archive, () => shelf('archive')), button(labels.trash, () => shelf('trash')))
   }
   translate()
 

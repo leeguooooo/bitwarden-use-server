@@ -86,3 +86,46 @@ END;
 CREATE TRIGGER IF NOT EXISTS channel_closed AFTER DELETE ON sessions BEGIN
  DELETE FROM session_channels WHERE access=OLD.access;
 END;
+
+-- A single-owner shelf is deliberately outside the active Bitwarden tables.
+-- Deleting the owner cascades even if an earlier worker handles account deletion.
+CREATE TABLE IF NOT EXISTS shelf_entries (
+ id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ bucket TEXT NOT NULL CHECK(bucket IN ('archive','trash')),
+ body TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL, stored_at TEXT NOT NULL,
+ expires_at TEXT, restoring INTEGER NOT NULL DEFAULT 0 CHECK(restoring IN (0,1)),
+ CHECK((bucket='archive' AND expires_at IS NULL) OR (bucket='trash' AND expires_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS shelf_listing ON shelf_entries(owner_id,bucket,stored_at,id);
+CREATE INDEX IF NOT EXISTS shelf_expiry ON shelf_entries(owner_id,expires_at);
+CREATE INDEX IF NOT EXISTS shelf_by_folder ON shelf_entries(json_extract(body,'$.folderId'));
+CREATE TABLE IF NOT EXISTS shelf_files (
+ id TEXT PRIMARY KEY NOT NULL, entry_id TEXT NOT NULL REFERENCES shelf_entries(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, wrapped TEXT NOT NULL, size INTEGER NOT NULL, data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shelf_file_entry ON shelf_files(entry_id);
+
+-- Moving an item invalidates all old file tickets through the files foreign key.
+-- Only committed attachments move. The versioned insert rejects live reservations.
+CREATE TRIGGER IF NOT EXISTS shelf_move AFTER INSERT ON shelf_entries BEGIN
+ INSERT INTO shelf_files(id,entry_id,name,wrapped,size,data)
+ SELECT id,entry_id,name,wrapped,size,data FROM files WHERE entry_id=NEW.id AND data IS NOT NULL;
+ DELETE FROM entries WHERE id=NEW.id;
+END;
+
+-- Trigger work and the guarded UPDATE form one statement, including all file copies.
+CREATE TRIGGER IF NOT EXISTS shelf_restore AFTER UPDATE OF restoring ON shelf_entries
+ WHEN NEW.restoring=1 AND OLD.restoring=0 BEGIN
+ INSERT INTO entries(id,body,created,updated)
+ VALUES(NEW.id,NEW.body,NEW.created,strftime('%Y-%m-%dT%H:%M:%S.000Z',max(julianday('now'),julianday(NEW.updated,'+1 second'))));
+ INSERT INTO files(id,entry_id,name,wrapped,size,data)
+ SELECT id,entry_id,name,wrapped,size,data FROM shelf_files WHERE entry_id=NEW.id;
+ DELETE FROM shelf_entries WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS shelf_unfile AFTER DELETE ON folders BEGIN
+ UPDATE shelf_entries SET body=json_remove(body,'$.folderId'),
+ updated=strftime('%Y-%m-%dT%H:%M:%S.000Z',max(julianday('now'),julianday(updated,'+1 second')))
+ WHERE json_extract(body,'$.folderId')=OLD.id;
+END;

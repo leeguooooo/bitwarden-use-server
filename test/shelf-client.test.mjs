@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Vault } from '../ui/client.js'
+import { fixture } from './local.mjs'
+
+test('online shelf round-trip, isolation from sync, attachment integrity and version conflicts', async t => {
+  const { server, env, db } = fixture()
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  const v = new Vault('http://127.0.0.1:' + server.address().port)
+  t.after(async () => { await v.lock(); server.close(); db.close() })
+  const email = 'shelf@example.org'
+  const pass = crypto.randomUUID()
+  await v.setup(email, pass, env.SETUP)
+  await v.unlock(email, pass)
+  const first = await v.save({ type: 1, name: 'synthetic header', login: { password: 'local-test' } })
+  await v.storage().upload(first, new File(['shelf bytes'], 'example.txt'))
+  const [active] = await v.list()
+  await assert.rejects(v.shelve(first, 'archive'))
+  await assert.rejects(v.shelve(active, '../items'))
+  await v.shelve(active, 'archive')
+  assert.deepEqual(await v.list(), [])
+  assert.deepEqual((await v.request('/api/sync')).ciphers, [])
+  await assert.rejects(v.storage().download(active, active.attachments[0]))
+  const [record] = await v.shelf('archive')
+  assert.equal(record.name, 'synthetic header')
+  assert.equal(record.expiresAt, null)
+  assert.equal(record.login, undefined)
+  await assert.rejects(v.restoreShelved(record, 'trash'))
+  await v.restoreShelved(record, 'archive')
+  const [recovered] = await v.list()
+  assert.equal(recovered.id, active.id)
+  assert.notEqual(recovered.revisionDate, active.revisionDate)
+  assert.equal(recovered.login.password, 'local-test')
+  assert.equal(new TextDecoder().decode(await v.storage().download(recovered, recovered.attachments[0])), 'shelf bytes')
+  await v.shelve(recovered, 'trash')
+  const [deleted] = await v.shelf('trash')
+  assert.equal(Date.parse(deleted.expiresAt) - Date.parse(deleted.storedAt), 30 * 86400000)
+  await assert.rejects(v.purgeShelved(record, 'trash'))
+  await v.purgeShelved(deleted, 'trash')
+  assert.deepEqual(await v.shelf('trash'), [])
+  await v.lock()
+  await assert.rejects(v.shelf('trash'))
+})

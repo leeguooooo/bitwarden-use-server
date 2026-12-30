@@ -72,6 +72,11 @@ with tempfile.TemporaryDirectory() as home:
             def identifier(transcript):
                 return re.search(rb'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', transcript)[0].decode()
             item = identifier(drive(['list'], auth, 'Demo'))
+            for bucket in ('archive','trash'):
+                drive([bucket, 'move', item], auth + [('输入 '+bucket+' 确认',bucket)], '已将')
+                drive([bucket, 'list'], auth, 'Demo')
+                drive([bucket, 'restore', item], auth + [('输入 restore 确认','restore')], '已恢复')
+                drive(['get', 'Demo', '--reveal'], auth, value)
             path = Path(home, 'test file.bin')
             path.write_bytes(bytes(range(256)))
             result = drive(['attachment', 'upload', item, str(path)], auth, '已上传附件')

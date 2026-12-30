@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
+import { shelfCommand, validShelfArgs } from './shelf.mjs'
 import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
@@ -138,6 +139,9 @@ function help() {
   console.log('  setup | login | unlock | sync | list | search <' + t('fragment') + '>')
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
   console.log('  add [--folder ID] | remove <ID> | logout')
+  console.log('  archive list | archive move <ID> | archive restore <ID> | archive purge <ID>')
+  console.log('  trash list | trash move <ID> | trash restore <ID> | trash purge <ID>')
+  console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
@@ -194,6 +198,7 @@ async function main() {
   const ok =
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
+    validShelfArgs(cmd, args) ||
     (cmd === 'attachment' && validAttachmentArgs(args)) ||
     (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
@@ -229,6 +234,7 @@ async function main() {
     return
   }
   pass = null
+  if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })
   if (cmd === 'team-preview') {
     const result = await vault.request('/v1/team/preview')
     if (result?.preview !== true || result.synthetic !== true) throw new CliError(t('invalid'))
