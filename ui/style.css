@@ -1891,3 +1891,5 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 
 .stepFill { display:flex; gap:8px; margin-block:10px; flex-wrap:wrap; }
 .stepFill button { flex:1 1 auto; min-height:40px; font-size:14px; }
+
+#useCurrentSite { width:100%; padding:8px 12px; overflow-wrap:anywhere; white-space:normal; font-size:13px; }

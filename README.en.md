@@ -20,6 +20,7 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## On the development branch
 
+- In the browser extension, use the HTTPS origin of the current tab for a new login. For multi-step sign-in, choose Fill username only, Fill this login or Fill code only on the relevant page. Check the destination before each action.
 - **Team access**. In Settings → Team access, add a member, then create a variable and choose readers. New variables default to owner-only. Guests need a sponsor and expiry date. Anyone with the private member link can read those assigned values. This does not give access to the personal vault. Use synthetic data only. See the [CLI guide](docs/team-cli.md) and [API](docs/teams-api.md).
 - **Reader groups**. Under Team access, choose New reader group and select members and variables. Review the final readers for each variable before saving. Removing a group preserves direct grants and grants from other groups. Revoke a member link to block that link entirely.
 - For logins and secure notes, open Folder and attachments → Create share link. Select fields, expiry and view limit. Anyone with the full link can read those fields. Revoking a link in Settings cannot recall copies.

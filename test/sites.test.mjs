@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { siteRule } from '../ui/sites.js'
+import { siteRule, currentSite } from '../ui/sites.js'
 import { matches } from '../ui/tools.js'
 
 test('editing login sites preserves narrow and unknown rules', () => {
@@ -23,4 +23,13 @@ test('extra URLs reject credentials, file schemes, whitespace and invalid modes'
     assert.throws(() => siteRule(null,url,1))
   assert.throws(() => siteRule(null,'https://example.org',4))
   assert.equal(siteRule(null,'',1),null)
+})
+
+test('new login suggestion drops sensitive URL components and ignores ambiguous tabs',()=>{
+  assert.equal(currentSite({id:17,url:'https://example.org:8443/private?code=synthetic#never-copy'}),'https://example.org:8443')
+  for (const url of ['file:///abc','not an URL','https://user:pass@example.org','http://example.org','chrome-extension://abc/']) {
+    assert.equal(currentSite({id:17,url}),null)
+  }
+  assert.equal(currentSite({id:17,url:'https://example.org',pendingUrl:'https://other.example'}),null)
+  assert.equal(currentSite({id:-1,url:'https://example.org'}),null)
 })

@@ -8,13 +8,15 @@ import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
 import { profileList, rememberProfile } from './profiles.js'
 import { clearLargeType, largeType } from './large-type.js'
-import { siteEditor } from './sites.js'
+import { siteEditor, currentSite } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
   $('historyRows').replaceChildren()
   $('history').open = false
   $('history').hidden = true
   $('keepPrevious').checked = false
+  $('useCurrentSite').hidden = true
+  $('useCurrentSite').textContent = ''
   sites?.clear()
   sites = null
   $('documentAttachment').value = ''
@@ -793,6 +795,11 @@ function edit(item) {
   renderFields()
   $('name').value = item?.name || ''
   sites = siteEditor(item?.login?.uris)
+  const origin = extension && !item && currentSite(activeTab)
+  if (origin) {
+    $('useCurrentSite').textContent = t('useSite', {origin})
+    $('useCurrentSite').hidden = false
+  }
   $('user').value = item?.login?.username || ''
   $('secret').value = item?.login?.password || ''
   $('keepLabel').hidden = !item?.login?.password
@@ -821,6 +828,19 @@ function edit(item) {
   $('notes').value = item?.notes || ''
   $('editor').showModal()
 }
+$('useCurrentSite').onclick = guard(async (event) => {
+  if (!event.isTrusted || !extension || editing || !$('editor').open || !currentSite(activeTab)) return
+  const draft=sites, tab=activeTab
+  const [live]=await extensionApi.tabs.query({active:true,currentWindow:true})
+  if (draft!==sites || tab!==activeTab || !$('editor').open || editing || $('kind').value!=='1') return
+  const origin=currentSite(live)
+  if (!origin || live.id!==tab.id || live.url!==tab.url) return say(t('siteChanged'))
+  if ($('uri').value || $('sites').querySelectorAll('input').length!==1) return say(t('siteAlreadyEntered'))
+  $('uri').value=origin
+  if (!$('name').value) $('name').value=new URL(origin).host.slice(0,180)
+  $('useCurrentSite').hidden=true
+  $('user').focus()
+})
 $('add').onclick = () => edit(null)
 $('genMode').onchange = () => {
   const pin = $('genMode').value === 'pin'

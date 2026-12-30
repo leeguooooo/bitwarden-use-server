@@ -1,5 +1,16 @@
 import { t } from './i18n.js'
 
+// The extension never needs the path, query, fragment or tab title when
+// the owner explicitly links a new login to a site.
+export function currentSite(tab) {
+  if (!Number.isInteger(tab?.id) || tab.id<0 || tab.pendingUrl || typeof tab.url!=='string') return null
+  try {
+    const url = new URL(tab.url)
+    if (url.protocol!=='https:' || url.username || url.password || !url.hostname) return null
+    return url.origin
+  } catch { return null }
+}
+
 const modes = [[1,'siteOrigin'],[3,'siteExact'],[2,'sitePrefix'],[5,'siteNever']]
 
 // Unsupported rules, including imported regular expressions, are never reinterpreted.
