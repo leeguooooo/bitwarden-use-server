@@ -316,6 +316,7 @@ const messages = {
   skip_unknown: ['未知字段', 'Unknown fields', '不明なフィールド'],
   skip_fieldConflict: ['字段重名', 'Duplicate field names', '重複するフィールド名'],
   migrationSize: ['导出文件过大', 'The export file is too large.', 'ファイルが大きすぎます。'],
+  migrationDocs: ['含独立文档 {0} 个，共 {1} 字节。确认后向服务端上传加密附件。', 'Includes {0} documents ({1} bytes). Confirm to upload encrypted files.', '文書 {0} 件、合計 {1} バイト。確認後に暗号化した添付ファイルを送信します。'],
   mappedFolders: ['映射文件夹 {0} 条', 'Folder paths mapped: {0}', 'フォルダー変換 {0} 件'],
   previewImport: [
     '拟导入 {0} 条，疑似重复 {1} 条，暂不支持 {2} 条',

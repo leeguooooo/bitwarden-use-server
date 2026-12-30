@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { parseOnePux } from '../ui/onepux.js'
+import { documentFor } from '../ui/import-documents.js'
 import { preview } from '../ui/tools.js'
 
 // Synthetic ZIP writer independent of the parser; zlib never ships in the UI.
@@ -264,4 +265,176 @@ test('structured categories import as hidden secure-note fields, never autofill 
   }
   assert.deepEqual(dataSet.skipped,{unsupported:2,attachments:1,passkeys:1})
   assert.equal(preview(dataSet,plan.items).duplicates,15)
+})
+
+function doc(documentId, fileName, decryptedSize, details = {}) {
+  return item('006', { documentAttributes: { documentId, fileName, decryptedSize }, ...details }, 'My document')
+}
+
+test('006 documents preserve metadata and independent binary data in arbitrary ZIP order', async () => {
+  const name = '書類___📎 01.bin'
+  const content = Buffer.from([0, 1, 0xff, 0x80, 0, 0, 33])
+  const record = doc('abc123', name, content.length, {
+    notesPlain: 'line one\n**summary**',
+    sections: [{ fields: [{ title: 'Reference', value: { string: 'synthetic' } }] }],
+  })
+  for (const [method, flags] of [[0, 0x800], [8, 0x800], [8, 0x808]]) {
+    const bytes = zip([
+      ['files/abc123___' + name, content, method, { flags }],
+      data([login, record, doc('empty', 'empty.txt', 0)]),
+      ['files/empty___empty.txt', ''],
+      attrs,
+    ])
+    const result = await parseOnePux(bytes)
+    bytes.fill(0)
+    assert.deepEqual(result.skipped, {})
+    assert.equal(result.items.length, 3)
+    const [other, entry, empty] = result.items
+    assert.equal(documentFor(other), undefined)
+    assert.equal(entry.type, 2)
+    assert.deepEqual(entry.secureNote, { type: 0 })
+    assert.equal(entry.name, record.overview.title)
+    assert.equal(entry.notes, record.details.notesPlain)
+    assert.equal(entry.favorite, true)
+    assert.deepEqual(entry.fields, [
+      { type: 0, name: '1Password Vault', value: 'Private' },
+      { type: 0, name: '1Password Category', value: 'Document' },
+      { type: 0, name: '1Password Tag', value: 'work' },
+      { type: 0, name: '1Password Tag', value: 'a/b' },
+      { type: 1, name: 'Reference', value: 'synthetic' },
+    ])
+    assert.deepEqual(documentFor(entry), { name, bytes: Uint8Array.from(content) })
+    assert.deepEqual(documentFor(empty), { name: 'empty.txt', bytes: new Uint8Array() })
+    assert.equal(documentFor(structuredClone(entry)), undefined)
+    assert.ok(!JSON.stringify(entry).includes(name))
+    assert.equal(entry.attachments, undefined)
+  }
+})
+
+test('strict 006 matching skips incomplete, unsafe or misbound records without creating empty notes', async () => {
+  const body = 'abc'
+  const invalid = [
+    { fileName: 'A.txt' }, { fileName: 'a.txt ' }, { fileName: ' a.txt' }, { fileName: '.hidden' },
+    { fileName: 'file\u202e.txt' }, { fileName: 'file\u007f.txt' }, { fileName: 'a/b.txt' },
+    { fileName: 'a\\b.txt' }, { fileName: 'x:stream' }, { fileName: '界'.repeat(86) },
+    { fileName: '' }, { fileName: 123 }, { documentId: '' }, { documentId: '../id' },
+    { documentId: 'id___nested' }, { decryptedSize: -1 }, { decryptedSize: '3' }, { decryptedSize: 4 },
+    { decryptedSize: null }, { decryptedSize: 3.2 }, { future: 'unknown' },
+  ]
+  const items = invalid.map((patch, i) => doc('bad' + i, 'a.txt', body.length, {
+    documentAttributes: { documentId: 'bad' + i, fileName: 'a.txt', decryptedSize: body.length, ...patch },
+  }))
+  const files = invalid.map((patch, i) => {
+    const name = typeof patch.fileName === 'string' && !/[\\/:]/.test(patch.fileName) && patch.fileName !== 'A.txt'
+      ? patch.fileName : 'a.txt'
+    return ['files/bad' + i + '___' + name, body]
+  })
+  const result = await parseOnePux(zip([
+    attrs, ...files,
+    data([...items, doc('missing', 'a.txt', 3), doc('composed', 'é.txt', 3), login]),
+    ['files/composed___e\u0301.txt', body],
+  ]))
+  assert.equal(result.items.length, 1)
+  assert.equal(result.items[0].type, 1)
+  assert.deepEqual(result.skipped, { attachments: invalid.length + 2 })
+})
+
+test('only an independent 006 binary may accompany a note; secondary files and passkeys skip the item', async () => {
+  const records = [
+    doc('first', 'f', 1, { attachments: [{}] }),
+    doc('second', 'f', 1, { passkeys: [{}] }),
+    doc('third', 'f', 1, { sections: [{ fields: [{ value: { document: { fileName: 'f' } } }] }] }),
+    { ...doc('fourth', 'f', 1), categoryUuid: '003' },
+    { ...doc('fifth', 'f', 1), state: 'archived' },
+    { ...doc('sixth', 'f', 1), file: { path: 'f' } },
+  ]
+  const result = await parseOnePux(zip([
+    data(records), attrs, ...records.map(row => ['files/' + row.details.documentAttributes.documentId + '___f', 'x']),
+  ]))
+  assert.deepEqual(result.items, [])
+  assert.deepEqual(result.skipped, { attachments: 4, passkeys: 1, unsupported: 1 })
+})
+
+test('only unique document references and unique archive IDs are accepted, up to 1 MiB inclusive', async () => {
+  const limit = 1024 * 1024
+  const bytes = Buffer.alloc(limit, 123)
+  const repeated = Array.from({ length: 64 }, () => doc('shared', 'file.bin', limit))
+  const result = await parseOnePux(zip([
+    attrs,
+    data([...repeated, doc('ambiguous', 'a', 1), doc('exact', 'ok.bin', limit), doc('over', 'x', limit + 1)]),
+    ['files/shared___file.bin', bytes, 8], ['files/ambiguous___a', 'A'], ['files/ambiguous___b', 'B'],
+    ['files/exact___ok.bin', bytes, 8], ['files/over___x', Buffer.alloc(limit + 1), 8],
+  ]))
+  assert.deepEqual(result.skipped, { attachments: repeated.length + 2 })
+  assert.equal(result.items.length, 1)
+  const file = documentFor(result.items[0])
+  assert.equal(file.name, 'ok.bin')
+  assert.equal(file.bytes.length, limit)
+  assert.ok(file.bytes.every(byte => byte === 123))
+})
+
+test('document corruption and invalid ZIP paths remain fatal even when documents are skipped', async () => {
+  const records = data([doc('test', 'file.bin', 3)])
+  const name = 'files/test___file.bin'
+  for (const file of [
+    [name, 'abc', 0, { crc: 0 }],
+    [name, 'abc', 8, { flags: 0x808, crc: 0 }],
+    [name, 'abc', 8, { size: 4 }],
+    ['files/unused___other', 'not-imported', 8, { crc: 0 }],
+    ['files/../test___file.bin', 'abc'],
+    ['\ufeff' + name, 'abc'],
+  ]) {
+    await assert.rejects(parseOnePux(zip([attrs, file, records])), {
+      message: 'Invalid or unsupported 1PUX archive',
+    })
+  }
+})
+
+test('document migration keeps same-name different bytes and reconciles a lost create response',async t=>{
+  const {fixture}=await import('./local.mjs')
+  const {Vault}=await import('../ui/client.js')
+  const {compareDocuments,migrate}=await import('../ui/tools.js')
+  const {db,server,env}=fixture()
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  const v=new Vault('http://127.0.0.1:'+server.address().port)
+  t.after(async()=>{await v.lock();server.close();db.close()})
+  const email='document@example.org', password=crypto.randomUUID()
+  await v.setup(email,password,env.SETUP)
+  await v.unlock(email,password)
+  const make=async content=>{
+    const fileName='example.bin'
+    const archive=zip([attrs,data([doc('example',fileName,content.length)]),['files/example___'+fileName,content,8]])
+    const parsed=await parseOnePux(archive)
+    archive.fill(0)
+    const rows=await v.list()
+    return compareDocuments(v,preview(parsed,rows),rows)
+  }
+  const body=Buffer.from([0,1,2,3,255])
+  const plan=await make(body)
+  assert.equal(plan.documents,1)
+  assert.equal(plan.documentBytes,5)
+  assert.equal((await v.list()).length,0)
+  assert.equal(await migrate(v,plan),1)
+  assert.equal(await migrate(v,plan),0)
+  const again=await make(body)
+  assert.equal(again.duplicates,1)
+  assert.equal(again.items.length,0)
+  const second=Buffer.from([0,1,2,4,255])
+  const next=await make(second)
+  assert.equal(next.documents,1)
+  const create=v.saveDocument.bind(v)
+  v.saveDocument=async(...args)=>{ await create(...args); throw Error('simulated response loss') }
+  await assert.rejects(migrate(v,next),/已确认导入 0 条/)
+  v.saveDocument=create
+  assert.equal((await make(second)).duplicates,1)
+  const items=await v.list()
+  assert.equal(items.length,2)
+  const actual=[]
+  for(const item of items) {
+    assert.equal(item.attachments.length,1)
+    assert.equal(item.attachments[0].fileName,'example.bin')
+    actual.push(Buffer.from(await v.storage().download(item,item.attachments[0])).toString('hex'))
+  }
+  assert.deepEqual(actual.sort(),[body.toString('hex'),second.toString('hex')].sort())
+  assert.doesNotMatch(JSON.stringify(db.prepare('select * from files').all()),/example\.bin/)
 })

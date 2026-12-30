@@ -1,4 +1,4 @@
-import { attachments, replacementFiles } from './storage.js'
+import { attachments, replacementFiles, documentEnvelope, documentFile, meta } from './storage.js'
 
 const cipher = (row, files) => ({
   folderId: null,
@@ -72,6 +72,8 @@ function validate(b, user) {
   }
   return item
 }
+const folderGuard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
+
 export async function entries(db, user, method, id, b, version) {
   const old = id && (await db.read('SELECT * FROM entries WHERE id=?', id).first())
   if (id && !old) throw 404
@@ -116,7 +118,7 @@ export async function entries(db, user, method, id, b, version) {
     updated,
   }
   // A deleted folder can never be reintroduced by a racing save.
-  const guard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
+  const guard = folderGuard
   const args = [item.folderId, item.folderId]
   const stmt = old
     ? db.authorized(
@@ -155,4 +157,80 @@ export async function entries(db, user, method, id, b, version) {
     if (!saved.meta.changes) throw 409
   } else if (!(await stmt.run()).meta.changes) throw 409
   return cipher(row, await attachments(db, row.id))
+}
+
+function only(record, fields) {
+  if (!record || typeof record !== 'object' || Array.isArray(record) ||
+      Object.keys(record).some((key) => !fields.includes(key))) throw 422
+}
+
+function documentItem(input, user) {
+  only(input, ['type', 'name', 'key', 'notes', 'secureNote', 'favorite', 'folderId', 'fields', 'passwordHistory'])
+  only(input.secureNote, ['type'])
+  if (input.type !== 2 || input.secureNote.type !== 0 ||
+      (input.favorite !== undefined && typeof input.favorite !== 'boolean')) throw 422
+  if (documentEnvelope(input.key, 512) !== 129) throw 422
+  documentEnvelope(input.name, 262144)
+  if (input.notes != null) documentEnvelope(input.notes, 262144)
+  if (input.fields != null) {
+    if (!Array.isArray(input.fields)) throw 422
+    for (const field of input.fields) {
+      only(field, ['name', 'type', 'value', 'linkedId'])
+      if (![0, 1, 2].includes(field.type) || field.linkedId != null) throw 422
+      if (field.name != null) documentEnvelope(field.name, 262144)
+      if (field.value != null) documentEnvelope(field.value, 262144)
+    }
+  }
+  if (input.passwordHistory != null) {
+    if (!Array.isArray(input.passwordHistory)) throw 422
+    for (const record of input.passwordHistory) {
+      only(record, ['password', 'lastUsedDate'])
+      documentEnvelope(record.password, 262144)
+      if (record.lastUsedDate != null && (typeof record.lastUsedDate !== 'string' ||
+          !Number.isFinite(Date.parse(record.lastUsedDate)))) throw 422
+    }
+  }
+  const item = validate(input, user)
+  item.folderId = input.folderId ?? null
+  const body = JSON.stringify(item)
+  if (body.length > 262144) throw 413
+  return { body, folderId: item.folderId }
+}
+
+export async function createDocument(db, user, input) {
+  if (!user?.id) throw 401
+  only(input, ['item', 'file'])
+  const { body, folderId } = documentItem(input.item, user)
+  const file = documentFile(input.file)
+  if (input.item.key === file.wrapped) throw 422
+  const id = crypto.randomUUID()
+  const created = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
+  const insertItem = db.authorized(
+    'INSERT INTO entries(id,body,created,updated) SELECT ?,?,?,? FROM owner WHERE id=? AND ' + folderGuard,
+    id, body, created, created, user.id, folderId, folderId,
+  )
+  const insertFile = db.authorized(
+    `INSERT INTO files(id,entry_id,name,wrapped,size,data)
+     SELECT ?,id,?,?,?,? FROM entries WHERE id=? AND updated=?`,
+    file.id, file.name, file.wrapped, file.size, file.data, id, created,
+  )
+  // A no-op attachment write would otherwise commit its parent. Force the
+  // batch to abort on a one-sided insert, even if a trigger silently skipped
+  // the file. This statement can never modify data (body is NOT NULL).
+  const assertComplete = db(
+    `UPDATE entries SET body=NULL WHERE id=?
+     AND NOT EXISTS(SELECT 1 FROM files WHERE id=? AND entry_id=entries.id AND data IS NOT NULL)`,
+    id, file.id,
+  )
+  const [entry, attachment] = await db.batch([insertItem, insertFile, assertComplete])
+  if (!entry.meta.changes || !attachment.meta.changes) throw 409
+  // file_INSERT advances the active revision. Read the committed parent and
+  // its attachment together so a stale session cannot receive either record.
+  const row = await db.read(
+    `SELECT e.id,e.body,e.created,e.updated,f.id AS file_id,f.name,f.wrapped,f.size
+     FROM entries e JOIN files f ON f.entry_id=e.id WHERE e.id=? AND f.id=? AND f.data IS NOT NULL`,
+    id, file.id,
+  ).first()
+  if (!row) throw 409
+  return cipher(row, new Map([[id, [meta({ ...row, id: row.file_id })]]]))
 }

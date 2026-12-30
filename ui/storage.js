@@ -67,22 +67,13 @@ export function personalStorage(vault, getKey) {
     renameFolder: (row, name) => writeFolder(name, row),
     removeFolder: (row) => request('/v1/folders/' + id(row.id), 'DELETE', undefined, version(row)),
     async upload(item, file) {
-      if (file.size > MAX_FILE) throw Error('Attachment exceeds 1 MiB')
-      const plain = new Uint8Array(await file.arrayBuffer())
-      if (plain.length > MAX_FILE) throw Error('Attachment exceeds 1 MiB')
-      const fileKey = random(64)
+      const itemKey = await keyFor(item, getKey())
       try {
-        const itemKey = await keyFor(item, getKey())
-        const body = {
-          fileName: await seal(itemKey, utf8.encode(fileName(file.name))),
-          key: await seal(itemKey, fileKey),
-          data: await seal(fileKey, plain),
-        }
+        const body = await encryptAttachment(itemKey, file)
         const meta = await request(url(item), 'POST', body, version(item))
         return { ...meta, fileName: fileName(file.name) }
       } finally {
-        plain.fill(0)
-        fileKey.fill(0)
+        if (item.key) itemKey.fill(0)
       }
     },
     async download(item, file) {
@@ -98,5 +89,23 @@ export function personalStorage(vault, getKey) {
       }
     },
     removeAttachment: (item, file) => request(url(item, file), 'DELETE', undefined, version(item)),
+  }
+}
+
+export async function encryptAttachment(itemKey,file) {
+  if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE)
+    throw Error('Attachment exceeds 1 MiB')
+  const plain = new Uint8Array(await file.arrayBuffer())
+  const fileKey = random(64)
+  try {
+    if (plain.length > MAX_FILE || plain.length !== file.size) throw Error('Invalid attachment size')
+    return {
+      fileName: await seal(itemKey, utf8.encode(fileName(file.name))),
+      key: await seal(itemKey, fileKey),
+      data: await seal(fileKey, plain),
+    }
+  } finally {
+    plain.fill(0)
+    fileKey.fill(0)
   }
 }

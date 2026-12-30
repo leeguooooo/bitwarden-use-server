@@ -1,5 +1,7 @@
 // 1Password's unencrypted export v3: https://support.1password.com/1pux-format/
 // No extraction to disk. Validate all ZIP entries, including unimported files.
+import { attachDocument } from './import-documents.js'
+
 const MiB = 1024 * 1024
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -38,6 +40,8 @@ function directory(bytes) {
     check((method === 0 || method === 8) && !(flags & ~(method === 8 ? 0x80e : 0x808)))
     check(n && n <= 1024 && cursor + 46 + n <= end)
     const raw = bytes.subarray(cursor + 46, cursor + 46 + n)
+    // A UTF-8 BOM would otherwise be silently removed from a ZIP path.
+    check(!(raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf))
     const name = decoder.decode(raw)
     const key = name.normalize('NFC').toLowerCase().replace(/\/$/, '')
     check(
@@ -84,8 +88,10 @@ function directory(bytes) {
   return entries
 }
 
-async function unpack(entry) {
-  const out = entry.name.startsWith('files/') ? null : new Uint8Array(entry.size)
+async function unpack(entry, retain = false) {
+  const file = entry.name.startsWith('files/')
+  if (retain) check(file && entry.size <= MiB)
+  const out = file && !retain ? null : new Uint8Array(entry.size)
   let offset = 0,
     crc = 0xffffffff
   function consume(chunk) {
@@ -117,7 +123,7 @@ async function unpack(entry) {
     }
   }
   check(offset === entry.size && (crc ^ 0xffffffff) >>> 0 === entry.crc)
-  if (!out) return
+  if (file) return out
   try {
     const json = decoder.decode(out)
     // Bound nesting and token density before JSON.parse allocates object graphs.
@@ -182,6 +188,7 @@ const categories = new Map([
   ['003', [2, 'secureNote', 'Secure Note']],
   ['004', [4, 'identity', 'Identity']],
   ['005', [1, 'login', 'Password']],
+  ['006', [2, 'secureNote', 'Document']],
   ['114', [5, 'sshKey', 'SSH Key']],
   // Structured categories have no native Bitwarden type. Keep their values
   // as hidden fields in a secure note, never as autofill destinations.
@@ -211,7 +218,6 @@ const cardIds = new Map(
 function convert(item, vaultName) {
   if (!record(item)) invalid()
   detect(item)
-  if (item.categoryUuid === '006') throw 'attachments'
   only(item, ['uuid', 'favIndex', 'createdAt', 'updatedAt', 'state', 'categoryUuid', 'overview', 'details'])
   if (item.state != null && item.state !== 'active') unsupported()
   const category = categories.get(item.categoryUuid)
@@ -369,7 +375,7 @@ function convert(item, vaultName) {
       else field(name, val, hidden)
     }
   }
-  if (structuredNote && fields.length === metadataCount && !result.notes && !array(d.passwordHistory).length) unsupported()
+  if (structuredNote && item.categoryUuid !== '006' && fields.length === metadataCount && !result.notes && !array(d.passwordHistory).length) unsupported()
   if (type === 5 && !value.privateKey) unsupported()
   if (type === 1 && !value.password && !value.username && !value.totp && !value.uris.length) unsupported()
   if (array(d.passwordHistory).length > 512) unsupported()
@@ -383,33 +389,83 @@ function convert(item, vaultName) {
   return result
 }
 
+// Only a top-level 006 document may consume one file. No path decoding,
+// normalization, fuzzy name lookup or extracting files to the filesystem.
+function documentEntry(meta, files) {
+  if (!record(meta) || Object.keys(meta).length !== 3) throw 'attachments'
+  const { documentId, fileName, decryptedSize } = meta
+  if (
+    typeof documentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId) ||
+    documentId.includes('___') || typeof fileName !== 'string' || !fileName ||
+    fileName.length > 255 || fileName.trim() !== fileName || fileName.startsWith('.') ||
+    /[\p{Cc}\p{Cf}\\/:\uD800-\uDFFF]/u.test(fileName) || new TextEncoder().encode(fileName).length > 255 ||
+    !Number.isSafeInteger(decryptedSize) || decryptedSize < 0 || decryptedSize > MiB
+  ) throw 'attachments'
+  const entry = files.get(documentId)
+  if (!entry || entry.name !== 'files/' + documentId + '___' + fileName || entry.size !== decryptedSize)
+    throw 'attachments'
+  return entry
+}
+
 export async function parseOnePux(bytes) {
   try {
     check(bytes instanceof Uint8Array && bytes.length <= 32 * MiB)
-    const docs = new Map()
-    for (const entry of directory(bytes)) {
-      const data = await unpack(entry)
-      if (!entry.name.startsWith('files/')) docs.set(entry.name, data)
+    const entries = directory(bytes)
+    const docs = new Map(), files = new Map()
+    // ZIP order is arbitrary. Identify requested binaries before decompressing
+    // any files, so icons, attachments and rejected documents need no buffer.
+    for (const entry of entries) {
+      if (!entry.name.startsWith('files/')) docs.set(entry.name, await unpack(entry))
+      else {
+        const separator = entry.name.indexOf('___', 6)
+        if (separator < 0) continue
+        const id = entry.name.slice(6, separator)
+        files.set(id, files.has(id) ? null : entry)
+      }
     }
     const data = docs.get('export.data')
     check(docs.get('export.attributes')?.version === 3 && Array.isArray(data?.accounts))
-    const items = [],
-      skipped = {}
-    let count = 0
+    const records = [], seen = new Set()
     for (const account of data.accounts) {
       check(Array.isArray(account?.vaults))
       for (const vault of account.vaults) {
         check(Array.isArray(vault?.items))
         for (const item of vault.items) {
-          check(++count <= 10000)
-          try {
-            items.push(convert(item, vault.attrs?.name))
-          } catch (reason) {
-            if (!['passkeys', 'attachments', 'unsupported', 'invalid'].includes(reason)) throw reason
-            skipped[reason] = (skipped[reason] || 0) + 1
-          }
+          check(records.length < 10000)
+          records.push([item, vault.attrs?.name])
+          const id = item?.details?.documentAttributes?.documentId
+          if (item?.categoryUuid !== '006' || typeof id !== 'string') continue
+          if (seen.has(id)) files.delete(id)
+          seen.add(id)
         }
       }
+    }
+    const items = [], skipped = {}, pending = new Map()
+    for (const [item, vaultName] of records) {
+      try {
+        if (item?.categoryUuid !== '006') {
+          items.push(convert(item, vaultName))
+          continue
+        }
+        if (!record(item.details)) throw 'attachments'
+        const { documentAttributes, ...details } = item.details
+        const entry = documentEntry(documentAttributes, files)
+        // Remove only the verified document metadata. Ordinary attachment and
+        // passkey checks still apply to every other part of this same item.
+        const result = convert({ ...item, details }, vaultName)
+        pending.set(entry, { result, name: documentAttributes.fileName })
+        items.push(result)
+      } catch (reason) {
+        if (!['passkeys', 'attachments', 'unsupported', 'invalid'].includes(reason)) throw reason
+        skipped[reason] = (skipped[reason] || 0) + 1
+      }
+    }
+    for (const entry of entries) {
+      if (!entry.name.startsWith('files/')) continue
+      const target = pending.get(entry)
+      // Even unselected entries must pass stream length and CRC validation.
+      const content = await unpack(entry, !!target)
+      if (target) attachDocument(target.result, target.name, content)
     }
     return { source: '1Password 1PUX', items, skipped }
   } catch {

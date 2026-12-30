@@ -80,6 +80,12 @@ try {
   await v.setup(email, pass, setup)
   await v.unlock(email, pass)
   await serverCommand('doctor', host, { lang: 'en' })
+  const atomic = await v.saveDocument({type:2,secureNote:{type:0},name:'Document'},
+    new File(['document bytes'],'sample.bin'))
+  const [documentRow] = await v.list()
+  assert.equal(atomic.revisionDate,documentRow.revisionDate)
+  assert.equal(new TextDecoder().decode(await v.storage().download(documentRow,documentRow.attachments[0])),'document bytes')
+  await v.remove(documentRow)
   await v.save({ type: 1, name: 'Workerd', login: { username: 'sample', password: 'synthetic' } })
   const [item] = await v.list()
   assert.equal(item.login.password, 'synthetic')

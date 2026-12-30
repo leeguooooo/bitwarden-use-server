@@ -20,7 +20,7 @@ import { totp } from '../ui/totp.js'
 import { review } from '../ui/review.js'
 import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
 import { Vault, endpoint } from '../ui/client.js'
-import { password, search, migrate } from '../ui/tools.js'
+import { compareDocuments, password, search, migrate } from '../ui/tools.js'
 const home = join(homedir(), '.bwu-next')
 const profile = join(home, 'profile.json')
 const argv = process.argv.slice(2)
@@ -373,8 +373,9 @@ async function main() {
     } finally {
       bytes.fill(0)
     }
-    const plan = importPreview(data, items, { folderMode: args.includes('--map-folders') ? 'field' : 'skip' })
+    const plan = await compareDocuments(vault, importPreview(data, items, { folderMode: args.includes('--map-folders') ? 'field' : 'skip' }), items)
     console.log(plan.source)
+    if (plan.documents) console.log(t('migrationDocs', plan.documents, plan.documentBytes))
     console.log(t('previewImport', plan.items.length, plan.duplicates, plan.unsupported))
     for (const [reason, count] of Object.entries(plan.reasons)) console.log(t('skip_' + reason), count)
     if (plan.mappedFolders) console.log(t('mappedFolders', plan.mappedFolders))

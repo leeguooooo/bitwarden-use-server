@@ -42,6 +42,29 @@ function encryptedSize(value, limit) {
   return n + 49
 }
 
+// Strict canonical framing for the new document endpoint. Check padding bits
+// without decoding a potentially 1 MiB payload to another full-size buffer.
+export function documentEnvelope(value, limit) {
+  const size = encryptedSize(value, limit)
+  for (const part of value.slice(2).split('|')) {
+    const tail = part.endsWith('==') ? 2 : part.endsWith('=') ? 1 : 0
+    if (!tail) continue
+    const digit = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(part.at(-tail - 1))
+    if (digit & (tail === 2 ? 15 : 3)) throw 422
+  }
+  return size
+}
+
+export function documentFile(file) {
+  if (!file || typeof file !== 'object' || Array.isArray(file) || Object.keys(file).length !== 3 ||
+      !['fileName', 'key', 'data'].every((key) => Object.hasOwn(file, key))) throw 422
+  documentEnvelope(file.fileName, 2048)
+  if (documentEnvelope(file.key, 512) !== 129) throw 422
+  const size = documentEnvelope(file.data, 1400000)
+  if (size > maxBytes) throw 422
+  return { id: crypto.randomUUID(), name: file.fileName, wrapped: file.key, data: file.data, size }
+}
+
 // An official edit can re-encrypt the item key and all attachment metadata.
 // Only the client can authenticate/decrypt the envelopes. The server requires
 // the complete current set of IDs, with no other parent or pending upload.

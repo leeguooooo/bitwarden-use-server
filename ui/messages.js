@@ -250,6 +250,7 @@ export const messages = {
   migrationSubmit: ["确认导入", "Import now", "インポートする"],
   migrationNone: ["没有新条目可以导入。", "No new items to import.", "追加できる項目はありません。"],
   migrationRead: ["请选择可读取的导出文件", "Choose a readable export file.", "読み取り可能なファイルを選んでください。"],
+  migrationDocs: ['含独立文档 {count} 个，共 {bytes} 字节。确认后向服务端上传加密附件。', 'Includes {count} documents ({bytes} bytes). Confirm to upload encrypted files.', '文書 {count} 件、合計 {bytes} バイト。確認後に暗号化した添付ファイルを送信します。'],
   migrationSize: ["导出文件过大", "File too large. Use JSON or CSV up to 20 MB, or 1PUX up to 32 MiB.", "ファイルが大きすぎます。JSON・CSV は 20 MB、1PUX は 32 MiB までです。"],
   migrationPux: ["无法读取 1PUX，请检查文件完整性并使用版本 3", "Check that the 1PUX file is intact and uses version 3.", "1PUX ファイルの破損がないか、バージョン 3 かを確認してください。"],
   migrationUtf: ["导出文件需要使用 UTF-8 编码", "Use a UTF-8 encoded export.", "UTF-8 で書き出してください。"],

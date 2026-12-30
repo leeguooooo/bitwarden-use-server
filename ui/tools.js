@@ -1,3 +1,4 @@
+import { documentFor, attachDocument } from './import-documents.js'
 export { generatePassword as password } from './generate.js'
 export function matches(item, url) {
   if (!url || item?.type !== 1 || item.reprompt || !Array.isArray(item.login?.uris)) return false
@@ -221,6 +222,14 @@ export function preview(json, current, { folderMode = 'skip' } = {}) {
       entry.fields ??= []
       entry.fields.push({ type: 0, name: 'Bitwarden folder', value: folders.get(item.folderId) })
     }
+    const doc = documentFor(item)
+    // Binary comparisons require a download. Defer only documents to the
+    // async preview, and keep the bytes out of JSON and the item codec.
+    if (doc) {
+      attachDocument(entry,doc.name,doc.bytes)
+      plan.items.push(entry)
+      continue
+    }
     const key = fingerprint(entry)
     if (seen.has(key)) {
       plan.duplicates++
@@ -232,22 +241,73 @@ export function preview(json, current, { folderMode = 'skip' } = {}) {
   }
   return plan
 }
+function docKey(entry, fileName) {
+  return JSON.stringify([fingerprint(entry),fileName])
+}
+
+async function contentId(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    value=>value.toString(16).padStart(2,'0')).join('')
+}
+
+export async function compareDocuments(vault, plan, current) {
+  const wanted = new Set()
+  for (const item of plan.items) {
+    const doc=documentFor(item)
+    if (doc) wanted.add(docKey(item,doc.name))
+  }
+  if (!wanted.size) return plan
+  const seen = new Set()
+  for (const item of current) {
+    if (item.attachments?.length!==1 || item.reprompt || item.organizationId || item.viewPassword===false) continue
+    const file=item.attachments[0]
+    const key=docKey(item,file.fileName)
+    if (!wanted.has(key)) continue
+    const bytes=await vault.storage().download(item,file)
+    try { seen.add(key+' '+await contentId(bytes)) } finally { bytes.fill(0) }
+  }
+  const items=[]
+  let documents=0, documentBytes=0
+  for (const item of plan.items) {
+    const doc=documentFor(item)
+    if (doc) {
+      const key=docKey(item,doc.name)+' '+await contentId(doc.bytes)
+      if (seen.has(key)) continue
+      seen.add(key)
+      documents++
+      documentBytes+=doc.bytes.length
+    }
+    items.push(item)
+  }
+  return {...plan,items,documents,documentBytes,duplicates:plan.duplicates+plan.items.length-items.length}
+}
+
 export async function migrate(vault, plan) {
   if (!plan.items.length) return 0
-  // Re-read immediately before writing. A previous attempt may have committed
-  // on the server even if the client never received a response.
-  const seen = new Set((await vault.list()).map(fingerprint))
-  let saved = 0
-  for (const item of plan.items) {
+  const current=await vault.list()
+  const seen=new Set(current.map(fingerprint))
+  const pending=await compareDocuments(vault,plan,current)
+  let saved=0
+  for (const item of pending.items) {
     if (problem(item) || item.folderId != null) throw Error('导入预览已失效，请重新预览')
-    const key = fingerprint(item)
-    if (seen.has(key)) continue
+    const doc=documentFor(item)
+    const key=fingerprint(item)
+    if (!doc && seen.has(key)) continue
     try {
-      await vault.save(project(item))
+      if (doc) {
+        const row=await vault.saveDocument(project(item),new File([doc.bytes],doc.name))
+        if (!row.id || row.attachments?.length!==1) throw Error()
+        const restored=await vault.storage().download(row,row.attachments[0])
+        try {
+          if (restored.length!==doc.bytes.length || !restored.every((byte,i)=>byte===doc.bytes[i])) throw Error()
+        } finally { restored.fill(0) }
+      } else {
+        await vault.save(project(item))
+        seen.add(key)
+      }
     } catch {
       throw Error('已确认导入 ' + saved + ' 条，当前条目状态未知。请同步后重新预览。')
     }
-    seen.add(key)
     saved++
   }
   return saved

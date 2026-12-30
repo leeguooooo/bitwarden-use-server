@@ -1,4 +1,4 @@
-import { personalStorage, decryptAttachments } from './storage.js'
+import { personalStorage, decryptAttachments, encryptAttachment } from './storage.js'
 import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
 export function endpoint(url) {
@@ -427,6 +427,14 @@ export class Vault {
     return items
   }
   async save(item) {
+    return this.#save(item)
+  }
+  async saveDocument(item, file) {
+    if (!item || item.type !== 2 || item.id != null || item.key != null || item.attachments?.length || !file)
+      throw Error('不支持的条目')
+    return this.#save(item, file)
+  }
+  async #save(item, documentFile) {
     const generation = this.#generation
     if (this.offline) throw Error('离线模式只读')
     const key = item.key ? await open(this.#key, item.key) : random(64)
@@ -446,16 +454,18 @@ export class Vault {
     ]) {
       if (item[k] != null) editable[k] = item[k]
     }
-    let body
+    let body, file
     try {
       body = await transform(key, editable, false)
       if (generation !== this.#generation) throw Error('已锁定')
       body.key = item.key || (await seal(this.#key, key))
+      if (documentFile) file = await encryptAttachment(key,documentFile)
       if (generation !== this.#generation) throw Error('已锁定')
     } finally {
       key.fill(0)
     }
     body.folderId = item.folderId ?? null
+    if (file) return this.request('/v1/documents', 'POST', {item:body,file})
     return item.id
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })
       : this.request('/v1/items', 'POST', body)

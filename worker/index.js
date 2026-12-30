@@ -7,7 +7,7 @@ import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
-import { list, entries } from './entries.js'
+import { list, entries, createDocument } from './entries.js'
 import { folders, folderRoute, fileRoute, downloadTicket } from './storage.js'
 async function body(req, limit = 262144) {
   const reader = req.body?.getReader()
@@ -209,6 +209,10 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   }
   const shelf = p.match(/^\/v1\/shelf\/(archive|trash)(?:\/([a-f0-9-]{36})(?:\/(move|restore))?)?$/)
   if (shelf) return changed(shelfRoute(db, u, m, shelf[1], shelf[2], shelf[3], req.headers.get('if-match')))
+  if (p === '/v1/documents' && m === 'POST') {
+    if (searchParams.size) throw 400
+    return changed(createDocument(db,u,JSON.parse(await body(req,1672144))))
+  }
   const write = (...args) => changed(entries(db, u, ...args))
   const folder = p.match(/^\/(api|v1)\/folders(?:\/([a-f0-9-]{36}))?$/)
   if (folder) {

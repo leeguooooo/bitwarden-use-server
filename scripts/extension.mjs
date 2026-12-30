@@ -26,6 +26,7 @@ for (const f of [
   'migration.js',
   'import-csv.js',
   'onepux.js',
+  'import-documents.js',
   'tools.js',
   'generate.js',
   'fields.js',

@@ -28,7 +28,7 @@ let paused,
   report = review([])
 import { Vault } from './client.js'
 import { generatePassword } from './generate.js'
-import { search, matches, migrate, tagsFor, updateLoginPassword } from './tools.js'
+import { compareDocuments, search, matches, migrate, tagsFor, updateLoginPassword } from './tools.js'
 import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
@@ -904,7 +904,8 @@ $('file').onchange = guard(async () => {
     bytes.fill(0)
   }
   if (v !== vault) return
-  let plan = importPreview(data, items)
+  let plan = await compareDocuments(v, importPreview(data, items), items)
+  if (v !== vault) return
   const labels = {
     invalid: t('invalid'),
     shared: t('shared'),
@@ -931,7 +932,7 @@ $('file').onchange = guard(async () => {
     const reasons = Object.entries(plan.reasons)
       .map(([key, n]) => (labels[key] || key) + ' ' + n)
       .join(locale === 'en' ? ', ' : '、')
-    $('explain').textContent = [reasons, plan.mappedFolders ? t('migrationMapped', {count: plan.mappedFolders}) : '', t('migrationLocal')].filter(Boolean).join(' · ')
+    $('explain').textContent = [reasons, plan.documents ? t('migrationDocs', { count:plan.documents, bytes:plan.documentBytes }) : '', plan.mappedFolders ? t('migrationMapped', {count: plan.mappedFolders}) : '', t('migrationLocal')].filter(Boolean).join(' · ')
   }
   if ($('migration').open) $('migration').close()
   ask('', '', async () => {
@@ -944,6 +945,7 @@ $('file').onchange = guard(async () => {
   })
   $('mapLabel').hidden = !plan.reasons.folder
   $('folders').onchange = () => {
+    if (plan.documents !== undefined) return
     plan = importPreview(data, items, { folderMode: $('folders').checked ? 'field' : 'skip' })
     update()
   }

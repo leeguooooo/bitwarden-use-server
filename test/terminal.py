@@ -107,10 +107,15 @@ with tempfile.TemporaryDirectory() as home:
             archive = Path(home, 'vault.1pux')
             login = dict(categoryUuid='001',state='active',overview=dict(title='OneDemo'),
                          details=dict(loginFields=[dict(designation='password',fieldType='P',value=value)]))
+            doc = dict(categoryUuid='006',state='active',overview=dict(title='OneFile'),
+                       details=dict(documentAttributes=dict(documentId='example',fileName='sample.bin',decryptedSize=4)))
             with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
+                z.writestr('files/example___sample.bin',b'test')
                 z.writestr('export.attributes',json.dumps(dict(version=3)))
-                z.writestr('export.data',json.dumps(dict(accounts=[dict(vaults=[dict(items=[login])])])))
-            drive(['import',str(archive)], auth + [('输入 import 确认','import')], '已导入 1 条')
+                z.writestr('export.data',json.dumps(dict(accounts=[dict(vaults=[dict(items=[login,doc])])])))
+            drive(['import',str(archive),'--preview'], auth, '含独立文档 1 个')
+            drive(['import',str(archive)], auth + [('输入 import 确认','import')], '已导入 2 条')
+            drive(['import',str(archive),'--preview'],auth,'疑似重复 2 条')
             drive(['get','OneDemo','--reveal'], auth, value)
             print('CLI Apple CSV and 1Password 1PUX import, preview and duplicate detection OK')
         backup_key = secrets.token_hex(16)
