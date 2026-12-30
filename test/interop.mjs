@@ -15,6 +15,7 @@ const pass = 'test-only-generated-' + crypto.randomUUID(),
 const child = {
   PATH: process.env.PATH,
   HOME: dir,
+  TMPDIR: dir,
   BITWARDENCLI_APPDATA_DIR: dir,
   BW_TEST_PASS: pass,
   RBW_PROFILE: crypto.randomUUID().slice(0, 8),
@@ -30,7 +31,7 @@ const run = async (file, ...args) => {
 }
 const bw = (...args) => run(process.env.BW_BIN || '.local/bw', ...args)
 const bwu = (...args) => run('bwu', ...args)
-let tls
+let tls, restored
 const v = new Vault(host)
 try {
   await v.setup(email, pass, env.SETUP)
@@ -146,6 +147,11 @@ try {
     assert.equal(updated.attachments[0].id, file.id)
     assert.deepEqual(new Uint8Array(await storage.download(updated, updated.attachments[0])), data)
     console.log('bw attachment metadata and Premium boundary OK, file preserved after edit')
+    if (process.argv.includes('--attached')) {
+      const {restoreForInterop}=await import('./interop-files.mjs')
+      restored=await restoreForInterop(v)
+      await restored.official(bw,encode)
+    }
     if (!process.argv.includes('--bwu')) await bw('logout')
   }
   if (process.argv.includes('--bwu')) {
@@ -175,6 +181,7 @@ try {
       assert.equal((await v.list()).find((i) => i.name === 'Sample').login.username, 'official-change')
       assert.equal(await bwu('get', 'Sample', '--reveal'), 'synthetic-only')
       console.log('Shared record survived edits from all three clients')
+      if (restored) await restored.legacy(bwu,bw,dir)
       await bw('logout')
     }
     console.log('bwu bidirectional OK')
