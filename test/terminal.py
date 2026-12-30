@@ -72,6 +72,13 @@ with tempfile.TemporaryDirectory() as home:
             def identifier(transcript):
                 return re.search(rb'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', transcript)[0].decode()
             item = identifier(drive(['list'], auth, 'Demo'))
+            created = drive(['team', 'create'], auth + [('项目 ID', 'example'),('环境（服务端可见）','stage'),
+                ('变量名（隐藏输入）','DEMO_KEY'),('新值（隐藏输入）',value),('再次输入新值',value),
+                ('确认请输入 create','create')], '已完成')
+            resource = identifier(created)
+            assert b'DEMO_KEY' not in created
+            drive(['team','list'],auth,resource)
+            drive(['team','remove',resource],auth+[('确认请输入 remove','remove')],'已完成')
             for bucket in ('archive','trash'):
                 drive([bucket, 'move', item], auth + [('输入 '+bucket+' 确认',bucket)], '已将')
                 drive([bucket, 'list'], auth, 'Demo')

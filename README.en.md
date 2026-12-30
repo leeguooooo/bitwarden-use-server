@@ -20,6 +20,7 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## On the development branch
 
+- **Team access**. In Settings → Team access, add a member, then create a variable and choose readers. New variables default to owner-only. Guests need a sponsor and expiry date. Anyone with the private member link can read those assigned values. This does not give access to the personal vault. Use synthetic data only. See the [CLI guide](docs/team-cli.md) and [API](docs/teams-api.md).
 - For logins and secure notes, open Folder and attachments → Create share link. Select fields, expiry and view limit. Anyone with the full link can read those fields. Revoking a link in Settings cannot recall copies.
 - Open Item versions under Folder and attachments. Tracking is off by default. When enabled it keeps up to 50 previous versions. Restoring fields preserves the current folder and files.
 - Alerts also flag matching items without files in the same folder and passwords that equal the username or repeat a single character. No automatic merging or deletion.

@@ -1,0 +1,315 @@
+import tty from 'node:tty'
+import { parseMemberLink } from '../ui/team-client.js'
+import { CliError } from './language.mjs'
+
+const messages = {
+  help: ['Team preview for synthetic data. Values are never printed.', '团队预览仅用于合成数据，变量值不会显示。', 'チームプレビューはテストデータ専用です。値は表示しません。'],
+  members: ['Members', '成员', 'メンバー'],
+  resources: ['Resources', '资源', 'リソース'],
+  employee: ['Employee', '员工', '従業員'],
+  guest: ['Guest', '访客', 'ゲスト'],
+  active: ['Active', '有效', '有効'],
+  blocked: ['Inactive', '已失效', '無効'],
+  sponsor: ['Sponsor', '担保人', '保証人'],
+  expires: ['Expires', '到期时间', '期限'],
+  assigned: ['Assigned', '已分配', '割り当て済み'],
+  readable: ['Can read', '当前可读', '閲覧可能'],
+  review: ['Check whether rotation is needed', '核对是否需要轮换', '更新要否を確認'],
+  rotate: ['Review rotation at source', '待核对来源系统轮换', '発行元での更新を確認'],
+  deleted: ['Resource removed', '资源已删除', '削除済みリソース'],
+  receipt: ['Ciphertext delivered', '已交付密文', '暗号文を配信'],
+  noReceipt: ['No recorded delivery', '未查到交付记录', '配信記録なし'],
+  evidence: [
+    'Delivery to a link does not prove who decrypted it. A new version does not prove the source value changed.',
+    '交付记录无法证明具体是谁解密。版本更新也无法证明来源系统已换值。',
+    'リンクへの配信記録から復号した人は特定できません。版の変更だけでは発行元の値の更新を確認できません。',
+  ],
+  revoke: [
+    'This blocks the member and sponsored guests. Check previously shared values for rotation.',
+    '成员和受其担保的访客都会失去访问权限。请核对已经共享的值是否需要轮换。',
+    '本人と保証対象のゲストのアクセスを停止します。共有済みの値の更新要否を確認してください。',
+  ],
+  name: ['Member label (hidden)', '成员名称（隐藏输入）', 'メンバー名（非表示）'],
+  days: ['Guest validity in days (1–365)', '访客有效天数（1–365）', 'ゲストの有効日数（1～365）'],
+  tty: [
+    'Invitations require a terminal for input and both outputs. Do not redirect or record the session.',
+    '邀请需要在交互终端运行，禁止重定向输入和输出。请勿录制会话。',
+    '招待には入出力すべてが対話型端末である必要があります。転送や録画は避けてください。',
+  ],
+  reveal: [
+    'Anyone with the link can read assigned values. Display it once in this terminal? It cannot be retrieved later.',
+    '持有链接的人都能读取所分配的值。确认只在本终端显示一次？之后无法找回。',
+    'リンクの所持者は共有された値を読めます。この端末で一度だけ表示しますか？再表示はできません。',
+  ],
+  lost: [
+    'Invitation not confirmed. Check team list and revoke any new link you cannot account for before retrying.',
+    '邀请结果未确认。请检查 team list，先撤销无法确认的新链接，再重试。',
+    '招待結果を確認できません。team list で不明な新規リンクを無効にしてから再試行してください。',
+  ],
+  owner: ['New resources start with owner-only access.', '新资源初始仅所有者可读。', '新規リソースは最初は所有者だけが閲覧できます。'],
+  project: ['Project ID (visible to server)', '项目 ID（服务端可见）', 'プロジェクト ID（サーバーに表示）'],
+  environment: ['Environment (visible to server)', '环境（服务端可见）', '環境（サーバーに表示）'],
+  variable: ['Variable name (hidden)', '变量名（隐藏输入）', '変数名（非表示）'],
+  value: ['New value (hidden)', '新值（隐藏输入）', '新しい値（非表示）'],
+  repeat: ['Repeat value (hidden)', '再次输入新值（隐藏输入）', '値を再入力（非表示）'],
+  mismatch: ['Values do not match.', '两次输入不一致。', '値が一致しません。'],
+  replace: ['Replace existing value', '替换已有值', '既存の値を置換'],
+  append: ['Add variable', '添加变量', '変数を追加'],
+  remaining: ['Remaining recipients', '保留授权的成员', '変更後の共有相手'],
+  drop: ['Also remove these invalid assignments', '同时移除以下已失效的授权', '以下の無効な割り当ても削除'],
+  denyFirst: ['Remove inactive recipients with team deny first.', '请先用 team deny 移除失效授权。', '先に team deny で無効な割り当てを削除してください。'],
+  grant: ['This grants access to every variable in the resource.', '将授予该资源内全部变量的读取权限。', 'リソース内の全変数への閲覧を許可します。'],
+  remove: ['Permanently delete the team resource and all its variables.', '永久删除此团队资源和全部变量。', 'このチームリソースと全変数を完全に削除します。'],
+  last: ['Use team remove to delete the last variable and its resource.', '删除最后一个变量请用 team remove 删除资源。', '最後の変数は team remove でリソースごと削除してください。'],
+  source: [
+    'This changes the team copy only. Rotate the source separately. Previously received copies cannot be recalled.',
+    '仅修改团队副本。请另行在来源系统轮换，已经领取的副本无法收回。',
+    'チームのコピーだけを変更します。発行元でも値を更新してください。取得済みのコピーは回収できません。',
+  ],
+  confirm: ['Confirm by typing', '确认请输入', '確認のため入力'],
+  cancel: ['Canceled.', '已取消。', 'キャンセルしました。'],
+  done: ['Done', '已完成', '完了'],
+  invalid: ['Invalid team command or input.', '团队命令或输入无效。', 'チームコマンドまたは入力が無効です。'],
+  missing: ['No unique match. Check the ID and current permissions.', '找不到唯一匹配，请检查 ID 和当前权限。', '対象を特定できません。ID と現在の権限を確認してください。'],
+  failed: ['Operation not confirmed. Check team list before retrying.', '操作结果未确认。重试前请检查 team list。', '操作結果を確認できません。再試行前に team list を確認してください。'],
+}
+function translate(lang) {
+  const index = lang === 'ja' ? 2 : lang === 'zh' || lang === 'zh-CN' ? 1 : 0
+  return key => messages[key][index]
+}
+
+export function teamHelp(lang) {
+  return [
+    '  team list | team review <MEMBER_ID> | team revoke <MEMBER_ID>',
+    '  team invite employee | team invite guest <SPONSOR_ID>',
+    '  team create | team set <RESOURCE_ID> | team unset <RESOURCE_ID>',
+    '  team grant <RESOURCE_ID> <MEMBER_ID> | team deny <RESOURCE_ID> <MEMBER_ID>',
+    '  team remove <RESOURCE_ID>',
+    translate(lang)('help'),
+  ].join('\n')
+}
+
+const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+const scope = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(value)
+const credential = /#v1\.|\/team#|[a-f\d]{64}|(?:^|[^a-z0-9_-])[a-z0-9_-]{43}(?:$|[^a-z0-9_-])/i
+const controls = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+const terminal = () => [0, 1, 2].every(fd => tty.isatty(fd))
+
+export function validTeamArgs(args) {
+  if (!Array.isArray(args)) return false
+  const [verb, first, second] = args
+  if (['list','create'].includes(verb)) return args.length === 1
+  if (verb === 'invite') return (args.length === 2 && first === 'employee') ||
+    (args.length === 3 && first === 'guest' && uuid(second))
+  if (['grant','deny'].includes(verb)) return args.length === 3 && uuid(first) && uuid(second)
+  return args.length === 2 && ['review','revoke','set','unset','remove'].includes(verb) && uuid(first)
+}
+
+function eligible(m, members) {
+  const valid = x => x?.active === true && (x.expiresAt === null || x.expiresAt > Date.now())
+  return valid(m) && (m.kind === 'employee' || members.some(s =>
+    s.id === m.sponsorId && s.kind === 'employee' && valid(s)))
+}
+
+function display(text) {
+  return typeof text === 'string' && text.length <= 128 && !credential.test(text) && !controls.test(text)
+    ? JSON.stringify(text) : '[…]'
+}
+
+function timestamp(value) {
+  if (!Number.isSafeInteger(value)) throw Error()
+  return new Date(value).toISOString()
+}
+
+function validate({orgId, members, resources, events}) {
+  const unique = rows => Array.isArray(rows) && new Set(rows.map(row => row.id)).size === rows.length
+  if (!uuid(orgId) || !unique(members) || !unique(resources) || !Array.isArray(events)) throw Error()
+  for (const m of members) {
+    if (!uuid(m.id) || !['employee','guest'].includes(m.kind) || typeof m.active !== 'boolean' ||
+        (m.kind === 'employee' ? m.sponsorId !== null : !uuid(m.sponsorId) || m.expiresAt === null)) throw Error()
+    if (m.expiresAt !== null) timestamp(m.expiresAt)
+  }
+  for (const r of resources) {
+    if (!uuid(r.id) || !uuid(r.version) || !scope(r.vaultId) || !scope(r.environment) ||
+        !Array.isArray(r.memberIds) || !r.memberIds.every(uuid) || r.memberIds.length > 32 ||
+        new Set(r.memberIds).size !== r.memberIds.length) throw Error()
+  }
+  for (const e of events) {
+    if (!uuid(e.memberId) || !uuid(e.resourceId) || !uuid(e.version)) throw Error()
+    timestamp(e.at)
+  }
+}
+
+const resourceName = r => [r.id, display(r.vaultId), display(r.environment), r.version].join(' · ')
+function memberName(m, members, t) {
+  const parts = [m.id, display(m.label), t(m.kind), t(eligible(m,members) ? 'active' : 'blocked')]
+  if (m.sponsorId) parts.push(t('sponsor') + ' ' + m.sponsorId)
+  if (m.expiresAt !== null) parts.push(t('expires') + ' ' + timestamp(m.expiresAt))
+  return parts.join(' · ')
+}
+
+function review(member, snapshot, t) {
+  const {members, resources, events} = snapshot
+  const delivered = events.filter(e => e.memberId === member.id).sort((a,b) => a.at - b.at)
+  const granted = resources.filter(r => r.memberIds.includes(member.id))
+  console.log(memberName(member,members,t))
+  console.log(t('evidence'))
+  for (const guest of members.filter(m => m.sponsorId === member.id))
+    console.log(t('guest'), memberName(guest,members,t))
+  if (!delivered.length) console.log(t('noReceipt'))
+  const ids = new Set([...granted.map(r => r.id), ...delivered.map(e => e.resourceId)])
+  for (const id of ids) {
+    const r = resources.find(row => row.id === id)
+    const rows = delivered.filter(e => e.resourceId === id)
+    console.log(t(rows.length ? 'rotate' : 'review'), r ? resourceName(r) : t('deleted') + ' ' + id)
+    if (r && granted.includes(r)) console.log(t('assigned'), t(eligible(member,members) ? 'readable' : 'blocked'))
+    if (!rows.length) console.log(t('noReceipt'))
+    for (const row of rows) console.log(t('receipt'), timestamp(row.at), row.version)
+  }
+}
+
+export async function teamCommand(args, vault, { ask, lang }) {
+  const t = translate(lang)
+  // Only local, fixed messages can leave this command. Never echo an API error,
+  // a failed prompt response, a ciphertext, or any field from the resource body.
+  class LocalError extends CliError {}
+  const fail = key => { throw new LocalError(t(key)) }
+  const confirm = async word => {
+    if (await ask(t('confirm') + ' ' + word, true) !== word) fail('cancel')
+  }
+  if (!validTeamArgs(args)) fail('invalid')
+  const [verb, first, second] = args
+  const invitation = verb === 'invite'
+  if (invitation && !terminal()) fail('tty')
+  let issuing = false
+  try {
+    const team = await vault.team()
+    const snapshot = await team.overview()
+    validate(snapshot)
+    const {members, resources, orgId} = snapshot
+    const find = (rows,id) => rows.find(row => row.id === id) || fail('missing')
+    // Compute one recipient snapshot. A deadline passing between two filters
+    // must not silently drop a recipient. The server rechecks at write time.
+    const activeIds = new Set(members.filter(m => eligible(m, members)).map(m => m.id))
+    const available = id => activeIds.has(id)
+    const done = id => {
+      if (!uuid(id)) fail('failed')
+      console.log(t('done'), id)
+    }
+    if (verb === 'list') {
+      console.log(t('members'))
+      for (const m of members) console.log(memberName(m,members,t))
+      console.log(t('resources'))
+      for (const r of resources) {
+        console.log(resourceName(r))
+        console.log(t('assigned'), r.memberIds.join(' ') || '—')
+        console.log(t('readable'), r.memberIds.filter(available).join(' ') || '—')
+      }
+      return
+    }
+    if (invitation) {
+      const guest = first === 'guest'
+      if (guest && (find(members,second).kind !== 'employee' || !available(second))) fail('missing')
+      const label = (await ask(t('name'), true)).trim()
+      if (!label || label.length > 100 || controls.test(label) || credential.test(label)) fail('invalid')
+      let days
+      if (guest) {
+        console.error(t('sponsor'),memberName(find(members,second),members,t))
+        const input = await ask(t('days'), true)
+        if (!/^[1-9]\d{0,2}$/.test(input) || Number(input) > 365) fail('invalid')
+        days = Number(input)
+      }
+      await confirm('invite')
+      console.error(t('reveal'))
+      await confirm('reveal')
+      if (!terminal()) fail('tty')
+      issuing = true
+      const {id, link} = await team.invite({
+        label, kind:first, sponsorId:guest ? second : null,
+        expiresAt:guest ? Date.now() + days * 86400000 : null,
+      })
+      if (new URL(vault.origin).origin !== vault.origin) fail('lost')
+      const prefix = vault.origin + '/team'
+      const parsed = typeof link === 'string' && link.startsWith(prefix) && parseMemberLink(link.slice(prefix.length))
+      if (!parsed || parsed.orgId !== orgId || parsed.memberId !== id || !terminal()) fail('lost')
+      // Never send the bearer link through stdout, console logging or a file.
+      process.stderr.write(link + '\n')
+      done(id)
+      return
+    }
+    if (verb === 'review' || verb === 'revoke') {
+      const member = find(members,first)
+      review(member,snapshot,t)
+      if (verb === 'review') return
+      if (!member.active) fail('missing')
+      console.error(t('revoke'),member.id)
+      await confirm('revoke')
+      await team.revoke(first)
+      done(first)
+      return
+    }
+    const previous = verb === 'create' ? null : find(resources,first)
+    if (previous) console.error(resourceName(previous))
+    if (verb === 'remove') {
+      console.error(t('remove'), t('source'))
+      await confirm('remove')
+      await team.remove(previous)
+      done(first)
+      return
+    }
+    const recipients = previous?.memberIds || []
+    const inactive = recipients.filter(id => !available(id))
+    if (inactive.length && verb !== 'deny') fail('denyFirst')
+    const memberIds = recipients.filter(available)
+    if (verb === 'grant' || verb === 'deny') {
+      const member = find(members,second)
+      console.error(memberName(member,members,t))
+      if (verb === 'grant') {
+        if (!available(second) || recipients.includes(second) || recipients.length >= 32) fail('invalid')
+        console.error(t('grant'))
+        memberIds.push(second)
+      } else {
+        if (!recipients.includes(second)) fail('missing')
+        const additional = inactive.filter(id => id !== second)
+        if (additional.length) console.error(t('drop'),additional.join(' '))
+        if (memberIds.includes(second)) memberIds.splice(memberIds.indexOf(second),1)
+      }
+    }
+    let vaultId = previous?.vaultId, environment = previous?.environment
+    if (!previous) {
+      console.error(t('owner'))
+      vaultId = await ask(t('project'),true)
+      environment = await ask(t('environment'),true)
+      if (![vaultId, environment].every(s => scope(s) && !credential.test(s))) fail('invalid')
+      console.error(display(vaultId),display(environment))
+    }
+    const fields = previous ? structuredClone(await team.read(previous)) : []
+    if (['create','set','unset'].includes(verb)) {
+      const key = await ask(t('variable'),true)
+      if (!key.trim() || key.length > 512 || controls.test(key)) fail('invalid')
+      const indexes = fields.flatMap(([k],i) => k === key ? [i] : [])
+      if (indexes.length > 1) fail('missing')
+      if (verb === 'unset') {
+        if (!indexes.length) fail('missing')
+        if (fields.length === 1) fail('last')
+        fields.splice(indexes[0],1)
+      } else {
+        if (fields.length >= 512 && !indexes.length) fail('invalid')
+        console.error(t(indexes.length ? 'replace' : 'append'))
+        const value = await ask(t('value'),true)
+        if (!value.length || /[\r\n]/.test(value)) fail('invalid')
+        if (await ask(t('repeat'),true) !== value) fail('mismatch')
+        if (indexes.length) fields[indexes[0]][1] = value
+        else fields.push([key,value])
+      }
+    }
+    console.error(t('remaining'),memberIds.join(' ') || '—')
+    if (previous) console.error(t('source'))
+    await confirm(verb)
+    const result = await team.put({vaultId,environment,fields,memberIds,previous})
+    done(result.id)
+  } catch (error) {
+    if (error instanceof LocalError) throw error
+    fail(issuing ? 'lost' : 'failed')
+  }
+}
