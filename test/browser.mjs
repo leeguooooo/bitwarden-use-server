@@ -52,9 +52,21 @@ try {
   await page.getByRole('button', { name: '隐藏密码' }).click()
   assert.equal(await page.locator('.masked').count(), 1)
   await page.getByText('编辑', { exact: true }).click()
+  const previousValue = await page.inputValue('#secret')
+  await page.check('#keepPrevious')
+  await page.fill('#secret', 'synthetic-change')
   await page.fill('#name', 'Beta')
   await page.click('#edit .primary')
   await page.waitForSelector('.row:has-text("Beta")')
+  await page.click('.row:has-text("Beta")')
+  await page.click('.editBtn')
+  await page.click('#history summary')
+  assert.equal(await page.locator('#historyRows').count(), 1)
+  assert.equal((await page.locator('#historyRows').textContent()).includes(previousValue), false)
+  await page.getByRole('button', { name: '填入此版本' }).click()
+  assert.ok((await page.inputValue('#secret')) === previousValue)
+  await page.click('#cancel')
+  await page.waitForSelector('#historyRows:empty', { state: 'attached' })
   await page.setInputFiles('#file', {
     name: 'vault.json',
     mimeType: 'application/json',

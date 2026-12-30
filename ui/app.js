@@ -7,6 +7,10 @@ let codeTimer
 import { fieldEditor } from './field-editor.js'
 let customEditor
 function clearCustomEditor() {
+  $('historyRows').replaceChildren()
+  $('history').open = false
+  $('history').hidden = true
+  $('keepPrevious').checked = false
   customEditor?.clear()
   customEditor = null
 }
@@ -18,7 +22,7 @@ let paused,
   report = review([])
 import { Vault } from './client.js'
 import { generatePassword } from './generate.js'
-import { search, matches, migrate, tagsFor } from './tools.js'
+import { search, matches, migrate, tagsFor, updateLoginPassword } from './tools.js'
 import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
@@ -711,6 +715,28 @@ function edit(item) {
   $('uri').value = item?.login?.uris?.[0]?.uri || ''
   $('user').value = item?.login?.username || ''
   $('secret').value = item?.login?.password || ''
+  $('keepLabel').hidden = !item?.login?.password
+  for (const entry of item?.passwordHistory || []) {
+    if (typeof entry?.password !== 'string' || !entry.password || /[\r\n]/.test(entry.password)) continue
+    const date = new Date(entry.lastUsedDate)
+    const row = el('div', null, 'historyRow')
+    const stamp = entry.lastUsedDate && Number.isFinite(+date) ? date.toLocaleString(locale) : t('oldPassword')
+    const secret = el('span', '••••••••')
+    let visible = false
+    const toggle = button(t('show', { label: t('oldPassword') }), () => {
+      visible = !visible
+      secret.textContent = visible ? entry.password : '••••••••'
+      toggle.textContent = t(visible ? 'hide' : 'show', { label: t('oldPassword') })
+    })
+    const use = button(t('usePrevious'), () => {
+      $('secret').value = entry.password
+      $('secret').focus()
+    })
+    toggle.type = use.type = 'button'
+    row.append(el('small', stamp), secret, toggle, use)
+    $('historyRows').append(row)
+    $('history').hidden = false
+  }
   $('otp').value = item?.login?.totp || ''
   $('notes').value = item?.notes || ''
   $('editor').showModal()
@@ -769,7 +795,7 @@ $('edit').onsubmit = guard(async () => {
   if (type === 1) {
     item.login ??= {}
     item.login.username = $('user').value
-    item.login.password = $('secret').value
+    updateLoginPassword(item, $('secret').value, $('keepPrevious').checked)
     if ($('otp').value !== (item.login.totp || '')) {
       item.login.totp = $('otp').value.trim() || null
       if (item.login.totp) await totp(item.login.totp)

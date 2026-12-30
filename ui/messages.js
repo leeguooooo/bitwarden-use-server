@@ -1,5 +1,10 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  keepPrevious: ['本次更改时加密保留原密码', 'Keep the old password encrypted for this change', '今回の変更前のパスワードを暗号化して残す'],
+  passwordHistory: ['密码历史', 'Password history', 'パスワード履歴'],
+  historyHint: ['仅替换编辑框中的密码。保存后才会更新密码库，不会更改网站密码。', 'Only the editor changes until you save. This does not change the password on the website.', '保存するまで編集欄にのみ反映されます。サイトのパスワードは変更されません。'],
+  usePrevious: ['填入此版本', 'Use this version', 'この版を入力'],
+  oldPassword: ['旧密码', 'Previous password', '以前のパスワード'],
   fieldTag: ['标签', 'Tag', 'タグ'],
   fieldName: ['字段名', 'Field name', 'フィールド名'],
   fieldValue: ['字段值', 'Field value', 'フィールドの値'],
@@ -78,9 +83,9 @@ export const messages = {
   export: ['创建加密备份', 'Create encrypted backup', '暗号化バックアップを作成'],
   restore: ['从加密备份恢复', 'Restore encrypted backup', '暗号化バックアップから復元'],
   backupNote: [
-    '备份只包含密码库条目。请将备份密码与文件分开保管。',
-    'Backups contain vault items only. Store the backup password separately from the file.',
-    '保存されるのは保管庫の項目のみです。バックアップ用のパスワードとファイルは別々に保管してください。',
+    '备份不含归档和回收站。请将备份密码与文件分开保管。',
+    'Backups exclude Archive and Trash. Store the backup password separately from the file.',
+    'アーカイブとゴミ箱はバックアップに含まれません。バックアップ用のパスワードとファイルは別々に保管してください。',
   ],
   back: ['返回', 'Back', '戻る'],
   backupFile: ['备份文件', 'Backup file', 'バックアップファイル'],

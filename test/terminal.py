@@ -35,7 +35,7 @@ def drive(args, pairs, expected):
                 os.write(reader, response.encode() + b'\r')
         assert proc.wait(timeout=5) == 0
         assert master.encode() not in transcript
-        if 'restore' in args:
+        if args[:1] == ['restore'] or args[:2] == ['server', 'restore']:
             assert re.search('备份创建时间 '.encode() + rb'\d{4}-\d{2}-\d{2}T[0-9:.]+Z', transcript)
         for prompt,secret in pairs:
             if '密码' in prompt or '初始化码' in prompt:

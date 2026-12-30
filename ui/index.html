@@ -423,6 +423,15 @@
               </button></span
             ></label
           >
+          <label id="keepLabel" hidden>
+            <input type="checkbox" id="keepPrevious" />
+            <span data-i18n="keepPrevious"></span>
+          </label>
+          <details id="history" hidden>
+            <summary data-i18n="passwordHistory"></summary>
+            <p data-i18n="historyHint"></p>
+            <div id="historyRows"></div>
+          </details>
           <details id="generator">
             <summary data-i18n="genOptions"></summary>
             <div class="genRow">

@@ -237,3 +237,17 @@ export async function migrate(vault, plan) {
   }
   return saved
 }
+
+// Retain the previous value only with per-edit consent. Never trim imported history.
+export function updateLoginPassword(item, value, keep, now = new Date()) {
+  const before = item.login.password
+  if (before === value) return
+  if (keep && before) {
+    item.passwordHistory = [
+      { password: before, lastUsedDate: now.toISOString() },
+      ...(item.passwordHistory || []),
+    ]
+  }
+  item.login.password = value
+  if (before || value) item.login.passwordRevisionDate = now.toISOString()
+}
