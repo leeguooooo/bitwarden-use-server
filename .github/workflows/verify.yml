@@ -24,6 +24,14 @@ jobs:
             echo "CHROME_BIN=$(command -v google-chrome)"
           } >> "$GITHUB_ENV"
           npm run extension
+      - name: Check site indexing boundaries and all locales in Chromium
+        run: |
+          node site/build.mjs
+          grep -q 'name="robots" content="noindex"' dist/site/zh/index.html
+          if grep -q '<loc>' dist/site/sitemap.xml; then exit 1; fi
+          export SITE_ORIGIN='https://example.org'
+          node site/build.mjs
+          node test/site-browser.mjs
       - name: Account, offline, storage and migration tests
         run: npm test
       - name: CLI in isolated PTYs
