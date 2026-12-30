@@ -97,6 +97,12 @@ const messages = {
     'Read SETUP locally. Do not share this file:',
     'ローカルで SETUP を確認してください。ファイルの共有は禁止です：',
   ],
+  linkUnavailable: ['条目或关联不可用，请重新核对当前库和 ID。','Item or link unavailable. Check the vault and current IDs.','項目またはリンクが利用できません。保管庫と ID を確認してください。'],
+  linkExists: ['关联已存在。','Link already exists.','リンクが既にあります。'],
+  linkLimit: ['字段已满，请先移除一个字段。','Remove a field before adding another.','フィールド数が上限です。'],
+  linkAdd: ['输入 add 确认添加关联','Enter add to link these items','追加するには add と入力'],
+  linkRemove: ['将移除 {0} 个关联，保留两个条目。输入 remove 确认','Remove {0} links and keep both items. Enter remove to confirm','両方の項目を残し、リンクを {0} 件削除します。remove と入力'],
+  linkDone: ['关联已更新。','Item links updated.','関連項目を更新しました。'],
   referenceHelp: [
     '模板示例 {{kt://<UUID>/password}}。默认只校验。明文输出需要 --reveal 和交互确认。',
     'Template example {{kt://<UUID>/password}}. Checks only by default. Plaintext requires --reveal and interactive approval.',

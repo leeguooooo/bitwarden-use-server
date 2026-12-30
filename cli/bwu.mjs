@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
 import { teamCommand, validTeamArgs, teamHelp } from './team.mjs'
+import { linkArgs, linkCommand } from './links.mjs'
 import { versionCommand, versionArgs } from './versions.mjs'
 import { shelfCommand, validShelfArgs } from './shelf.mjs'
 import { attachment, validAttachmentArgs } from './attachment.mjs'
@@ -150,6 +151,7 @@ function help() {
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  sessions | revoke-session <ID>')
+  console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
   console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log(teamHelp(lang))
   console.log('  team-preview  ' + t('teamPreview'))
@@ -214,6 +216,7 @@ async function main() {
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
     (cmd === 'team' && validTeamArgs(args)) ||
+    (cmd === 'links' && linkArgs(args)) ||
     (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
     (cmd === 'attachment' && validAttachmentArgs(args)) ||
@@ -254,6 +257,7 @@ async function main() {
   pass = null
   if (cmd === 'read' || cmd === 'inject') return referenceCommand(cmd, args, vault, { ask, t })
   if (cmd === 'team') return teamCommand(args, vault, { ask, lang })
+  if (cmd === 'links') return linkCommand(args,vault,{ask,safe,t})
   if (cmd === 'versions') return versionCommand(args, vault, { ask, safe, t })
   if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })
   if (cmd === 'sessions' || cmd === 'revoke-session') {

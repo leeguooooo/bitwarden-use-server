@@ -16,6 +16,17 @@
 
 兼容应用可能将这些标识显示为普通自定义字段。请勿改动 KeyTomo Link ID、KeyTomo Related 和 KeyTomo Section 字段。它们不授予访问权限。目标已有 512 个字段且还需新增标识时，备份会停止，请先在源库整理字段。
 
+### 命令行
+
+用 `keytomo list` 查询当前库内完整 ID。下面的 `SOURCE` 和 `TARGET` 分别代表来源和目标的 ID。恢复后请重新查询。列表中的 `->` 指向目标，`<-` 表示引用来源。移除关联保留两个条目，遇到失效的目标请从网页编辑原条目并删除相应字段。
+
+```sh
+keytomo links add SOURCE TARGET
+keytomo links list SOURCE
+bwu links list TARGET
+keytomo links remove SOURCE TARGET
+```
+
 ## 备份
 
 1. 先同步并确认源库记录完整。
