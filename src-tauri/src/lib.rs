@@ -10,9 +10,9 @@ extern "C" {
 
 // The WebView may fetch encrypted API data but may never display a server's HTML.
 fn local_document(url: &Url) -> bool {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "windows"))]
     let expected = "https://tauri.localhost";
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "windows")))]
     let expected = "tauri://localhost";
     url.as_str() == format!("{expected}/") || url.as_str() == format!("{expected}/index.html")
 }
@@ -50,9 +50,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn accepts_only_the_packaged_entry_on_this_platform() {
+        let https = cfg!(any(target_os = "android", target_os = "windows"));
+        for path in ["/", "/index.html"] {
+            let secure = Url::parse(&format!("https://tauri.localhost{path}")).unwrap();
+            let custom = Url::parse(&format!("tauri://localhost{path}")).unwrap();
+            assert_eq!(local_document(&secure), https);
+            assert_eq!(local_document(&custom), !https);
+        }
+    }
+
+    #[test]
     fn rejects_remote_and_misleading_urls() {
         for url in [
             "https://example.org/",
+            "https://tauri.localhost/?server=bad",
+            "https://tauri.localhost/other.html",
+            "https://tauri.localhost:9999/",
+            "http://tauri.localhost/",
             "tauri://localhost@host.invalid/",
             "https://tauri.localhost.attacker.invalid/",
             "tauri://localhost/?server=bad",
