@@ -2,6 +2,20 @@
 
 仅在 Android 12 或更高版本、当前 Android System WebView 与经过授权签名的测试包中试用。已在一台 Android 16 真机上验证合成表单的密码填充。生物识别和通行密钥尚未完成真机验收。用合成账号，不要导入真正的密码。
 
+## 安装前检查
+
+在隔离的构建机上用 Android SDK 命令行工具核对签名和最终 APK。开发分支验收脚本要求 `ANDROID_HOME` 包含 `cmdline-tools/latest/bin/apkanalyzer`，并使用 JDK 17。先核对独立保存的可信签名证书指纹，不要只检查文件名。
+
+```sh
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs KeyTomo-1.0.0-android-arm64-preview.apk
+python3 -B test/android/verify_apk_test.py
+python3 -B test/android/verify_apk.py KeyTomo-1.0.0-android-arm64-preview.apk
+```
+
+密码选择页需要 noHistory。通行密钥页通过 onStop 取消请求并结束页面，重建时拒绝继续，相关代码检查位于 `test/android-provider.test.mjs`。
+
+脚本读取安装包合并后的清单，核对应用标识、权限、服务和选择页的可见性、备份及明文流量设置，检查 ARM64 原生库。自动填充与凭据服务必须各自绑定对应的系统权限，参考 [Android 自动填充服务](https://developer.android.com/identity/autofill/autofill-services)和[凭据提供方](https://developer.android.com/identity/sign-in/credential-provider)。静态检查不验证设备能否唤起服务、关联目标、完成生物识别或填写密码。这些需要另外进行设备验收。
+
 ## 启用和使用
 
 1. 用 `node scripts/native-package.mjs android` 生成测试包。输出是未签名 APK，授权人员须在独立签名环境中签名后安装。不要用裸 Tauri 默认工程替代。
