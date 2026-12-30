@@ -2,7 +2,7 @@
 // screenshots, authentication responses or Playwright's value-bearing call log.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { fixture } from './local.mjs'
@@ -141,7 +141,12 @@ try {
   await disconnect()
   offline = true
   stage = 'browser network emulation'
-  if (process.env.MODE !== 'origin-stopped') await context.setOffline(true)
+  if (process.env.MODE === 'loopback') {
+    assert.notEqual(process.getuid(), 0)
+    assert.deepEqual(Object.keys(networkInterfaces()), ['lo'])
+    assert.equal(server.listening, false)
+    console.log('Only loopback is available; the origin has been shut down')
+  } else await context.setOffline(true)
   stage = 'create fresh tab'
   const cold = await context.newPage()
   cold.on('pageerror', () => pageErrors++)

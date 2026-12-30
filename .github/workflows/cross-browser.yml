@@ -5,7 +5,11 @@ on:
       webkit_only:
         type: boolean
         default: false
-        description: Compare WebKit offline simulation with server shutdown alone
+        description: Run only WebKit
+      emulate_webkit:
+        type: boolean
+        default: false
+        description: Also reproduce the WebKit setOffline navigation error
 permissions:
   contents: read
 
@@ -17,10 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(inputs.webkit_only && '["webkit"]' || '["chromium","firefox","webkit"]') }}
-        mode: [offline]
-        include:
-          - browser: webkit
-            mode: origin-stopped
+        mode: ${{ fromJSON(inputs.emulate_webkit && '["loopback","offline"]' || '["loopback"]') }}
     env:
       MODE: ${{ matrix.mode }}
       ENGINE: ${{ matrix.browser }}
@@ -39,4 +40,12 @@ jobs:
       - name: Exercise the loopback vault and cold offline page
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/tools/node_modules/playwright-core/index.mjs"
-          node test/cross-browser.mjs "$ENGINE"
+          # Only the fresh Linux network namespace needs privileges. Drop
+          # privileges before invoking Node, project code or any browser.
+          sudo unshare --net -- /bin/bash -euc '
+            ip link set dev lo up
+            test -z "$(ip route show default)"
+            exec setpriv --reuid="$1" --regid="$2" --init-groups env -i \
+              HOME="$3" PATH="$4" PLAYWRIGHT_MODULE="$5" MODE="$6" \
+              node test/cross-browser.mjs "$7"
+          ' bash "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$PLAYWRIGHT_MODULE" "$MODE" "$ENGINE"
