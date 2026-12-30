@@ -1,4 +1,4 @@
-// Localize only the product name. The vault UI currently uses Simplified Chinese.
+// Product names follow the same locale as the interface.
 export function brandName(locale) {
   switch (String(locale).toLowerCase().split(/[-_]/)[0]) {
     case 'zh':

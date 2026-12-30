@@ -20,7 +20,7 @@ try {
       name,
       login: { username: 'north', password: 'duplicate-sample', totp: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' },
     })
-  const page = await browser.newPage()
+  const page = await browser.newPage({locale:'zh-CN'})
   page.setDefaultTimeout(8000)
   page.on('pageerror', (e) => console.log(e.message))
   await page.goto(host)
