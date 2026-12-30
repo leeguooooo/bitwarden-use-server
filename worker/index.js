@@ -23,7 +23,7 @@ async function route(req, env, { origin, pathname: p }) {
       object: 'config',
       version: '2026.11.0',
       gitHash: '',
-      server: { name: 'BWU', url: origin },
+      server: { name: 'Keytuft', url: origin },
       environment: {
         vault: origin,
         api: origin + '/api',
