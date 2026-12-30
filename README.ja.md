@@ -13,7 +13,7 @@
 
 [ロック解除](docs/auth.png) · [スマートフォンの一覧](docs/mobile.png) · [項目の詳細](docs/detail.png)
 
-**iPhone 内部テスト**　招待されたアカウントで TestFlight を開き、KeyTomo の招待を承認して 0.2.0（1）をインストールしてください。自分の KeyTomo HTTPS サーバーとテストデータのみを使用してください。GitHub の未署名 IPA は開発者向けです。
+**iPhone 内部テスト**　招待されたアカウントで TestFlight を開き、KeyTomo の招待を承認して 0.3.1（2）をインストールしてください。自分の KeyTomo HTTPS サーバーとテストデータのみを使用してください。GitHub の未署名 IPA は開発者向けです。
 
 ## 手元で試す
 
@@ -39,7 +39,7 @@ macOS または Linux の空のディレクトリで、リポジトリにアク�
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.3.0-preview.1
+version=v0.3.1-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -86,8 +86,8 @@ keytomo attachment remove ITEM_ID FILE_ID
 
 ## 各端末で試す
 
-[プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、iOS シミュレーター版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
+[プレビュー版](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、Android ARM64 版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome または Edge の開発者モードで読み込みます。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
 
 [iPhone 開発用 IPA](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1) は未署名です。実機にインストールするには、アプリ本体と自動入力拡張の両方に開発用の署名とプロビジョニングプロファイルが必要です。
 
-Android ARM64 には[修正版 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1)を使ってください。Android 15 エミュレーターで自動入力のキャンセルと確認後の入力を再試行時に検証しました。Android 16 の Xiaomi 実機では初回の要求がタイムアウトしました。再試行でアプリの署名確認、キャンセル、候補の絞り込み、確認後のユーザー名とパスワードの入力を検証しました。生体認証とパスキーは実機で未検証です。端末内のパスキーは同期やバックアップの対象外です。別のログイン手段を残してください。
+Android ARM64 には[修正版 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)を使ってください。旧版 0.2.1 では Android 15 エミュレーターで自動入力のキャンセルと確認後の入力を再試行時に検証しました。Android 16 の Xiaomi 実機では初回の要求がタイムアウトしました。再試行でアプリの署名確認、キャンセル、候補の絞り込み、確認後のユーザー名とパスワードの入力を検証しました。生体認証とパスキーは実機で未検証です。端末内のパスキーは同期やバックアップの対象外です。別のログイン手段を残してください。

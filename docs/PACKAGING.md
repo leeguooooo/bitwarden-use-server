@@ -10,7 +10,7 @@
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.3.0-preview.1
+version=v0.3.1-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
@@ -25,7 +25,7 @@ sh install.sh "$version"
 公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。
 
 ```sh
-curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.3.0-preview.1/install.sh | sh -s -- v0.3.0-preview.1
+curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.3.1-preview.1/install.sh | sh -s -- v0.3.1-preview.1
 ```
 
 - 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
@@ -39,7 +39,7 @@ curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/
 
 ```sh
 python3 test/packaging.py
-python3 scripts/package.py --version v0.3.0-preview.1
+python3 scripts/package.py --version v0.3.1-preview.1
 (cd dist/release && shasum -a 256 -c SHA256SUMS)
 ```
 

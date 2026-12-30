@@ -2,6 +2,16 @@
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
+## 0.3.1 界面更新
+
+[本版下载](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1) 对应 5da414d。网页、桌面、手机和扩展共用新的密码库界面。未更改数据库结构。官网使用独立域名，密码库保留原入口。切换浏览器来源不会带走登录状态或离线快照。
+
+- [功能与安全回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52759800492) 通过 84 项自动化测试和独立集成检查。使用临时密码库分别验证中文、英文和日文页面，覆盖 320、360、390 和 1240 像素宽度，检查密码输入、遮挡、列表、详情、编辑、锁定及离线资源。截图使用虚构数据。
+- [安装包检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52760940774) 从草稿下载 CLI，验证 macOS 与 Linux 的 ARM64 和 x64 版本。macOS 桌面包为 Apple Silicon 版本，Developer ID 签名与公证通过，附票后重新解压并通过 Gatekeeper，在独立 HOME 下启动。
+- [Edge 发布包回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52765209051) 从发布页下载扩展并在独立浏览器配置加载和填入合成表单。
+- [签名 Android APK](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52764505043) 使用原预览证书。先前针对 0.2.1 的小米真机测试不能代表这一版的实机结果。
+- iOS 0.3.1（2）经 Apple 处理后已进入内部 TestFlight 组。复核了主应用和凭据扩展的签名、团队、自动填充与测试权限。未确认受邀设备安装、Face ID 和硬件通行密钥。
+
 ## 0.3.0 迁移预览与官网
 
 [发行包](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.0-preview.1) 对应 f53af71。新导入入口位于网页、扩展和 CLI。已安装的旧版桌面应用、Android 包和 iPhone TestFlight 不会随服务端升级自动更新界面。

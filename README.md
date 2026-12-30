@@ -12,7 +12,7 @@
 
 [解锁页](docs/auth.png) · [手机列表](docs/mobile.png) · [手机详情](docs/detail.png)
 
-安装已发布的预览版本请看[命令行安装和校验](docs/PACKAGING.md)。仓库为私有，需要 GitHub 读取权限。源码试用可直接从下面开始。
+[下载新版 macOS、Android、扩展和 CLI](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)。安装已发布的预览版本请看[命令行安装和校验](docs/PACKAGING.md)。仓库为私有，需要 GitHub 读取权限。源码试用可直接从下面开始。
 
 ## 在终端管理附件
 
@@ -25,7 +25,7 @@ keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
 
-**iPhone 内部测试**　收到邀请后，在 iPhone 上用受邀账号打开 TestFlight，接受 KeyTomo 邀请并安装 0.2.0（1）。首次使用请连接自己的 KeyTomo HTTPS 测试服务器，只用合成账号。GitHub 上的未签名 IPA 仅供开发者使用。
+**iPhone 内部测试**　收到邀请后，在 iPhone 上用受邀账号打开 TestFlight，接受 KeyTomo 邀请并安装 0.3.1（2）。首次使用请连接自己的 KeyTomo HTTPS 测试服务器，只用合成账号。GitHub 上的未签名 IPA 仅供开发者使用。
 
 ## 五分钟试用
 

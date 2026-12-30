@@ -14,7 +14,9 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 [Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
 
-**iPhone internal beta**  Open TestFlight with the invited account and accept the KeyTomo invitation to install 0.2.0 (1). Use your own KeyTomo HTTPS server and synthetic data only. The unsigned IPA on GitHub is for developers.
+**iPhone internal beta**  Open TestFlight with the invited account and accept the KeyTomo invitation to install 0.3.1 (2). Use your own KeyTomo HTTPS server and synthetic data only. The unsigned IPA on GitHub is for developers.
+
+[Download KeyTomo 0.3.1 for macOS, Android, browsers and the command line](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1).
 
 ## Install the preview CLI
 
@@ -24,7 +26,7 @@ Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access
 (
 set -e
 repo=leeguooooo/bitwarden-use-server
-version=v0.3.0-preview.1
+version=v0.3.1-preview.1
 gh release download "$version" --repo "$repo" --pattern 'install.sh*'
 if command -v sha256sum >/dev/null 2>&1; then
   sha256sum -c install.sh.sha256
