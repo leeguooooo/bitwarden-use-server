@@ -233,3 +233,35 @@ test('reject corrupt, mismatched, oversized, encrypted, duplicate or ambiguous a
   for (const bytes of malformed)
     await assert.rejects(parseOnePux(bytes), { message: 'Invalid or unsupported 1PUX archive' })
 })
+
+test('structured categories import as hidden secure-note fields, never autofill or partial entries', async () => {
+  const codes = Array.from({length:16},(_,i)=>String(i+100)).filter(code=>code!=='114')
+  const records=codes.map(code=>({
+    ...item(code,{notesPlain:'note',sections:[{title:'Details',fields:[
+      {title:'Name',value:{string:'example-'+code}},
+      {title:'Value',value:{concealed:'synthetic-'+code}},
+      {title:'Date',value:{date:1700000000}},
+    ]}]},'Record '+code),
+    overview:{title:'Record '+code,subtitle:'sub',url:'https://vault.example.org',tags:['tag']},
+  }))
+  const dataSet=await parseOnePux(zip([data([...records,
+    item('112',{sections:[{fields:[{value:{unknown:'future'}}]}]}),
+    item('102',{documentAttributes:{fileName:'not-included'}}),
+    item('115',{passkeys:[{}]}),
+    item('999',{notesPlain:'unsupported'}),
+  ]),attrs]))
+  const plan=preview(dataSet,[])
+  assert.equal(plan.items.length,15)
+  assert.equal(new Set(plan.items.map(i=>i.fields.find(f=>f.name==='1Password Category').value)).size,15)
+  for(const row of plan.items) {
+    assert.equal(row.type,2)
+    assert.equal(row.login,undefined)
+    assert.equal(row.notes,'note')
+    const values=row.fields.filter(f=>!['1Password Category','1Password Tag','1Password Vault'].includes(f.name))
+    assert.ok(values.every(f=>f.type===1))
+    assert.deepEqual(values.map(f=>f.value),['sub','https://vault.example.org','example-'+row.name.slice(-3),
+      'synthetic-'+row.name.slice(-3),'1700000000'])
+  }
+  assert.deepEqual(dataSet.skipped,{unsupported:2,attachments:1,passkeys:1})
+  assert.equal(preview(dataSet,plan.items).duplicates,15)
+})

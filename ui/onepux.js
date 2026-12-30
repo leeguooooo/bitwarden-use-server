@@ -183,6 +183,14 @@ const categories = new Map([
   ['004', [4, 'identity', 'Identity']],
   ['005', [1, 'login', 'Password']],
   ['114', [5, 'sshKey', 'SSH Key']],
+  // Structured categories have no native Bitwarden type. Keep their values
+  // as hidden fields in a secure note, never as autofill destinations.
+  ...Object.entries({
+    100:'Software License', 101:'Bank Account', 102:'Database', 103:'Driver License',
+    104:'Outdoor License', 105:'Membership', 106:'Passport', 107:'Reward Program',
+    108:'Social Security Number', 109:'Wireless Router', 110:'Server', 111:'Email Account',
+    112:'API Credential', 113:'Medical Record', 115:'Crypto Wallet',
+  }).map(([id,label]) => [id,[2,'secureNote',label]]),
 ])
 const identityIds = new Map(
   Object.entries({
@@ -220,9 +228,11 @@ function convert(item, vaultName) {
   const value = type === 1 ? { uris: [] } : type === 2 ? { type: 0 } : {}
   const result = { name: o.title, type, [kind]: value, favorite: item.favIndex > 0, fields }
   if (d.notesPlain != null) result.notes = string(d.notesPlain)
+  const structuredNote = type === 2 && item.categoryUuid !== '003'
+  let metadata = true
   function field(name, val, hidden = false) {
     if (fields.length >= 512) unsupported()
-    fields.push({ type: hidden ? 1 : 0, name: name || '1Password', value: val })
+    fields.push({ type: hidden || (structuredNote && !metadata) ? 1 : 0, name: name || '1Password', value: val })
   }
   function assign(key, val, name, hidden = false) {
     if (key && !value[key]) value[key] = val
@@ -234,6 +244,9 @@ function convert(item, vaultName) {
   }
   field('1Password Category', label)
   for (const tag of array(o.tags)) field('1Password Tag', string(tag))
+  const metadataCount = fields.length
+  metadata = false
+  if (structuredNote && o.subtitle) field('1Password Subtitle', string(o.subtitle))
   const urls = new Set()
   function url(uri, caption) {
     if (!uri) return
@@ -356,6 +369,7 @@ function convert(item, vaultName) {
       else field(name, val, hidden)
     }
   }
+  if (structuredNote && fields.length === metadataCount && !result.notes && !array(d.passwordHistory).length) unsupported()
   if (type === 5 && !value.privateKey) unsupported()
   if (type === 1 && !value.password && !value.username && !value.totp && !value.uris.length) unsupported()
   if (array(d.passwordHistory).length > 512) unsupported()
