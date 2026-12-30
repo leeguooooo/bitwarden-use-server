@@ -104,6 +104,8 @@ jobs:
           node-version: '24.24.0'
           package-manager-cache: false
       - name: Install temporary Firefox extension and verify synthetic vault
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           firefox --version
           geckodriver --version

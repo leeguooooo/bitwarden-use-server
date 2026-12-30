@@ -1,5 +1,6 @@
 """Temporary unsigned Firefox extension in a disposable CI profile, synthetic vault only."""
 import json
+import os
 import pathlib
 import secrets
 import shutil
@@ -12,6 +13,8 @@ from selenium.webdriver.firefox.service import Service
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
+if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+    raise SystemExit('Use the isolated GitHub-hosted Firefox workflow.')
 server = subprocess.Popen(['node', 'test/local.mjs'], stdout=subprocess.PIPE, text=True)
 try:
     _, _, _, host, _, code = server.stdout.readline().split()
@@ -23,7 +26,8 @@ try:
         options = webdriver.FirefoxOptions()
         options.add_argument('-headless')
         options.set_preference('extensions.webextensions.uuids', json.dumps({ident:origin}))
-        service = Service(executable_path=shutil.which('geckodriver'))
+        # Firefox requires explicit driver consent to open the temporary add-on UI.
+        service = Service(executable_path=shutil.which('geckodriver'), service_args=['--allow-system-access'])
         with webdriver.Firefox(options=options, service=service) as driver:
             print('Firefox', driver.capabilities['browserVersion'])
             assert int(driver.capabilities['browserVersion'].split('.')[0]) >= 153
