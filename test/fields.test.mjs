@@ -107,3 +107,14 @@ test('related items never resolve by title, protected fields or ambiguous identi
   assert.equal(itemLinks([{...row,reprompt:1}]).get(id),null)
   assert.equal(itemLinks([{...row,id:crypto.randomUUID()}]).has(id),false)
 })
+
+test('inbound links count each active source once and omit self or restricted sources', async () => {
+  const {linkGraph,structuredField} = await import('../ui/fields.js')
+  const target = {id:crypto.randomUUID()}
+  const ref = structuredField('related',target.id)
+  const row = {id:crypto.randomUUID(),fields:[ref,ref]}
+  target.fields = [ref]
+  const other = {id:crypto.randomUUID(),reprompt:1,fields:[ref]}
+  assert.deepEqual([...linkGraph([row,other,target]).incoming.get(target)], [row])
+  assert.equal(linkGraph([row,other]).incoming.size,0)
+})

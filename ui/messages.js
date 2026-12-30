@@ -35,6 +35,8 @@ export const messages = {
   fieldRelated: ['关联条目', 'Related item', '関連項目'],
   relatedChoose: ['选择目标条目', 'Choose an item', '項目を選択'],
   relatedEmpty: ['当前库没有其他可关联的条目。', 'There are no other available items in this vault.', 'この保管庫に関連付けられる項目がありません。'],
+  incomingLinks: ['有 {count} 条记录关联到这里', 'Incoming links ({count})', '{count} 件の項目からのリンク'],
+  affectedLinks: ['另有 {count} 条记录关联到这里，恢复前将无法通过它们打开此条目。', 'Incoming links will be unavailable until you restore this item. Affected items ({count}).', '復元するまで、他の {count} 件の項目からのリンクは利用できません。'],
   relatedOpen: ['打开关联条目「{name}」', 'Open related item “{name}”', '関連項目「{name}」を開く'],
   relatedMissing: ['关联条目已移除、不可用或不唯一。请同步后重新选择。', 'The related item is missing, unavailable or ambiguous. Sync and select it again.', '関連項目が見つからないか、利用できないか、複数あります。同期して選び直してください。'],
   fieldTag: ['标签', 'Tag', 'タグ'],

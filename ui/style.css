@@ -1903,3 +1903,5 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .customRow[data-meta] select { width: 100%; min-width: 0; }
 .itemSection { margin: 22px 0 6px; font-size: 1rem; overflow-wrap: anywhere; }
 .relatedItem, .relatedMissing { max-width: 100%; overflow-wrap: anywhere; margin: 8px 0; text-align: start; }
+.backlinks summary { cursor: pointer; margin-block: 14px 6px; overflow-wrap: anywhere; }
+.backlinks .relatedItem { display: block; }

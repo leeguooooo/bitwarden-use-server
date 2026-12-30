@@ -109,7 +109,7 @@ export function references(items) {
 export function itemLinks(items, currentId) {
   const targets = new Map()
   for (const item of items) {
-    if (!uuid.test(item.id)) continue
+    if (typeof item?.id !== 'string' || !uuid.test(item.id) || (item.fields != null && !Array.isArray(item.fields))) continue
     const ids = (item.fields || []).map(structure).filter(meta => meta?.kind === 'anchor')
     const allowed = item.id !== currentId && !item.deletedDate &&
       !item.reprompt && item.organizationId == null && item.viewPassword !== false
@@ -123,4 +123,21 @@ export function itemLinks(items, currentId) {
 export function linkKey(item) {
   const alias = (item.fields || []).map(structure).find(meta => meta?.kind === 'anchor')
   return alias?.value ?? item.id
+}
+
+// Build on sync and discard on lock. An inbound notice never grants access or
+// reveals the contents of an archived, protected or ambiguous source.
+export function linkGraph(items) {
+  const targets = itemLinks(items)
+  const incoming = new Map()
+  for (const item of items) {
+    if (!item || targets.get(item.id) !== item) continue
+    for (const key of references([item])) {
+      const target = targets.get(key)
+      if (!target || target === item) continue
+      if (!incoming.has(target)) incoming.set(target, new Set())
+      incoming.get(target).add(item)
+    }
+  }
+  return {targets, incoming}
 }

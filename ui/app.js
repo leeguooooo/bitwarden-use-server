@@ -1,4 +1,4 @@
-import { itemLinks, structure } from './fields.js'
+import { linkGraph, structure } from './fields.js'
 import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
 import { setupExtras } from './extras.js'
 import { brandName, brandTitle } from './brand.js'
@@ -123,6 +123,7 @@ $('pinProfile').onclick = guard(() => {
 })
 let vault,
   items = [],
+  links = linkGraph([]),
   current,
   page,
   timer,
@@ -218,6 +219,7 @@ function lock(automatic = false) {
   report = review([])
   vault = current = editing = page = activeTab = null
   items = []
+  links = linkGraph([])
   for (const id of ['rows', 'detail', 'prompt', 'explain']) $(id).replaceChildren()
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   $('edit').reset()
@@ -435,6 +437,7 @@ async function refresh() {
   if (folders.length && (value === '-' || folders.some((f) => f.id === value))) picker.value = value
   if (v !== vault) return
   items = data
+  links = linkGraph(items)
   $('organizeTags').disabled = false
   report = review(items)
   renderStatus(v)
@@ -750,7 +753,11 @@ function show(item, selected = true) {
     box.append(chips)
   }
   field(t('notes'), item.notes, true)
-  let targets
+  function relatedButton(target) {
+    return button(t('relatedOpen', {name:target.name}), event => {
+      if (event.isTrusted && current === item && items.includes(target)) show(target)
+    }, 'relatedItem')
+  }
   for (const f of item.fields || []) {
     const meta = structure(f)
     if (!meta) {
@@ -763,16 +770,12 @@ function show(item, selected = true) {
       box.append(el('h3', meta.value, 'itemSection'))
       continue
     }
-    targets ??= itemLinks(items, item.id)
-    const target = targets.get(meta.value)
-    if (!target) {
+    const target = links.targets.get(meta.value)
+    if (!target || target === item) {
       box.append(el('p', t('relatedMissing'), 'relatedMissing'))
       continue
     }
-    const link = button(t('relatedOpen', {name:target.name}), event => {
-      if (event.isTrusted && current === item && items.includes(target)) show(target)
-    }, 'relatedItem')
-    box.append(link)
+    box.append(relatedButton(target))
   }
   group = null
   const labels = {
@@ -810,6 +813,13 @@ function show(item, selected = true) {
   for (const kind of ['http', 'due', 'expired', 'duplicate', 'predictable']) {
     if (report[kind].has(item.id)) box.append(el('p', t(kind + 'Warning')))
   }
+  const incoming = links.incoming.get(item)
+  if (incoming?.size) {
+    const section = el('details', null, 'backlinks')
+    section.append(el('summary', t('incomingLinks', {count:incoming.size})))
+    for (const source of incoming) section.append(relatedButton(source))
+    box.append(section)
+  }
   if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))
   if (vault.offline) return
   extras.detail(item)
@@ -842,7 +852,7 @@ function show(item, selected = true) {
       ),
     )
   const del = glyphButton('trash', t('remove'), () =>
-    ask(t('deletePrompt'), t('trashWindow'), async () => {
+    ask(t('deletePrompt'), t('trashWindow') + (incoming?.size ? ' ' + t('affectedLinks', {count:incoming.size}) : ''), async () => {
       const v = vault
       await v.shelve(item, 'trash')
       if (v === vault) await refresh()
