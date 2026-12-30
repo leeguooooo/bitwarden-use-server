@@ -138,7 +138,7 @@ export async function pack(platform) {
         encoding: 'utf8',
       }).trim()
       if (!executable || basename(executable) !== executable) throw Error('Invalid app executable')
-      run('lipo', '-verify_arch', 'arm64', join(app, platform === 'ios' ? '' : 'Contents/MacOS', executable))
+      run('lipo', join(app, platform === 'ios' ? '' : 'Contents/MacOS', executable), '-verify_arch', 'arm64')
       file = join(tmp, name + '.tar.gz')
       run('tar', 'czf', file, '-C', dirname(app), basename(app))
     }

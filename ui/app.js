@@ -122,6 +122,9 @@ function resetTimer() {
   if (vault) timer = setTimeout(() => lock(true), 120000)
 }
 function lock(automatic = false) {
+  $('folderFilter').replaceChildren()
+  $('folderFilter').hidden = true
+  $('extraFields').replaceChildren()
   extras.clear()
   $('mfaInput').value = ''
   clearTimeout(codeTimer)
@@ -298,6 +301,15 @@ async function refresh() {
   const v = vault
   const data = await v.list()
   if (v !== vault) return
+  const folders = !v.offline && v.storage ? await v.storage().folders() : []
+  if (v !== vault) return
+  const picker = $('folderFilter')
+  const value = picker.value
+  picker.replaceChildren(new Option(t('anyFolder'), ''), new Option(t('noFolder'), '-'))
+  for (const folder of folders) picker.append(new Option(folder.name, folder.id))
+  picker.hidden = !folders.length
+  if (folders.length && (value === '-' || folders.some((f) => f.id === value))) picker.value = value
+  if (v !== vault) return
   items = data
   report = review(items)
   renderStatus(v)
@@ -329,6 +341,7 @@ $('confirm').addEventListener('close', () => {
 })
 $('refresh').onclick = guard(refresh)
 $('query').oninput = () => render()
+$('folderFilter').onchange = () => render()
 const filters = [...document.querySelectorAll('[data-filter]')]
 for (const btn of filters)
   btn.onclick = () => {
@@ -351,7 +364,9 @@ function render() {
     btn.append(el('small', totals[key], 'badge'))
   }
   const query = $('query').value
-  const results = search(items, query, page).filter(
+  const folder = $('folderFilter').value
+  const subset = folder ? items.filter((i) => (i.folderId || '-') === folder) : items
+  const results = search(subset, query, page).filter(
     (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
   )
   $('count').textContent = extension
@@ -546,7 +561,7 @@ function show(item, selected = true) {
   star.setAttribute('aria-pressed', String(!!item.favorite))
   if (item.favorite) star.firstChild.classList.add('gold')
   head.append(star)
-  if (item.type === 1) {
+  if (item.type >= 1 && item.type <= 5) {
     const editButton = button(t('edit'), () => edit(item), 'editBtn')
     editButton.prepend(icon('edit'))
     head.append(editButton)
@@ -573,8 +588,66 @@ function show(item, selected = true) {
   foot.append(del)
   box.append(foot)
 }
+const itemKinds = ['', 'login', 'secureNote', 'card', 'identity', 'sshKey']
+const extraKeys = {
+  card: ['cardholderName', 'number', 'brand', 'expMonth', 'expYear', 'code'],
+  identity: [
+    'title',
+    'firstName',
+    'middleName',
+    'lastName',
+    'username',
+    'email',
+    'phone',
+    'company',
+    'address1',
+    'address2',
+    'address3',
+    'city',
+    'state',
+    'postalCode',
+    'country',
+    'ssn',
+    'passportNumber',
+    'licenseNumber',
+  ],
+  sshKey: ['publicKey', 'privateKey', 'keyFingerprint'],
+}
+const captions = {
+  cardholderName: 'cardholder',
+  expMonth: 'month',
+  expYear: 'year',
+  code: 'securityCode',
+  firstName: 'first',
+  lastName: 'last',
+  address1: 'address',
+  passportNumber: 'passport',
+  licenseNumber: 'license',
+  keyFingerprint: 'fingerprint',
+}
+function renderFields() {
+  const kind = itemKinds[Number($('kind').value)]
+  $('loginFields').hidden = $('loginFields').disabled = kind !== 'login'
+  const root = $('extraFields')
+  root.replaceChildren()
+  for (const key of extraKeys[kind] || []) {
+    const label = el('label', t(captions[key] || key))
+    const field = el(['privateKey', 'publicKey'].includes(key) ? 'textarea' : 'input')
+    field.dataset.property = key
+    field.autocomplete = 'off'
+    field.spellcheck = false
+    if (['number', 'code', 'ssn', 'passportNumber'].includes(key)) field.type = 'password'
+    field.value = editing?.[kind]?.[key] || ''
+    label.append(field)
+    root.append(label)
+  }
+}
+$('kind').onchange = renderFields
 function edit(item) {
   editing = item
+  $('kind').value = String(item?.type || 1)
+  $('kind').disabled = !!item
+  renderFields()
   $('name').value = item?.name || ''
   $('uri').value = item?.login?.uris?.[0]?.uri || ''
   $('user').value = item?.login?.username || ''
@@ -591,24 +664,36 @@ $('gen').onclick = () => {
 $('cancel').onclick = () => $('editor').close()
 $('editor').onclose = () => {
   $('secret').type = 'password'
+  $('extraFields').replaceChildren()
   $('edit').reset()
   editing = null
 }
 $('edit').onsubmit = guard(async () => {
-  const item = structuredClone(editing || { type: 1, login: {} })
+  const currentVault = vault
+  const type = editing?.type || Number($('kind').value)
+  const folderId = $('folderFilter').value
+  const item = structuredClone(editing || { type, folderId: folderId && folderId !== '-' ? folderId : null })
   item.name = $('name').value
   item.notes = $('notes').value || null
-  item.login ??= {}
-  item.login.username = $('user').value
-  item.login.password = $('secret').value
-  if ($('otp').value !== (item.login.totp || '')) {
-    item.login.totp = $('otp').value.trim() || null
-    if (item.login.totp) await totp(item.login.totp)
+  if (type === 1) {
+    item.login ??= {}
+    item.login.username = $('user').value
+    item.login.password = $('secret').value
+    if ($('otp').value !== (item.login.totp || '')) {
+      item.login.totp = $('otp').value.trim() || null
+      if (item.login.totp) await totp(item.login.totp)
+    }
+    const uri = $('uri').value
+    if (uri !== (item.login.uris?.[0]?.uri || ''))
+      item.login.uris = [...(uri ? [{ uri, match: 1 }] : []), ...(item.login.uris || []).slice(1)]
+  } else if (type === 2) item.secureNote = { type: 0 }
+  else {
+    const kind = itemKinds[type]
+    item[kind] ??= {}
+    for (const field of $('extraFields').querySelectorAll('[data-property]'))
+      item[kind][field.dataset.property] = field.value || null
   }
-  const uri = $('uri').value
-  if (uri !== (item.login.uris?.[0]?.uri || ''))
-    item.login.uris = [...(uri ? [{ uri, match: 1 }] : []), ...(item.login.uris || []).slice(1)]
-  if (!vault || !$('editor').open) return
+  if (!vault || currentVault !== vault || !$('editor').open) return
   await vault.save(item)
   $('editor').close()
   await refresh()
@@ -713,6 +798,10 @@ for (const picker of document.querySelectorAll('[data-language]')) {
     setLocale(picker.value)
     applyLanguage()
     extras.languageChanged?.()
+    if ($('folderFilter').options.length) {
+      $('folderFilter').options[0].text = t('anyFolder')
+      $('folderFilter').options[1].text = t('noFolder')
+    }
     renderMode()
     $('message').hidden = true
     if (!$('vault').hidden && vault) {

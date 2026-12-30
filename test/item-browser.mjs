@@ -1,0 +1,57 @@
+import { fixture } from './local.mjs'
+import { Vault } from '../ui/client.js'
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+const { server, env, db } = fixture()
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const url = 'http://127.0.0.1:' + server.address().port
+const v = new Vault(url)
+const mail = 'test@example.org',
+  pass = crypto.randomUUID()
+try {
+  await v.setup(mail, pass, env.SETUP)
+  await v.unlock(mail, pass)
+  const folder = await v.storage().createFolder('Examples')
+  const page = await browser.newPage({ locale: 'en-US' })
+  page.setDefaultTimeout(10000)
+  await page.goto(url)
+  await page.fill('#email', mail)
+  await page.fill('#pass', pass)
+  await page.click('#submit')
+  await page.selectOption('#folderFilter', folder.id)
+  for (const [id, kind, key] of [
+    [2, 'secureNote', null],
+    [3, 'card', 'number'],
+    [4, 'identity', 'address1'],
+    [5, 'sshKey', 'privateKey'],
+  ]) {
+    await page.click('#add')
+    await page.selectOption('#kind', String(id))
+    await page.fill('#name', 'Record ' + id)
+    await page.fill('#notes', 'test')
+    if (key) await page.fill('[data-property=' + key + ']', 'synthetic')
+    await page.click('#edit .primary')
+    await page
+      .locator('.row')
+      .filter({ hasText: 'Record ' + id })
+      .click()
+    await page.click('.editBtn')
+    await page.fill('#notes', 'updated')
+    await page.click('#edit .primary')
+    await page.waitForSelector('#editor', { state: 'hidden' })
+    const row = (await v.list()).find((x) => x.type === id)
+    assert.equal(row.notes, 'updated')
+    assert.equal(row.folderId, folder.id)
+    if (key) assert.equal(row[kind][key], 'synthetic')
+  }
+  await page.click('#lock')
+  assert.equal(await page.locator('#folderFilter').textContent(), '')
+  assert.equal(await page.locator('#extraFields').textContent(), '')
+  console.log('Personal types and folder filter verified')
+} finally {
+  await browser.close()
+  await v.lock()
+  server.close()
+  db.close()
+}

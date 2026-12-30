@@ -28,7 +28,9 @@ jobs:
         run: npm test
       - name: CLI in isolated PTYs
         if: always() && !cancelled()
-        run: python3 test/terminal.py --account
+        run: |
+          python3 test/terminal.py --account
+          python3 test/agent-terminal.py
       - name: Local Cloudflare Worker + D1
         if: always() && !cancelled()
         run: node test/workerd.mjs
@@ -36,9 +38,28 @@ jobs:
         if: always() && !cancelled()
         run: |
           failed=0
-          for test in browser extension-browser recovery-browser i18n-browser security-browser; do
+          for test in browser extension-browser recovery-browser i18n-browser security-browser item-browser; do
             echo "::group::$test"
             node "test/$test.mjs" || failed=1
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Bitwarden CLI 2026.11.2
+        if: always() && !cancelled()
+        run: |
+          curl -fqLsS --retry 2 -o "$RUNNER_TEMP/bw.zip" https://github.com/bitwarden/clients/releases/download/cli-v2026.11.2/bw-oss-linux-2026.11.2.zip
+          echo "c03ed7f6612a39e9850b53db9154358e301679a162b06f31acd428be3fa6bd88  $RUNNER_TEMP/bw.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/bw.zip" -d "$RUNNER_TEMP/bw-bin"
+          BW_BIN="$RUNNER_TEMP/bw-bin/bw" node test/interop.mjs --bw
+      - name: KeyTomo MV3 and official Bitwarden 2026.11.3 browser extension
+        if: always() && !cancelled()
+        run: |
+          curl -fqLsS --retry 2 -o "$RUNNER_TEMP/ext.zip" https://github.com/bitwarden/clients/releases/download/browser-v2026.11.3/bit-dist-chrome-2026.11.3.zip
+          echo "43e8c71a72cbdfdfd2fa4fbccda4c244eaba0edb9ae7ba16d9dd90146e443cab  $RUNNER_TEMP/ext.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/ext.zip" -d "$RUNNER_TEMP/official"
+          curl -fqLsS --retry 2 -o "$RUNNER_TEMP/chrome.zip" https://storage.googleapis.com/chrome-for-testing-public/160.0.8195.19/linux64/chrome-linux64.zip
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
+          export BW_EXTENSION="$RUNNER_TEMP/official"
+          node test/extension-installed.mjs
+          xvfb-run -a node test/official-browser.mjs

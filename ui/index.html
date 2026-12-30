@@ -108,6 +108,7 @@
                 aria-expanded="false"
               ></button>
             </div>
+            <select id="folderFilter" data-i18n-aria-label="folder" hidden></select>
             <nav id="rows" data-i18n-aria-label="items" aria-label="密码库条目"></nav>
           </section>
           <article id="detail"></article>
@@ -184,27 +185,42 @@
     </dialog>
     <dialog id="editor">
       <form id="edit">
-        <h2><span data-i18n="login">登录信息</span></h2>
+        <label
+          ><span data-i18n="itemKind"></span
+          ><select id="kind">
+            <option value="1" data-i18n="login"></option>
+            <option value="2" data-i18n="secureNote"></option>
+            <option value="3" data-i18n="card"></option>
+            <option value="4" data-i18n="identity"></option>
+            <option value="5" data-i18n="sshKey"></option></select
+        ></label>
         <label><span data-i18n="name">名称</span><input id="name" required maxlength="180" /></label>
-        <label><span data-i18n="url">网址</span><input type="url" id="uri" placeholder="https://" /></label>
-        <label><span data-i18n="username">账号</span><input id="user" autocomplete="off" /></label>
-        <label
-          ><span data-i18n="password">密码</span
-          ><span class="bar"
-            ><input id="secret" type="password" autocomplete="new-password" /><button type="button" id="gen">
-              <span data-i18n="generate">生成</span>
-            </button></span
-          ></label
-        >
-        <label
-          ><span data-i18n="otp">动态验证码密钥（可选）</span
-          ><input
-            type="password"
-            id="otp"
-            data-i18n-placeholder="otpHint"
-            placeholder="Base32 或 otpauth://totp"
-            autocomplete="off" /></label
-        ><label><span data-i18n="notes">备注</span><textarea id="notes" rows="3"></textarea></label>
+        <fieldset id="loginFields">
+          <label><span data-i18n="url">网址</span><input type="url" id="uri" placeholder="https://" /></label>
+          <label><span data-i18n="username">账号</span><input id="user" autocomplete="off" /></label>
+          <label
+            ><span data-i18n="password">密码</span
+            ><span class="bar"
+              ><input id="secret" type="password" autocomplete="new-password" /><button
+                type="button"
+                id="gen"
+              >
+                <span data-i18n="generate">生成</span>
+              </button></span
+            ></label
+          >
+          <label
+            ><span data-i18n="otp">动态验证码密钥（可选）</span
+            ><input
+              type="password"
+              id="otp"
+              data-i18n-placeholder="otpHint"
+              placeholder="Base32 或 otpauth://totp"
+              autocomplete="off"
+          /></label>
+        </fieldset>
+        <div id="extraFields"></div>
+        <label><span data-i18n="notes">备注</span><textarea id="notes" rows="3"></textarea></label>
         <div class="bar">
           <button type="button" id="cancel"><span data-i18n="cancel">取消</span></button
           ><button class="primary"><span data-i18n="save">保存</span></button>
