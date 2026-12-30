@@ -33,6 +33,7 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 - Add a section heading or related item under Custom field. Open the target to see incoming links. Headings are visible after unlock, so keep secrets out of them. Relationships only navigate this vault and grant no access.
 - Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
 - Search with `tag:"Work/Project A" type:login is:favorite`. Parent tags include children. Try `title:`, `user:`, `has:file` and the types `note`, `card`, `identity` or `ssh`.
+- In the development build, choose Sign-in options in Settings or run `keytomo review --options`. [Guides](docs/sign-in-options.md) match saved sites locally. KeyTomo cannot tell whether another authenticator is already configured.
 - Alerts and `keytomo review` check HTTP URLs and expiring or expired cards locally without contacting sites. The [team preview](docs/team-audit.md) only shows fictional data. Older store builds do not include these changes.
 
 ## Install the preview CLI
