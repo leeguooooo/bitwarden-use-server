@@ -48,6 +48,21 @@ export function protectAndroid(project) {
   writeFileSync(source, kotlin)
 }
 
+// The App Store icon must be opaque. Preserve the rounded artwork on other platforms.
+export function installIosIcon(root) {
+  const generated = join(root, 'src-tauri/gen/apple')
+  const target = single(globSync('**/AppIcon.appiconset', { cwd: generated }), 'iOS AppIcon set')
+  const source = join(root, 'src-tauri/ios-assets/AppIcon.appiconset')
+  for (const file of ['Contents.json', 'AppIcon.png'])
+    copyFileSync(join(source, file), join(generated, target, file))
+}
+
+export function verifyStoreIcon(assets) {
+  const icons = assets.filter((a) => a.Name === 'AppIcon' && a.PixelWidth === 1024)
+  if (!icons.length || icons.some((icon) => icon.Opaque !== true))
+    throw Error('Expected an opaque 1024px App Store icon')
+}
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const targets = {
   macos: 'aarch64-apple-darwin',
@@ -129,6 +144,7 @@ export async function pack(platform) {
       throw Error('Set JAVA_HOME, ANDROID_HOME and NDK_HOME')
     if (platform !== 'macos') tauri(ios ? 'ios' : platform, 'init', '--ci', '--skip-targets-install')
     tauri('icon', 'ui/mark.svg')
+    if (ios) installIosIcon(tmp)
     let file
     if (platform === 'android') {
       protectAndroid(join(tmp, 'src-tauri/gen/android'))
@@ -174,6 +190,11 @@ export async function pack(platform) {
       if (!executable || basename(executable) !== executable) throw Error('Invalid app executable')
       run('lipo', join(app, ios ? '' : 'Contents/MacOS', executable), '-verify_arch', 'arm64')
       if (ios) {
+        if (device) {
+          const assets = execFileSync('xcrun', ['assetutil', '--info', join(app, 'Assets.car')], { encoding: 'utf8' })
+          verifyStoreIcon(JSON.parse(assets))
+          console.log('Verified opaque App Store icon')
+        }
         const expected = device ? 'iphoneos' : 'iphonesimulator'
         const plists = [plist, ...globSync('PlugIns/*.appex/Info.plist', { cwd: app }).map(p => join(app, p))]
         for (const path of plists) {

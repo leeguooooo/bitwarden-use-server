@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
-import { protectAndroid } from '../scripts/native-package.mjs'
+import { protectAndroid, installIosIcon, verifyStoreIcon } from '../scripts/native-package.mjs'
 
 const read = (file) => readFileSync(new URL('../src-tauri/' + file, import.meta.url), 'utf8')
 test('Android releases require the secure activity patch, no backup or cleartext', (t) => {
@@ -52,4 +52,16 @@ test('native HTTPS hint respects selected language and system fallback', () => {
     })
     assert.ok(input.title.startsWith(expected))
   }
+})
+
+test('iOS store icon is opaque in the source PNG and every compiled 1024px rendition', () => {
+  const icon = readFileSync('src-tauri/ios-assets/AppIcon.appiconset/AppIcon.png')
+  assert.equal(icon.readUInt32BE(16), 1024)
+  assert.equal(icon.readUInt32BE(20), 1024)
+  assert.equal(icon[25], 2) // truecolor RGB, no alpha channel
+  const good = { Name: 'AppIcon', PixelWidth: 1024, Opaque: true }
+  verifyStoreIcon([good])
+  assert.throws(() => verifyStoreIcon([]))
+  assert.throws(() => verifyStoreIcon([good, { ...good, Opaque: false }]))
+  assert.throws(() => installIosIcon('src-tauri/ios-assets'), /AppIcon set/)
 })
