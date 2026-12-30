@@ -22,7 +22,7 @@
           </select></label
         >
         <h1 id="title"><span data-i18n="unlockVault">解锁密码库</span></h1>
-        <p><span data-i18n="preview">请使用测试数据。主密码只在本机处理。</span></p>
+        <p><span data-i18n="preview">请确认服务器可信。主密码只在本机处理。</span></p>
         <label
           ><span data-i18n="server">服务器</span
           ><input id="server" type="url" required placeholder="https://…workers.dev"
@@ -48,6 +48,7 @@
           <span data-i18n="unlockTouch">使用 Touch ID 解锁</span>
         </button>
         <button type="button" id="mode"><span data-i18n="createVault">创建新密码库</span></button>
+        <button type="button" class="privacyLink" data-i18n="privacy" data-privacy></button>
       </form>
       <!-- Decoration only. The charms shut their eyes while a password field has the focus. -->
       <div class="scene" aria-hidden="true">
@@ -334,6 +335,19 @@
         </div>
       </form>
     </dialog>
+    <dialog id="privacy" aria-labelledby="privacyTitle">
+      <h2 id="privacyTitle" data-i18n="privacy"></h2>
+      <p data-i18n="privacyServer"></p>
+      <p data-i18n="privacyLocal"></p>
+      <p data-i18n="privacyFill"></p>
+      <p data-i18n="privacyRemove"></p>
+      <p>leeguooooo@gmail.com</p>
+      <p id="privacyAddress"></p>
+      <div class="bar">
+        <button id="closePrivacy" type="button" data-i18n="back"></button>
+        <button id="copyPrivacy" type="button" class="primary" data-i18n="copyAddress"></button>
+      </div>
+    </dialog>
     <dialog id="preferences">
       <h2><span data-i18n="manage">管理密码库</span></h2>
       <p id="description"></p>
@@ -351,6 +365,7 @@
       <button id="export"><span data-i18n="export">创建加密备份</span></button>
       <button id="restore"><span data-i18n="restore">从加密备份恢复</span></button>
       <p><span data-i18n="backupNote">备份只包含密码库条目。请将备份密码与文件分开保管。</span></p>
+      <button type="button" data-i18n="privacy" data-privacy></button>
       <button id="dismiss"><span data-i18n="back">返回</span></button>
     </dialog>
     <dialog id="archive">

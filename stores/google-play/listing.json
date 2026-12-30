@@ -1,0 +1,23 @@
+{
+  "en-US": {
+    "source": "en-US",
+    "title": "KeyTomo Password Manager",
+    "short": "Connect to your own vault to manage logins, notes and verification codes",
+    "wordmark": "KeyTomo",
+    "android": "On Android 12 and later, you can opt in to autofill sign-in forms in supported native apps. Check the app’s package name and signing certificate, link the login, then choose the account to fill. KeyTomo does not submit the form. Browser pages and multi-step forms are not supported by this service.\n\nThis preview is for test data. Keep your original login methods available."
+  },
+  "zh-CN": {
+    "source": "zh-Hans",
+    "title": "一串 KeyTomo 密码管理器",
+    "short": "连接自己托管的密码库，管理登录账号、安全笔记和动态验证码",
+    "wordmark": "一串",
+    "android": "在 Android 12 及以上版本，你可以主动启用自动填充。在支持的原生应用中，先核对包名和签名证书，再绑定登录项并选择要填入的账号。KeyTomo 不会替你提交表单。这项服务暂不支持网页和分步登录。\n\n预览版请使用测试数据，并保留原来的登录方式。"
+  },
+  "ja-JP": {
+    "source": "ja",
+    "title": "キートモ KeyTomo パスワード管理",
+    "short": "自分で運用する保管庫に接続して、ログイン情報やメモ、認証コードを管理",
+    "wordmark": "キートモ",
+    "android": "Android 12 以降では、対応するネイティブアプリで自動入力を有効にできます。アプリのパッケージ名と署名証明書を確認し、ログイン情報を関連付けてから、入力するアカウントを選びます。フォームの送信はご自身で行ってください。ウェブページや複数の画面に分かれたログインには対応していません。\n\nプレビュー版ではテスト用のデータをお使いください。元のログイン方法も残しておいてください。"
+  }
+}

@@ -72,6 +72,7 @@ const targets = {
 }
 export async function pack(platform) {
   if (!Object.hasOwn(targets, platform)) throw Error('Choose macos, ios, ios-device or android')
+  const bundle = platform === 'android' && process.env.KEYTOMO_ANDROID_BUNDLE === '1'
   const device = platform === 'ios-device'
   const ios = platform === 'ios' || device
   const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
@@ -153,13 +154,14 @@ export async function pack(platform) {
         join(tmp, 'src-tauri/android-provider'),
         join(tmp, 'ui'),
       )
-      tauri('android', 'build', '--ci', '--target', 'aarch64', '--apk')
-      const apk = single(
-        globSync('src-tauri/gen/android/app/build/outputs/apk/**/*-unsigned.apk', { cwd: tmp }),
-        'unsigned release APK',
+      tauri('android', 'build', '--ci', '--target', 'aarch64', bundle ? '--aab' : '--apk')
+      const output = bundle ? 'bundle/**/*.aab' : 'apk/**/*-unsigned.apk'
+      const artifact = single(
+        globSync('src-tauri/gen/android/app/build/outputs/' + output, { cwd: tmp }),
+        bundle ? 'release AAB' : 'unsigned release APK',
       )
-      file = join(tmp, name + '.apk')
-      copyFileSync(join(tmp, apk), file)
+      file = join(tmp, name + (bundle ? '.aab' : '.apk'))
+      copyFileSync(join(tmp, artifact), file)
       run('unzip', '-tq', file)
     } else {
       let app

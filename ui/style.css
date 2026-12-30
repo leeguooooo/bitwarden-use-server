@@ -1768,3 +1768,9 @@ output {
 #vaultTools button.danger { color: #a32332; border-color: #ce5261; }
 #vaultTools button.primary.danger { background: #9e1d2d; color: white; }
 #vaultTools strong { overflow-wrap: anywhere; }
+
+#auth > button.privacyLink {
+  margin: 0; font-size: 13px; font-weight: 500; color: var(--dim);
+  background: transparent; border: 0; text-decoration: underline; text-underline-offset: 3px;
+}
+#privacy p { margin: 12px 0; overflow-wrap: anywhere; }

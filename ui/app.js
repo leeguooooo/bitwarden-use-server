@@ -26,6 +26,15 @@ function applyLanguage() {
   for (const picker of document.querySelectorAll('[data-language]')) picker.value = preference || ''
 }
 applyLanguage()
+for (const button of document.querySelectorAll('[data-privacy]')) {
+  button.onclick = () => {
+    const language = locale === 'zh-CN' ? 'zh' : locale === 'ja' ? 'ja' : 'en'
+    $('privacyAddress').textContent = 'https://keytomo.leeguoo.com/' + language + '/privacy/'
+    $('privacy').showModal()
+  }
+}
+$('closePrivacy').onclick = () => $('privacy').close()
+$('copyPrivacy').onclick = guard(() => navigator.clipboard.writeText($('privacyAddress').textContent))
 const extension = location.protocol === 'chrome-extension:'
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 function menu(open) {
