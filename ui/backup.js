@@ -110,7 +110,76 @@ function portable(item) {
   return out
 }
 
-export async function createBackup(items, password) {
+// Names and contents live only inside the authenticated backup payload.
+// Folder IDs and attachment encryption keys are never portable across accounts.
+function fromBackup(item) {
+  if (!object(item)) throw unsupported()
+  const { folderName, files, ...entry } = item
+  const out = portable(entry)
+  if (folderName != null) {
+    if (typeof folderName !== 'string' || !folderName.trim() || encoder.encode(folderName).length > 512)
+      throw unsupported()
+    out.folderName = folderName
+  }
+  if (files != null) {
+    if (!Array.isArray(files) || !files.length) throw unsupported()
+    for (const f of files) {
+      if (
+        !object(f) ||
+        typeof f.name !== 'string' ||
+        !f.name ||
+        encoder.encode(f.name).length > 255 ||
+        /[\/\\:\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(f.name) ||
+        f.name.trim().startsWith('.') ||
+        f.name !== f.name.trim() ||
+        Object.keys(f).length !== 2 ||
+        typeof f.data !== 'string' ||
+        f.data.length > 1398104 ||
+        decode(f.data).length > 1048576
+      )
+        throw unsupported()
+    }
+    out.files = files
+  }
+  return out
+}
+
+async function snapshot(items, vault) {
+  const result = []
+  let length = 0
+  const folders =
+    items.some((i) => i?.folderId != null) && vault?.storage
+      ? new Map((await vault.storage().folders()).map((f) => [f.id, f.name]))
+      : null
+  for (const item of items) {
+    if (!object(item)) throw unsupported()
+    const { folderId, attachments, ...entry } = item
+    const out = portable(entry)
+    if (folderId != null) {
+      if (!folders?.has(folderId)) throw unsupported()
+      out.folderName = folders.get(folderId)
+    }
+    if (!arrayOrNull(attachments)) throw unsupported()
+    if (attachments?.length) {
+      if (!vault?.storage) throw unsupported()
+      out.files = []
+      for (const file of attachments) {
+        const bytes = await vault.storage().download(item, file)
+        try {
+          length += bytes.length
+          if (length > maxSize * 0.75) throw Error('备份文件将超过 32 MiB')
+          out.files.push({ name: file.fileName, data: encode(bytes) })
+        } finally {
+          bytes.fill(0)
+        }
+      }
+    }
+    result.push(out)
+  }
+  return result
+}
+
+export async function createBackup(items, password, vault) {
   if (typeof password !== 'string' || password.trim().length < 14)
     throw Error('请使用至少 14 个字符的独立备份密码')
   if (!Array.isArray(items)) throw unsupported()
@@ -121,7 +190,7 @@ export async function createBackup(items, password) {
     salt: encode(salt),
     iv: encode(crypto.getRandomValues(new Uint8Array(12))),
   }
-  const payload = { createdAt: new Date().toISOString(), items: items.map(portable) }
+  const payload = { createdAt: new Date().toISOString(), items: await snapshot(items, vault) }
   const plain = encoder.encode(JSON.stringify(payload))
   try {
     if (plain.length > (maxSize - 256) * 0.75) throw Error('备份文件将超过 32 MiB')
@@ -168,14 +237,21 @@ function canonical(x) {
   )
 }
 
-const fingerprint = (item) => JSON.stringify(canonical(item))
+function fingerprint(item) {
+  const normalized = canonical(item)
+  if (normalized.files)
+    normalized.files.sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : a.data < b.data ? -1 : a.data > b.data ? 1 : 0,
+    )
+  return JSON.stringify(normalized)
+}
 
 // Subtract a multiset, so a user who stored two identical entries gets
 // two back on a fresh vault and exactly one more if one is already present.
 function missing(source, current) {
   const counts = new Map()
   for (const item of current) {
-    const key = fingerprint(portable(item))
+    const key = fingerprint(item)
     counts.set(key, (counts.get(key) || 0) + 1)
   }
   return source.filter((item) => {
@@ -186,10 +262,10 @@ function missing(source, current) {
   })
 }
 
-export async function previewBackup(text, password, current) {
+export async function previewBackup(text, password, current, vault) {
   const payload = await readBackup(text, password)
-  const source = payload.items.map(portable)
-  const items = missing(source, current)
+  const source = payload.items.map(fromBackup)
+  const items = missing(source, await snapshot(current, vault))
   const plan = {
     createdAt: payload.createdAt,
     total: source.length,
@@ -208,15 +284,33 @@ export async function restoreBackup(vault, plan) {
   plans.delete(plan)
   if (!plan.items.length) return 0
   const approved = structuredClone(plan.items)
-  const pending = missing(state.source, await vault.list())
+  const pending = missing(state.source, await snapshot(await vault.list(), vault))
   if (missing(pending, approved).length) throw Error('目标密码库已变化，请重新预览备份')
   let saved = 0
   try {
-    for (const item of pending) {
-      await vault.save(item)
+    const folders = new Map()
+    if (pending.some((item) => item.folderName != null)) {
+      for (const f of await vault.storage().folders()) folders.set(f.name, f.id)
+    }
+    for (const { folderName, files, ...item } of pending) {
+      if (folderName != null) {
+        if (!folders.has(folderName))
+          folders.set(folderName, (await vault.storage().createFolder(folderName)).id)
+        item.folderId = folders.get(folderName)
+      }
+      let row = await vault.save(item)
+      for (const file of files || []) {
+        const bytes = decode(file.data)
+        try {
+          await vault.storage().upload(row, new File([bytes], file.name))
+        } finally {
+          bytes.fill(0)
+        }
+        row = await vault.request('/v1/items/' + row.id)
+      }
       saved++
     }
-    if (missing(state.source, await vault.list()).length) throw Error()
+    if (missing(state.source, await snapshot(await vault.list(), vault)).length) throw Error()
   } catch {
     throw Error('已收到 ' + saved + ' 条写入确认，恢复未能完整核验。请同步后重新预览备份。')
   }

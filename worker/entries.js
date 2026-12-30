@@ -1,27 +1,32 @@
-const cipher = (row) => ({
+import { attachments } from './storage.js'
+
+const cipher = (row, files) => ({
+  folderId: null,
   ...JSON.parse(row.body),
   id: row.id,
   creationDate: row.created,
   revisionDate: row.updated,
   object: 'cipherDetails',
   organizationId: null,
-  folderId: null,
+
   collectionIds: [],
   edit: true,
   viewPassword: true,
   organizationUseTotp: false,
-  attachments: [],
+  attachments: files.get(row.id) || [],
   deletedDate: null,
 })
 export async function list(db) {
-  return (await db('SELECT * FROM entries ORDER BY created,id').all()).results.map(cipher)
+  const files = await attachments(db)
+  return (await db('SELECT * FROM entries ORDER BY created,id').all()).results.map((row) =>
+    cipher(row, files),
+  )
 }
 function validate(b, user) {
   if (b.encryptedFor && b.encryptedFor !== user.id) throw 403
   if (
     b.organizationId ||
-    b.folderId ||
-    b.attachments?.length ||
+    (b.folderId != null && (typeof b.folderId !== 'string' || !/^[a-f0-9-]{36}$/.test(b.folderId))) ||
     b.collectionIds?.length ||
     b.reprompt ||
     ![1, 2, 3, 4, 5].includes(b.type) ||
@@ -71,7 +76,9 @@ export async function entries(db, user, method, id, b, version) {
   const old = id && (await db('SELECT * FROM entries WHERE id=?', id).first())
   if (id && !old) throw 404
   if (method === 'GET')
-    return old ? cipher(old) : { data: await list(db), object: 'list', continuationToken: null }
+    return old
+      ? cipher(old, await attachments(db, id))
+      : { data: await list(db), object: 'list', continuationToken: null }
   if (old && version && version !== old.updated) {
     // The official CLI drops fractions. Only match a stored whole-second version.
     if (
@@ -88,6 +95,15 @@ export async function entries(db, user, method, id, b, version) {
   }
   if ((old && method !== 'PUT') || (!old && method !== 'POST')) throw 405
   const item = validate(b, user)
+  const previous = old ? JSON.parse(old.body) : null
+  item.folderId = Object.hasOwn(b, 'folderId') ? b.folderId : previous?.folderId ?? null
+  if (!old && b.attachments?.length) throw 422
+  if (
+    old &&
+    previous.key !== item.key &&
+    (await db('SELECT 1 FROM files WHERE entry_id=? AND data IS NOT NULL', id).first())
+  )
+    throw 409
   // Allocate distinct versions even when multiple edits happen in one second.
   const updated = new Date(
     Math.max(Math.floor(Date.now() / 1000) * 1000, old ? Date.parse(old.updated) + 1000 : 0),
@@ -98,18 +114,19 @@ export async function entries(db, user, method, id, b, version) {
     created: old?.created || updated,
     updated,
   }
-  if (!old) await db('INSERT INTO entries VALUES(?,?,?,?)', row.id, row.body, updated, updated).run()
-  else if (
-    !(
-      await db(
-        'UPDATE entries SET body=?,updated=? WHERE id=? AND updated=?',
+  // A deleted folder can never be reintroduced by a racing save.
+  const guard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
+  const args = [item.folderId, item.folderId]
+  const stmt = old
+    ? db(
+        'UPDATE entries SET body=?,updated=? WHERE id=? AND updated=? AND ' + guard,
         row.body,
         updated,
         id,
         old.updated,
-      ).run()
-    ).meta.changes
-  )
-    throw 409
-  return cipher(row)
+        ...args,
+      )
+    : db('INSERT INTO entries SELECT ?,?,?,? WHERE ' + guard, row.id, row.body, updated, updated, ...args)
+  if (!(await stmt.run()).meta.changes) throw 409
+  return cipher(row, await attachments(db, row.id))
 }

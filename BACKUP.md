@@ -6,7 +6,7 @@
 
 备份从解锁后的 `vault.list()` 读取个人条目，覆盖登录、笔记、银行卡、身份、SSH 密钥，以及这些条目中的自定义字段、密码历史、收藏和嵌套数据。备份不包含账户凭证、主密码、设备会话、源库密钥或服务端配置。恢复后会分配新的条目 ID、密钥和时间戳。
 
-当前不支持附件、组织、原生文件夹、受限或已删除的条目。遇到这些数据或未知顶层字段时，整份备份会报错，避免生成缺少记录的文件。加密文件上限为 32 MiB。保存到目标库时仍受单条写入限制。
+备份包含条目所属文件夹的路径和加密附件的内容。需联网打开源库，文件夹与附件会单独读取。恢复时重建文件夹并复用同名路径；空文件夹、同名文件夹间的区别不保留。文件名中的路径符号、前导点和控制符会在客户端清理。当前不支持组织、受限或已删除的条目。遇到这些数据或未知顶层字段时，整份备份会报错，避免生成缺少记录的文件。加密文件上限为 32 MiB。保存到目标库时仍受单条写入限制。
 
 ## 备份
 
@@ -21,16 +21,16 @@
 1. 登录已初始化的目标库，可以是空库，也可以已有条目。选择加密文件并输入独立备份密码。
 2. 预览时验证格式和完整性。密码不正确或文件损坏时不会写入。核对总数、已有数量、将新增数量，再确认。
 3. 确认后重新读取目标库，按内容和数量匹配，逐条以目标库密钥重新加密后新增，已有条目不会被修改或删除。若源库有两条完全相同的记录而目标库只有一条，将补入一条。同名但密码、备注或其他可编辑字段不同的记录分别保留。
-4. 恢复后自动读回并比较内容。若中断或核验失败，先同步，再从头预览。此前成功的写入会保留。恢复期间避免多窗口写入或改动目标库，跨条目写入没有事务保证。
+4. 恢复后自动读回并比较内容。若中断或核验失败，先同步，再从头预览。此前成功的写入会保留。如果在条目创建后、附件传完前断开，目标库可能存在附件不全的副本。重新预览将为不完整的记录补入一份完整副本；请核对后再清理。恢复期间避免多窗口写入或改动目标库，跨条目写入没有事务保证。
 
 ## 接口
 
 ```js
-const text = await createBackup(await source.list(), backupPassword)
-const plan = await previewBackup(text, backupPassword, await target.list())
+const text = await createBackup(await source.list(), backupPassword, source)
+const plan = await previewBackup(text, backupPassword, await target.list(), target)
 // 展示 plan.createdAt、plan.total、plan.duplicates、plan.items.length。
 // 用户确认后传入原始 plan。计划仅可执行一次，包含明文，禁止记录或持久化。
 const saved = await restoreBackup(target, plan)
 ```
 
-测试命令为 `node --test test/backup.test.mjs`。测试使用临时本地数据库和合成数据。
+测试命令为 `node --test test/backup.test.mjs test/storage.test.mjs`。测试使用临时本地数据库和合成数据。
