@@ -50,6 +50,7 @@ try {
   await page.fill('#archivePass', backupPass)
   await page.click('#archiveSubmit')
   await page.waitForSelector('#prompt:has-text("恢复 1 条")')
+  assert.match(await page.textContent('#explain'), /备份创建时间 \d{4}-\d{2}-\d{2}T.+Z，共 2 条/)
   await page.click('#yes')
   await page.waitForSelector('output:has-text("已恢复并核验")')
   assert.equal((await v.list()).length, 2)

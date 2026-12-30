@@ -106,3 +106,40 @@ test('restore into differently keyed vault, then merge without overwrites', asyn
   assert.equal((await target.list()).length, 6)
   assert.equal(await restoreBackup(target, await previewBackup(more, password, await target.list())), 0)
 })
+
+test('folder paths round-trip exactly at the storage byte limit, including non-ASCII names', async t => {
+  const name = '工作室/' + '界'.repeat(166) + '📚'
+  assert.equal(Buffer.byteLength(name), 512)
+  const source = await fresh(t)
+  const target = await fresh(t)
+  const folder = await source.storage().createFolder(name)
+  await source.save({ ...entry, folderId: folder.id })
+  const backup = await createBackup(await source.list(), password, source)
+  assert.ok(!backup.includes(name))
+  const plan = await previewBackup(backup, password, [], target)
+  assert.equal(new Date(plan.createdAt).toISOString(), plan.createdAt)
+  assert.equal(await restoreBackup(target, plan), 1)
+  assert.equal((await target.storage().folders())[0].name, name)
+  assert.equal((await previewBackup(backup, password, await target.list(), target)).duplicates, 1)
+})
+
+test('nonportable source paths stop export without disclosing their names or blocking unrelated restores', async () => {
+  const item = { ...entry, folderId: 'source' }
+  const unrelated = await createBackup([entry], password)
+  for (const name of ['', '   ', ' private-path', 'private-path\u3000', '界'.repeat(171)]) {
+    const vault = { storage: () => ({ folders: async () => [{id: 'source', name}] }) }
+    await assert.rejects(createBackup([item], password, vault), error => {
+      assert.match(error.message, /512/)
+      assert.doesNotMatch(error.message, /private-path|界/)
+      return true
+    })
+    const plan = await previewBackup(unrelated, password, [item], vault)
+    assert.equal(plan.items.length, 1)
+  }
+})
+
+test('version 1 backups with a space-padded folder fail before any restore', async () => {
+  // Generated with f0e6ea6 and a synthetic account whose folder was " Work ".
+  const legacy = '{"format":"bwu-backup","version":1,"salt":"5lOxCtnRr3anY9AwUM5wzw==","iv":"WAgQHE4+LU6XiAkz","ciphertext":"hKUDaL6OpNDeUCc9QhFZ7n8CdnD75rGOhmg1+opAXLnIRwIiY4oB2dvOYh69r8L1wz05QNoOFnioBxvpjasb++z4TDbLWXlsTUk9WzWds9YiNV0OhYJTVZCPpqWlrtkKoYuNwWf1vtr9zga6J7gN0yXp4NatNBr4z7eZtEwhydOWyw=="}'
+  await assert.rejects(previewBackup(legacy, 'synthetic-only-backup', []), /文件夹名/)
+})
