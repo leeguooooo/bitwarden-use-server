@@ -1,3 +1,4 @@
+import { canDraft } from './drafts.js'
 import { linkGraph, structure } from './fields.js'
 import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
 import { setupExtras } from './extras.js'
@@ -192,6 +193,7 @@ function resetTimer() {
 let sessionCheck
 function lock(automatic = false) {
   clearTags()
+  clearDraftView()
   clearLargeType()
   clearTimeout(sessionCheck)
   $('folderFilter').replaceChildren()
@@ -440,6 +442,8 @@ async function refresh() {
   links = linkGraph(items)
   $('organizeTags').disabled = false
   report = review(items)
+  await loadDrafts(v)
+  if (v !== vault || items !== data) return
   renderStatus(v)
   if (extension) {
     const [tab] = await extensionApi.tabs.query({ active: true, currentWindow: true })
@@ -449,12 +453,90 @@ async function refresh() {
   }
   render()
 }
+let draftSummary = [], editingDraft, draftRead = 0
+function clearDraftView() {
+  draftRead++
+  $('draftRows').replaceChildren()
+  $('draftReview').hidden = true
+  $('draftReview').textContent = ''
+  draftSummary = []
+  editingDraft = undefined
+}
+async function loadDrafts(v) {
+  const read = ++draftRead
+  let summary
+  try {
+    summary = v.hasDrafts?.() ? await v.drafts().list(items) : []
+  } catch {
+    if (read === draftRead && vault === v) say(t('draftUnavailable'))
+    summary = []
+  }
+  if (read !== draftRead || vault !== v) return
+  draftSummary = summary
+  $('draftReview').hidden = !summary.length
+  $('draftReview').textContent = t('draftCount',{count:summary.length})
+}
+$('draftDialog').onclose = () => $('draftRows').replaceChildren()
+$('draftClose').onclick = () => $('draftDialog').close()
+$('draftReview').onclick = guard(async () => {
+  const v = vault
+  if (!v) return
+  await refresh()
+  if (v !== vault || !$('preferences').open) return
+  $('preferences').close()
+  if (!draftSummary.length) return
+  const active = () => vault === v && $('draftDialog').open
+  for (const draft of draftSummary) {
+    const {id,version,status} = draft
+    const current = items.find(item=>item.id===id)
+    const section = el('section',null,'historyRow')
+    section.append(el('h3',draft.name),el('small',new Date(draft.at).toLocaleString(locale)))
+    const labels = fields => fields.map(k=>t(k==='fields'?'custom':k)).join(' · ')
+    section.append(el('p',t('draftChanges',{fields:labels(draft.fields)})))
+    if (status === 'conflict') section.append(el('p',t('draftConflict',{fields:labels(draft.blocked)})))
+    if (status === 'missing') section.append(el('p',t('draftMissing')))
+    const preview = el('pre')
+    const reveal = button(t('draftReveal'), async event => {
+      if (!active() || !event.isTrusted) return
+      if (preview.textContent) {
+        preview.textContent = ''
+        reveal.textContent = t('draftReveal')
+        return
+      }
+      const values = await v.drafts().inspect(id,version)
+      if (!active() || !section.isConnected) return
+      preview.textContent = draft.fields.map(k=>labels([k])+'\n'+JSON.stringify(values[k],null,2)).join('\n')
+      reveal.textContent = t('draftHide')
+    })
+    section.append(reveal,preview)
+    const action = (label, operation) => button(t(label), () => {
+      if (!active()) return
+      preview.textContent = ''
+      reveal.textContent = t('draftReveal')
+      ask(t(label),draft.name+' · '+labels(draft.fields), async () => {
+        if (!active() || !section.isConnected) return
+        $('draftDialog').close()
+        try { await operation() }
+        finally { if (v===vault) await refresh() }
+      })
+    })
+    if (!v.offline && ['ready','applied'].includes(status)) {
+      section.append(action(status==='applied'?'draftComplete':'draftApply',
+        ()=>v.drafts().apply(id,version,current.revisionDate)))
+    }
+    section.append(action('draftDiscard',()=>v.drafts().discard(id,version)))
+    $('draftRows').append(section)
+  }
+  $('draftDialog').showModal()
+})
 function renderStatus(v) {
   $('network').textContent = v.offline
     ? t('offlineAt', { date: new Date(v.cachedAt).toLocaleString(locale) })
     : v.cacheError
       ? errorText({ message: v.cacheError })
       : ''
+  if (draftSummary.length) $('network').textContent = [$('network').textContent,
+    t('draftPending',{count:draftSummary.length})].filter(Boolean).join(' · ')
   $('network').hidden = !$('network').textContent
 }
 let tagBatch
@@ -821,7 +903,20 @@ function show(item, selected = true) {
     box.append(section)
   }
   if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))
-  if (vault.offline) return
+  if (vault.offline) {
+    if (canDraft(item)) {
+      const draft = draftSummary.find(row => row.id===item.id)
+      if (!draft || draft.status==='ready') {
+        const editDraft = button(t(draft ? 'draftContinue' : 'draftEdit'), async () => {
+          const v = vault
+          const changes = draft ? await v.drafts().inspect(item.id,draft.version) : {}
+          if (v===vault && current===item && !$('editor').open) edit({...item,...changes},draft?.version)
+        }, 'draftEdit')
+        box.append(editDraft)
+      }
+    }
+    return
+  }
   extras.detail(item)
   const star = glyphButton('star', item.favorite ? t('unfavorite') : t('favorite'), async () => {
     const v = vault
@@ -947,7 +1042,12 @@ $('documentAttachment').onchange = () => {
   }
   if (!$('name').value) $('name').value = Array.from(selected.name).slice(0,180).join('')
 }
-function edit(item) {
+function edit(item, version) {
+  editingDraft = version
+  $('draftHint').hidden = !vault.offline
+  $('genKeep').parentElement.hidden = vault.offline
+  $('genList').parentElement.hidden = vault.offline
+  $('saveLabel').textContent = t(vault.offline ? 'draftSave' : 'save')
   editing = item
   templateId = null
   $('templateKind').replaceChildren(...listTemplates(locale).map(({ id, name }) => new Option(name, id)))
@@ -1150,7 +1250,9 @@ $('edit').onsubmit = guard(async () => {
   }
   if (!vault || currentVault !== vault || !$('editor').open) return
   const activeEditor=customEditor
-  if (file) {
+  if (currentVault.offline) {
+    await currentVault.drafts().stage(item,editingDraft)
+  } else if (file) {
     if (file.size>1024*1024) return say(t('largeAttachment'))
     try {
       const row=await currentVault.saveDocument(item,file)
@@ -1170,6 +1272,7 @@ $('edit').onsubmit = guard(async () => {
   if (currentVault!==vault || customEditor!==activeEditor) return
   $('editor').close()
   await refresh()
+  if (currentVault===vault && currentVault.offline) say(t('draftSaved'))
 })
 $('import').onclick = () => {
   if (vault && !vault.offline) $('migration').showModal()

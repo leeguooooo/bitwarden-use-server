@@ -1,0 +1,128 @@
+// A local draft is an explicit edit of an existing snapshot item. It never
+// contains an access token, creates a server item or replays on reconnect.
+import { decryptSnapshot, encryptSnapshot } from './offline.js'
+
+export const draftId = cacheId => 'kt:drafts:v1:' + cacheId
+const keys = ['name','notes','fields','login','passwordHistory','card','identity','sshKey']
+const conflict = () => Error('草稿或服务器条目已变化，请重新核对')
+const unavailable = () => Error('无法使用本机草稿，请检查存储空间或使用主密码重新解锁')
+const supported = item => item && item.id && item.revisionDate && item.key &&
+  [1,2,3,4,5].includes(item.type) && !item.deletedDate && !item.organizationId &&
+  !item.collectionIds?.length && !item.login?.fido2Credentials?.length &&
+  !item.reprompt && item.edit !== false && item.viewPassword !== false
+
+export function canDraft(item) { return !!supported(item) }
+function part(item,k) {
+  if (k === 'login') return ['login','passwordHistory']
+  return [k]
+}
+function normalize(value) {
+  if (value == null || value === '') return null
+  if (Array.isArray(value)) return value.length ? value.map(normalize) : null
+  if (typeof value !== 'object') return value
+  return Object.fromEntries(Object.keys(value).sort().map(key=>[key,normalize(value[key])])
+    .filter(([,v])=>v!=null))
+}
+function same(a,b,k) {
+  return part(a,k).every(key=>JSON.stringify(normalize(a[key])) === JSON.stringify(normalize(b[key])))
+}
+function makeDraft(base,item) {
+  if (!supported(base) || !supported(item) || base.id !== item.id || base.type !== item.type ||
+      base.key !== item.key || base.revisionDate !== item.revisionDate) throw conflict()
+  const fields = keys.filter(k=>k!=='passwordHistory' && !same(base,item,k))
+  if (!fields.length) throw Error('没有需要保存的草稿更改')
+  const values = row => Object.fromEntries(fields.flatMap(k=>part(row,k)).map(k=>[k,row[k] ?? null]))
+  return {id:base.id, type:base.type, key:base.key, name:item.name, version:crypto.randomUUID(),
+    at:Date.now(), fields, before:values(base), after:values(item)}
+}
+function reconcile(draft,current) {
+  if (!supported(current) || current.id !== draft.id || current.type !== draft.type ||
+      current.key !== draft.key) return {status:'missing'}
+  // Login, allowed sites, OTP and password history move together. A concurrent
+  // credential change must not be combined with a different account or site.
+  const changed = draft.fields.filter(k=>!same(current,draft.after,k))
+  const blocked = changed.filter(k=>!same(current,draft.before,k))
+  if (blocked.length) return {status:'conflict',blocked}
+  return {status:changed.length ? 'ready' : 'applied'}
+}
+export function localDrafts(vault, session) {
+  const unique = (items,id) => {
+    const rows = items.filter(i=>i.id===id)
+    return rows.length===1 ? rows[0] : null
+  }
+  async function read() {
+    const {storage,key,cache} = session()
+    const id = draftId(cache)
+    const body = storage.getItem(id)
+    if (body && !key) throw unavailable()
+    let rows
+    try { rows = body ? (await decryptSnapshot(key,id,body)).items : [] }
+    catch { throw unavailable() }
+    function check() {
+      session()
+      if (storage.getItem(id)!==body) throw conflict()
+    }
+    check()
+    async function write(items) {
+      if (!key || items.length>50) throw unavailable()
+      const data = items.length ? await encryptSnapshot(key,id,items,new Date().toISOString()) : null
+      const commit = () => {
+        check()
+        if (!storage.getItem(cache)) throw conflict()
+        try {
+          if (data) storage.setItem(id,data)
+          else storage.removeItem(id)
+        } catch { throw unavailable() }
+      }
+      if (typeof window !== 'undefined' && globalThis.navigator?.locks?.request) await navigator.locks.request('kt:draft-write',commit)
+      else commit()
+    }
+    return {rows,write,check}
+  }
+  async function discard(id,version) {
+    const {rows,write} = await read()
+    if (unique(rows,id)?.version!==version || !version) throw conflict()
+    await write(rows.filter(r=>r.id!==id))
+  }
+  return {
+    async list(items) {
+      const {rows} = await read()
+      return rows.map(d=>({id:d.id,version:d.version,at:d.at,name:d.name,fields:d.fields,
+        ...reconcile(d,unique(items,d.id))}))
+    },
+    async stage(item,version) {
+      if (!vault.offline) throw conflict()
+      const {rows,write}=await read()
+      const old=unique(rows,item.id)
+      if (old?.version!==version) throw conflict()
+      const base=unique(await vault.list(),item.id)
+      const draft=makeDraft(base,item)
+      if (old && reconcile(old,base).status!=='ready') throw conflict()
+      await write([...rows.filter(r=>r.id!==item.id),draft])
+    },
+    async inspect(id,version) {
+      const {rows}=await read()
+      const draft=unique(rows,id)
+      if (!draft || draft.version!==version) throw conflict()
+      return draft.after
+    },
+    discard,
+    async apply(id,version,revision) {
+      if (vault.offline) throw conflict()
+      const {rows,check} = await read()
+      const draft=unique(rows,id)
+      if (!draft || draft.version!==version) throw conflict()
+      const current=unique(await vault.list(),id)
+      check()
+      const {status}=reconcile(draft,current)
+      if (!['ready','applied'].includes(status) || current?.revisionDate!==revision) throw conflict()
+      if (status==='ready') {
+        await vault.save({...current,...draft.after})
+        const saved=unique(await vault.list(),id)
+        check()
+        if (reconcile(draft,saved).status!=='applied') throw conflict()
+      }
+      await discard(id,version)
+    },
+  }
+}

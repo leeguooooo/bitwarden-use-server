@@ -1,3 +1,4 @@
+import { localDrafts, draftId } from './drafts.js'
 import { personalStorage, decryptAttachments, encryptAttachment } from './storage.js'
 import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
@@ -260,6 +261,7 @@ export class Vault {
   async changePassword(pass, newPass, code = '') {
     if (typeof newPass !== 'string' || newPass.trim().length < 14) throw Error('新主密码至少 14 个字符')
     if (pass === newPass) throw Error('新旧主密码不能相同')
+    if (this.#cacheId && this.#storage?.getItem(draftId(this.#cacheId))) throw Error('请先处理或丢弃本机草稿')
     return this.#change('password', pass, { code }, newPass)
   }
   async #change(action, pass, params, newPass) {
@@ -295,6 +297,7 @@ export class Vault {
       // and never clear a different session that has since logged in.
       if (this.#token === token || this.#pausedToken === token) {
         try { if (this.#cacheId) this.#storage?.removeItem('kt:generated:v1:' + this.#cacheId) } catch {}
+        try { if (this.#cacheId) this.#storage?.removeItem(draftId(this.#cacheId)) } catch {}
         try { if (this.#cacheId) this.#storage?.removeItem(this.#cacheId) } catch {}
         this.lock()
         this.onSessionEnded?.()
@@ -315,12 +318,23 @@ export class Vault {
       }
       try {
         try { this.#storage.removeItem('kt:generated:v1:' + await cacheId(this.origin, email)) }
-        finally { await this.disableOffline(email) }
+        finally { await this.disableOffline(email,true) }
       } catch {
         return { ...result, clearOfflineManually: true }
       }
     }
     return result
+  }
+  hasDrafts() {
+    return !!(this.#cacheId && this.#storage?.getItem(draftId(this.#cacheId)))
+  }
+  drafts() {
+    const generation=this.#generation
+    return localDrafts(this, () => {
+      if (!this.#storage || !this.#cacheId || generation!==this.#generation ||
+          (!this.offline && (!this.#token || !this.#key))) throw Error('已锁定')
+      return {storage:this.#storage, key:this.#cacheKey, cache:this.#cacheId}
+    })
   }
   async hasOffline(email) {
     try {
@@ -329,10 +343,12 @@ export class Vault {
       return false
     }
   }
-  async disableOffline(email) {
+  async disableOffline(email, clearDrafts = false) {
     const id = await cacheId(this.origin, email)
     if (!this.#storage) throw Error('当前环境无法使用离线缓存')
+    if (this.#storage.getItem(draftId(id)) && !clearDrafts) throw Error('请先处理或丢弃本机草稿')
     this.#storage.removeItem(id)
+    if (clearDrafts) this.#storage.removeItem(draftId(id))
     if (id === this.#cacheId) {
       this.#generationOfRead++
       this.cachedAt = this.cacheError = null

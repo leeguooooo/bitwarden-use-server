@@ -21,6 +21,7 @@ for (const f of [
   'review.js',
   'totp.js',
   'offline.js',
+  'drafts.js',
   'backup.js',
   'biometric.js',
   'crypto.js',

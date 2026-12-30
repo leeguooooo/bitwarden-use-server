@@ -1,5 +1,5 @@
 // Cache only the public application shell. Never cache API responses, redirects or user data.
-const version = 'keytomo-shell-v39'
+const version = 'keytomo-shell-v40'
 const files = [
   '/',
   '/style.css',
@@ -35,6 +35,7 @@ const files = [
   '/totp.js',
   '/backup.js',
   '/offline.js',
+  '/drafts.js',
   '/biometric.js',
 ]
 self.addEventListener('install', (event) =>

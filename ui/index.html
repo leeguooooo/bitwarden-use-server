@@ -367,6 +367,7 @@
           <option lang="ja" value="ja">日本語</option>
         </select></label
       >
+      <button id="draftReview" hidden></button>
       <button id="cache"><span data-i18n="enableCache">开启离线查看</span></button>
       <button id="touch" hidden><span data-i18n="touch">启用 Touch ID</span></button>
       <button id="export"><span data-i18n="export">创建加密备份</span></button>
@@ -509,12 +510,19 @@
           </div>
           <p role="alert" hidden data-i18n="fieldError"></p>
         </details>
+        <p id="draftHint" hidden data-i18n="draftHint"></p>
         <label><span data-i18n="notes">备注</span><textarea id="notes" rows="3"></textarea></label>
         <div class="bar">
           <button type="button" id="cancel"><span data-i18n="cancel">取消</span></button
-          ><button class="primary"><span data-i18n="save">保存</span></button>
+          ><button class="primary"><span id="saveLabel" data-i18n="save">保存</span></button>
         </div>
       </form>
+    </dialog>
+    <dialog id="draftDialog" aria-labelledby="draftTitle">
+      <h2 id="draftTitle" data-i18n="draftTitle"></h2>
+      <p data-i18n="draftHint"></p>
+      <div id="draftRows"></div>
+      <button type="button" id="draftClose" data-i18n="close"></button>
     </dialog>
     <dialog id="migration" aria-labelledby="migrationTitle">
       <h2 id="migrationTitle" data-i18n="migrationTitle">迁移密码库</h2>
