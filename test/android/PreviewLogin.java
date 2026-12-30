@@ -10,6 +10,17 @@ import android.text.InputType;
 
 // Disposable login surface. No permissions, networking, logging, or persistence.
 public class PreviewLogin extends Activity {
+  private boolean sawOffer;
+  private boolean resumed;
+  @Override protected void onResume() {
+    super.onResume();
+    resumed = true;
+    android.util.Log.i("KeyTomoTest", "test form resumed");
+  }
+  @Override protected void onPause() {
+    resumed = false;
+    super.onPause();
+  }
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
     getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -44,10 +55,17 @@ public class PreviewLogin extends Activity {
     android.util.Log.i("KeyTomoTest","service enabled="+manager.isEnabled());
     manager.registerCallback(new AutofillManager.AutofillCallback() {
       @Override public void onAutofillEvent(View view, int event) {
+        if (event == AutofillManager.AutofillCallback.EVENT_INPUT_SHOWN) sawOffer = true;
         android.util.Log.i("KeyTomoTest","autofill event "+event);
       }
     });
-    username.postDelayed(() -> getSystemService(AutofillManager.class).requestAutofill(username), 1200);
+    // Do not replace a live system authentication request with a second manual one.
+    username.postDelayed(() -> {
+      if (!sawOffer && resumed && username.isFocused() && hasWindowFocus()) {
+        android.util.Log.i("KeyTomoTest","single fallback request");
+        manager.requestAutofill(username);
+      }
+    }, 5000);
   }
   private EditText field(LinearLayout parent, String hint, String purpose, int variation) {
     EditText input = new EditText(this);

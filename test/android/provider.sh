@@ -61,12 +61,16 @@ if [[ "${TARGET:-}" == fill ]]; then
   umask 077
   trap 'if [[ -f fixture.json ]]; then unlink fixture.json; fi' EXIT
   node "$here/fixture.mjs" "$hash"
-  adb shell wm density 320
   adb shell am force-stop org.example.keytomotest
+  adb shell wm density 320
+  # Wait for the new display configuration before creating a fresh target activity.
+  adb shell wm density | grep -F 'Override density: 320'
   wait_for_provider
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
   if ! python3 -u "$here/fill.py" "$hash"; then
-    adb logcat -d -s KeyTomoTest | grep -E 'test form created|autofill event|username matches=' | tail -20 || true
+    adb logcat -d -s KeyTomoTest | grep -E 'test form created|test form resumed|single fallback request|autofill event|username matches=' | tail -20 || true
+    adb logcat -d -s AutofillManager Session AutofillManagerServiceImpl | grep -Eo 'Ignoring[^: ]*|[a-zA-Z]+Exception|failed|invalid|cancelled|timeout|no response|not found|not available' | sort | uniq -c || true
+    adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
     adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
     exit 1
   fi
