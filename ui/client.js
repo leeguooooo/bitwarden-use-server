@@ -1,3 +1,4 @@
+import { personalStorage, decryptAttachments } from './storage.js'
 import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
 export function endpoint(url) {
@@ -83,6 +84,13 @@ export class Vault {
   constructor(url, storage = deviceStorage()) {
     this.#storage = storage
     Object.defineProperty(this, 'origin', { value: endpoint(url), enumerable: true })
+  }
+  storage() {
+    const generation = this.#generation
+    return personalStorage(this, () => {
+      if (generation !== this.#generation || !this.#key || this.offline) throw Error('已锁定')
+      return this.#key
+    })
   }
   async request(path, method = 'GET', body, headers = {}) {
     if (this.offline) throw Error('离线模式只读')
@@ -316,7 +324,7 @@ export class Vault {
     for (const item of data) {
       if (generation !== this.#generation) throw Error('已锁定')
       const key = item.key ? await open(this.#key, item.key) : this.#key
-      items.push(await transform(key, item, true))
+      items.push(await decryptAttachments(key, await transform(key, item, true)))
     }
     if (generation !== this.#generation) throw Error('已锁定')
     if (id && this.#storage && read === this.#generationOfRead) {
@@ -368,6 +376,7 @@ export class Vault {
     }
     const body = await transform(key, editable, false)
     body.key = item.key || (await seal(this.#key, key))
+    body.folderId = item.folderId ?? null
     return item.id
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })
       : this.request('/v1/items', 'POST', body)
