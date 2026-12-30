@@ -1,5 +1,6 @@
 export { VaultEvents } from './notifications.js'
-import { register, login, profile, kdf, digest } from './auth.js'
+import { mfaChallenge } from './mfa.js'
+import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
 import { list, entries } from './entries.js'
 async function body(req) {
   const reader = req.body?.getReader()
@@ -48,16 +49,25 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       salt: null,
     }
   if (!env.PEPPER || env.PEPPER.length < 40) throw 503
-  if (m === 'POST' && ['/v1/setup', '/identity/connect/token'].includes(p)) {
+  const security = p.match(/^\/v1\/security\/(enable|disable|password|revoke)$/)
+  if (m === 'POST' && (security || ['/v1/setup', '/identity/connect/token'].includes(p))) {
     if (
       env.AUTH_LIMIT &&
       !(await env.AUTH_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success
     )
       throw 429
+  }
+  if (m === 'POST' && ['/v1/setup', '/identity/connect/token'].includes(p)) {
     const data = await body(req)
     if (p === '/v1/setup')
       return register(db, env.PEPPER, JSON.parse(data), req.headers.get('x-setup'), env.SETUP)
-    return login(db, env.PEPPER, await db('SELECT * FROM owner').first(), new URLSearchParams(data), origin)
+    return login(
+      db,
+      env.PEPPER,
+      await db('SELECT owner.*, EXISTS(SELECT 1 FROM mfa) AS mfa_enabled FROM owner').first(),
+      new URLSearchParams(data),
+      origin,
+    )
   }
   if (m === 'POST' && p === '/identity/connect/revocation') {
     const token = new URLSearchParams(await body(req)).get('token')
@@ -75,11 +85,14 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (!auth.startsWith('Bearer ')) throw 401
   const access = await digest(auth.slice(7))
   const u = await db(
-    'SELECT owner.*, sessions.expires FROM owner JOIN sessions ON sessions.access=? AND sessions.expires>?',
+    'SELECT owner.*, EXISTS(SELECT 1 FROM mfa) AS mfa_enabled, sessions.expires FROM owner JOIN sessions ON sessions.access=? AND sessions.expires>?',
     access,
     Math.floor(Date.now() / 1000),
   ).first()
   if (!u) throw 401
+  if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
+  if (m === 'POST' && security)
+    return updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req)))
   const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
   if (socket) {
     if (!env.EVENTS) throw 404
@@ -154,6 +167,7 @@ export default {
       const response = await route(req, env, url, ctx)
       return response instanceof Response ? response : Response.json(response, { headers })
     } catch (error) {
+      if (error === mfaChallenge) return Response.json(mfaChallenge, { status: 400, headers })
       const status = error instanceof SyntaxError ? 400 : Number.isInteger(error) ? error : 500
       const invalid = status === 401 && url.pathname === '/identity/connect/token'
       return Response.json(

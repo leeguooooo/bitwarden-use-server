@@ -1,3 +1,4 @@
+import { consume, enable, mfaChallenge } from './mfa.js'
 const enc = new TextEncoder()
 const url64 = (bytes) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -45,40 +46,53 @@ export const profile = (u) => ({
   emailVerified: false,
   securityStamp: u.stamp,
   premium: false,
-  twoFactorEnabled: false,
+  twoFactorEnabled: !!u.mfa_enabled,
   organizations: [],
   providers: [],
   hasMasterPassword: true,
   masterPasswordUnlock: account(u).userDecryptionOptions.masterPasswordUnlock,
   forcePasswordReset: false,
 })
+const validHash = (value) => typeof value === 'string' && /^[a-zA-Z0-9+/]{43}=$/.test(value)
+const validWrap = (value) =>
+  typeof value === 'string' && /^2\.[a-zA-Z0-9+/]{22}==\|[a-zA-Z0-9+/]{107}=\|[a-zA-Z0-9+/]{43}=$/.test(value)
+async function verifier(key, email, hash) {
+  return btoa(String.fromCharCode(...new Uint8Array(await sign(key, 'login:' + email + ':' + hash))))
+}
+async function authenticate(key, u, email, hash) {
+  const ok = await crypto.subtle.verify(
+    'HMAC',
+    key,
+    Uint8Array.from(atob(u.verifier), (c) => c.charCodeAt(0)),
+    enc.encode('login:' + email + ':' + hash),
+  )
+  if (!ok || email !== u.email || !validHash(hash)) throw 401
+}
 export async function register(db, secret, b, invite, setup) {
   if (!setup || !invite) throw 403
   const setupKey = await hmac(secret)
   const expected = await sign(setupKey, 'setup:' + setup)
   if (!(await crypto.subtle.verify('HMAC', setupKey, expected, enc.encode('setup:' + invite)))) throw 403
   if (
+    !b ||
     typeof b.email !== 'string' ||
     !/^\S+@\S+\.\S+$/.test(b.email) ||
     b.kdf !== 0 ||
     b.kdfIterations !== 600000 ||
-    !/^[a-zA-Z0-9+/]{43}=$/.test(b.masterPasswordHash) ||
-    !b.key?.startsWith('2.') ||
-    !b.keys?.encryptedPrivateKey?.startsWith('2.') ||
+    !validHash(b.masterPasswordHash) ||
+    !validWrap(b.key) ||
+    typeof b.keys?.encryptedPrivateKey !== 'string' ||
+    !b.keys.encryptedPrivateKey.startsWith('2.') ||
+    typeof b.keys.publicKey !== 'string' ||
     !b.keys.publicKey
   )
     throw 400
   const email = b.email.trim().toLowerCase()
-  const verifier = btoa(
-    String.fromCharCode(
-      ...new Uint8Array(await sign(await hmac(secret), 'login:' + email + ':' + b.masterPasswordHash)),
-    ),
-  )
   const r = await db(
     'INSERT OR IGNORE INTO owner VALUES(1,?,?,?,?,?,?,?,?,NULL)',
     crypto.randomUUID(),
     email,
-    verifier,
+    await verifier(setupKey, email, b.masterPasswordHash),
     b.key,
     b.keys.encryptedPrivateKey,
     b.keys.publicKey,
@@ -93,6 +107,7 @@ export async function login(db, secret, u, form, origin) {
   const now = Math.floor(Date.now() / 1000),
     key = await hmac(secret)
   const refresh = form.get('grant_type') === 'refresh_token'
+  let recovery = false
   if (refresh) {
     const result = await db(
       'DELETE FROM sessions WHERE refresh=? AND expires>?',
@@ -102,13 +117,14 @@ export async function login(db, secret, u, form, origin) {
     if (!result.meta.changes) throw 401
   } else {
     const email = form.get('username')?.trim().toLowerCase()
-    const ok = await crypto.subtle.verify(
-      'HMAC',
-      key,
-      Uint8Array.from(atob(u.verifier), (c) => c.charCodeAt(0)),
-      enc.encode('login:' + email + ':' + form.get('password')),
-    )
-    if (form.get('grant_type') !== 'password' || !ok || email !== u.email) throw 401
+    if (form.get('grant_type') !== 'password') throw 401
+    await authenticate(key, u, email, form.get('password'))
+    if (u.mfa_enabled) {
+      const token = form.get('twoFactorToken') || form.get('TwoFactorToken')
+      const provider = form.get('twoFactorProvider') || form.get('TwoFactorProvider')
+      if (!token || provider !== '0') throw mfaChallenge
+      recovery = await consume(db, secret, key, u, token)
+    }
   }
   const ttl = 3600
   const claims = {
@@ -132,12 +148,23 @@ export async function login(db, secret, u, form, origin) {
   const access_token = head + '.' + url64(await sign(key, head))
   const refresh_token = url64(crypto.getRandomValues(new Uint8Array(32)))
   await db('DELETE FROM sessions WHERE expires<=?', now - 604800).run()
-  await db(
-    'INSERT INTO sessions VALUES(?,?,?)',
-    await digest(access_token),
+  // No in-flight password or refresh request may create a session after
+  // password rotation, MFA enrollment or an explicit revocation.
+  const access = await digest(access_token)
+  const issued = await db(
+    'INSERT INTO sessions SELECT ?,?,? FROM owner WHERE stamp=?',
+    access,
     await digest(refresh_token),
     now + ttl,
+    u.stamp,
   ).run()
+  if (!issued.meta.changes) throw 401
+  if (recovery)
+    await db(
+      'INSERT INTO recovery_sessions SELECT access,? FROM sessions WHERE access=?',
+      now + 300,
+      access,
+    ).run()
   const a = account(u)
   return {
     access_token,
@@ -155,4 +182,69 @@ export async function login(db, secret, u, form, origin) {
     AccountKeys: a.accountKeys,
     UserDecryptionOptions: a.userDecryptionOptions,
   }
+}
+
+export async function securityStatus(db, u) {
+  const row = await db(
+    `SELECT COUNT(*) AS sessions,
+    (SELECT recovery FROM mfa WHERE singleton=1) AS codes FROM sessions WHERE expires>?`,
+    Math.floor(Date.now() / 1000),
+  ).first()
+  return {
+    twoFactorEnabled: !!u.mfa_enabled,
+    sessions: row.sessions,
+    recoveryCodesRemaining: row.codes ? JSON.parse(row.codes).length : 0,
+  }
+}
+
+export async function updateSecurity(db, secret, u, access, action, b) {
+  if (!b || typeof b !== 'object' || !validHash(b.currentHash)) throw 400
+  const key = await hmac(secret)
+  await authenticate(key, u, u.email, b.currentHash)
+  if (action === 'enable') {
+    await enable(db, secret, key, u, access, b)
+    return { locked: true }
+  }
+  if (action === 'disable' && !u.mfa_enabled) throw 409
+  if (
+    action === 'password' &&
+    (!validHash(b.newHash) || b.newHash === b.currentHash || !validWrap(b.key) || b.key === u.wrapped)
+  )
+    throw 400
+  const now = () => Math.floor(Date.now() / 1000)
+  if (u.mfa_enabled) {
+    const recovering =
+      action === 'disable' &&
+      !b.code &&
+      (await db('SELECT 1 FROM recovery_sessions WHERE access=? AND valid_until>?', access, now()).first())
+    if (!recovering) await consume(db, secret, key, u, b.code)
+  }
+  const guard = 'stamp=? AND EXISTS (SELECT 1 FROM sessions WHERE access=? AND expires>?)'
+  let result
+  if (action === 'disable') {
+    result = await db(
+      'DELETE FROM mfa WHERE EXISTS (SELECT 1 FROM owner WHERE ' + guard + ')',
+      u.stamp,
+      access,
+      now(),
+    ).run()
+  } else {
+    const stamp = crypto.randomUUID(),
+      updated = new Date().toISOString()
+    const password = action === 'password'
+    if (!password && action !== 'revoke') throw 404
+    const fields = password ? 'verifier=?, wrapped=?, ' : ''
+    const args = password ? [await verifier(key, u.email, b.newHash), b.key] : []
+    result = await db(
+      'UPDATE owner SET ' + fields + 'stamp=?,updated=? WHERE ' + guard,
+      ...args,
+      stamp,
+      updated,
+      u.stamp,
+      access,
+      now(),
+    ).run()
+  }
+  if (!result.meta.changes) throw 409
+  return { locked: true }
 }
