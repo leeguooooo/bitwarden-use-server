@@ -278,3 +278,69 @@ CLI 用 `keytomo team events` 获取第一页。假设服务返回的 next 为 1
 ### 追查历史结果未知的任务
 
 `GET /v1/team/tasks/review/{memberId}/unknown` 按任务 ID 升序返回本人和担保访客的未知结果，单页最多 100 条。响应包含 orgId、memberId、data 和 next。next 不为空时，把它附在路径末尾作为下一页游标。data 中每行包含任务 ID、成员、资源、环境、版本、操作、接手时间和启动许可时间。页面总数或人员范围与复核摘要不符时客户端提示无法核对，不把不完整历史当作零次操作。没有启动许可记录也不等于操作一定未发生，旧版执行器的行为需要另行核对。
+
+## 定时授权（开发预览）
+
+[三语使用指南](team-machines.md)说明如何在可信测试主机上签发、换发和撤销。所有者使用现有登录会话操作以下接口。
+
+| 方法和路径 | 约束与结果 |
+|---|---|
+| GET /v1/team/machines | 返回 orgId 和 grants，最多 200 条，优先活跃、运行中、结果未知的授权。列表不含令牌或密文。 |
+| POST /v1/team/machines | 精确字段为 id、memberId、resourceId、version、action、expiresAt、limit、tokenHash、envelope、previousId。限 1 至 100 次，最长 30 天。首次签发 previousId 为 null，换发时传入原 ID，写入与撤销前一份授权在同一事务完成。 |
+| GET /v1/team/machines/{id}/runs | 返回 orgId、id、runs，最多 100 次。claimedAt 记录扣次，startedAt 记录允许取得密文，finishedAt 记录回执。时间为 Unix 毫秒。 |
+| POST /v1/team/machines/{id}/revoke | 空请求体，If-Match 为绑定的资源版本。撤销清除授权密文，保留历史。 |
+| GET /v1/team/machines/review/{memberId} | 包含本人及担保访客的历史授权。remaining 含本页，data 最多 100 条。用本页末项 ID 追加到路径继续查询。used 为扣次，released 为可能交付给机器的次数，uncertain 为结果未知次数。分页期间记录可能变化，撤权后重新核对。 |
+
+机器使用 POST /v1/machine/{id}/{operation}，不发送浏览器 Origin 或用户会话。Authorization 使用 Machine 方案和 64 位小写十六进制随机令牌。If-Match 为资源版本，Content-Type 为 application/json。每种操作独立按 IP 限流。以下为合成数据。
+
+**claim 请求**（首次预留即扣次，同时只允许一条未结束的记录）
+
+```json
+{
+  "runId": "87e229c6-5c5c-46b1-a71f-93ebaa999cea"
+}
+```
+
+**claim 响应**
+
+```json
+{
+  "ok": true
+}
+```
+
+**start 请求**（20 秒内，重新检查权限、资源和有效期）
+
+```json
+{
+  "runId": "87e229c6-5c5c-46b1-a71f-93ebaa999cea"
+}
+```
+
+**start 响应**（envelope 仅示意，真实值为本机加密的字段集合）
+
+```json
+{
+  "runId": "87e229c6-5c5c-46b1-a71f-93ebaa999cea",
+  "envelope": "<base64url>"
+}
+```
+
+**finish 请求**（自领取起 60 秒内，state 可为 succeeded、failed 或 stopped，后者表示未启动本机程序）
+
+```json
+{
+  "runId": "87e229c6-5c5c-46b1-a71f-93ebaa999cea",
+  "state": "succeeded"
+}
+```
+
+**finish 响应**
+
+```json
+{
+  "ok": true
+}
+```
+
+授权撤销后仍可在原时限内提交已领取任务的回执。超过时限未收到回执时记录为 unknown，禁止再次领取。遇到传输中断请查目标程序和执行历史，禁止自动重放或手工移除本机 pending 标记。回执由机器报告，无法证明程序对外部系统造成了哪些影响。
