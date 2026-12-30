@@ -46,6 +46,18 @@ async function setup(t, { preview = true, mfa = true } = {}) {
       })
     }
     if (path === '/v1/recovery/complete' && faults.beforeComplete) await faults.beforeComplete()
+    if (path === '/v1/recovery/complete' && faults.streamComplete) {
+      const bytes = new Uint8Array(await req.arrayBuffer())
+      const body = new ReadableStream({
+        async pull(controller) {
+          controller.enqueue(bytes.slice(0,1))
+          await faults.streamComplete()
+          controller.enqueue(bytes.slice(1))
+          controller.close()
+        },
+      }, {highWaterMark:0})
+      return worker.fetch(new Request(req.url, {method:'POST',headers:req.headers,body,duplex:'half'}),env)
+    }
     const result = await send(req)
     if (faults.lose === path && result.ok) {
       faults.disconnects++
@@ -494,4 +506,25 @@ test('P13 rejects a grant that expires inside the database queue',async t=>{
   assert.equal(f.attempts('complete'),1)
   assert.ok(f.account().verifier===previous.verifier && f.account().stamp===previous.stamp)
   assert.equal(f.count('owner_recovery'),1)
+})
+
+
+test('P13 streamed completion cannot affect a replacement account at the same origin and email',async t=>{
+  const f=await setup(t)
+  const kit=await f.enroll()
+  const original=f.account()
+  const replacement=f.device(), password=crypto.randomUUID()
+  let created=false
+  f.faults.streamComplete=async()=>{
+    await f.owner.deleteAccount(f.pass,'DELETE',await f.nextCode())
+    await replacement.setup(user,password,f.env.SETUP)
+    await replacement.unlock(user,password)
+    await replacement.save({type:2,name:'Replacement',secureNote:{type:0}})
+    created=true
+  }
+  await assert.rejects(f.restore(kit,crypto.randomUUID()),e=>e.httpStatus===401)
+  assert.ok(created)
+  assert.notEqual(f.account().id,original.id)
+  assert.equal((await replacement.list())[0].name,'Replacement')
+  assert.equal(f.count('owner_recovery'),0)
 })

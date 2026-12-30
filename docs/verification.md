@@ -242,3 +242,14 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 - [0137741](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52833278387) 通过 269 项 Node 测试和浏览器、CLI 综合验收。[三引擎测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52833295891)在 Linux 仅回环网络下运行。[Android 构建检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52832185523)在 6ee109e 验证自动填充组件依赖打包，未安装到真机。
 - 后续 GitHub Actions 因预算限制未启动。换用独立的 macOS 临时工作区和合成数据，按 [ae40976](https://github.com/leeguooooo/bitwarden-use-server/tree/ae4097619a96ad5953de425a17ac2ac373441135) 的提交内容运行。首次同步未包含 bin，补齐后 272 项 Node 测试全部通过，无跳过。两个伪终端脚本通过。Chrome 验证了多行凭据原值保留、等待动态码校验时关闭并切换编辑器、同长度历史变更提示、明文显隐、离线草稿重开和冲突确认。另验证了三语界面、条目关联、分享和团队授权。
 - [f35b868](https://github.com/leeguooooo/bitwarden-use-server/commit/f35b868c597a8c3ba8047fa250649e915abd8849) 仅修改测试程序。在 macOS 关闭临时站点并验证回环地址拒绝连接，三个引擎都能用新标签页加载、离线解锁、保存并重开草稿、移除快照。未关闭主机外网。另开 Playwright 断网模拟时，Chromium 通过，Firefox 返回 NS_ERROR_OFFLINE，WebKit 报内部导航错误。保留该项未通过的记录。没有以此代替 Safari 真机或安装包验收。
+
+### 个人库恢复演练 · 2026-12-31
+
+[1eca1ca](https://github.com/leeguooooo/bitwarden-use-server/tree/1eca1cacca6f0cdcadac38d83c37f4d88f81fecd) 在隔离 macOS 工作区通过 298 项 Node 测试，无跳过。另用真实伪终端和 Wrangler 4.151.3 本地 Worker、D1 模拟器运行以下两组验收。仅使用合成账号，临时工作区已清除。
+
+- `python3 -B test/recovery-terminal.py` 在独立 HOME 生成权限为 0600 的文件，核对当前代次后移除旧配置，再从空配置恢复。重新登录确认原条目与两步验证，文件已经失效。
+- `node test/workerd.mjs --recovery` 先执行两次数据库迁移。测试专用触发器在恢复事务删除分享时引发预期错误，服务返回 500，原会话、恢复登记和分享仍有效。解除故障条件后并行递送两份相同的完成请求，分别返回 200 和 401。新密码与下一轮动态码可登录，旧会话失效，核对原条目 ID、内容及条目密钥不变。
+
+随后另行运行了同邮箱删除重建期间的流式完成请求测试，旧请求被拒绝，新建库保持可用。此项不计入上述 298 项。
+
+这些结果未覆盖公网、真实生产 D1、多地区并发或独立通知。恢复功能限显式启用的回环测试服务。尚未通过独立安全审计，也不在 0.4.1 预览草稿中。详见[原库恢复演练](account-recovery-design.md)。

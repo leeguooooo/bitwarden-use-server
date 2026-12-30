@@ -102,6 +102,8 @@ keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
 
+[使い切りの復旧ファイル](docs/account-recovery-design.md)は、開発版のローカルテスト専用です。公開サーバーでは使えません。[暗号化バックアップ](BACKUP.md)を別途保管してください。復旧ファイルをサポートや AI に送信しないでください。
+
 ### オフラインでの編集
 
 信頼できる端末で[オフライン表示](OFFLINE.md)を有効にしてください。開発版では既存の項目の変更を暗号化し、読み取り専用のスナップショットとは別に下書きとして保持できます。オンラインでログインし直して設定から確認し、競合ごとに残す内容を選択します。自動送信はありません。

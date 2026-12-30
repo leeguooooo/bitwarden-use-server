@@ -105,6 +105,8 @@ Each command prompts for the master password. The CLI masks passwords unless you
 - **Recovery**. Use a separate backup password. After initializing a destination vault, run `./bin/keytomo restore ./backup.json`. Review the counts before confirming. The client checks that restored records can be read back. The encrypted backup includes individual records, folder paths and attachments. Server configuration, sessions and empty folders are excluded.
 - **Offline**. Enable an encrypted read-only snapshot on a trusted device. Check the snapshot date before using it. Sign in online to make changes.
 
+The [one-use recovery file](docs/account-recovery-design.md) is a local development drill only. Hosted vaults cannot use it. Keep an independent [encrypted backup](BACKUP.md). Never send a recovery file to support or an AI assistant.
+
 Use Account security to change your master password, end all sessions or enroll an independent TOTP authenticator. Keep all eight single-use recovery codes offline. Each code still requires the master password. After using a recovery code, you have five minutes to turn off two-step login with the master password.
 
 [Read and inject](docs/cli-references.md) validate personal vault references without printing values. Plaintext output requires `--reveal` and interactive confirmation. Verify any redirection yourself.
