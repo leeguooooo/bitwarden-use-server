@@ -29,3 +29,11 @@ npm run deploy -- --apply
 在同一份本地目录、相同账户下重跑安装命令，可继续中断的创建或更新现有部署。不要同时运行两个安装进程。脚本按持久化名称查找 D1，记录 UUID 后如发现数据库缺失或 ID 不符就停止。重复运行只执行幂等初始化 SQL，不提供旧版本数据迁移。全新目录需要先恢复部署状态，否则将创建另一套独立资源。若远端手工轮换了密钥，应先同步本地备份，避免重新部署时覆盖。
 
 脚本检查 HTTPS 的 /v1/info 返回协议版本与注册状态，未验证真实客户端登录。若探测失败，先检查 workers.dev 子域名、网络、D1 和 Worker 绑定。部署遇到其它错误，检查 Wrangler 的本地日志，避免外发凭据。弃用测试环境时，在 Cloudflare 控制台按 state.json 的 name 和 database 核对实例，先备份数据，再分别移除 Worker 和 D1。仅删除 Worker 不会删除数据库。
+
+## 实时更新预览
+
+默认部署模板含一个 SQLite Durable Object 类 VaultEvents，使用 WebSocket 休眠和定时器合并 750 毫秒内的更新。每次写入请求、通知、心跳和会话检查都可能消耗 [Durable Objects 免费额度](https://developers.cloudflare.com/durable-objects/platform/pricing/) 或 D1 额度。通知只包含用户 ID 和密码库修订时间，不发送条目。客户端仍需要主动拉取密文。当前只支持直连 /notifications/hub 的 SignalR JSON 或 MessagePack 握手，没有移动端后台推送，也不支持 negotiate。
+
+不要启用带完整 URL 的请求日志。官方客户端可能通过查询参数传入短期访问令牌。连接过期、部署未绑定 EVENTS 或通知失败时，在客户端手动同步。全新部署如需关闭此预览，可在部署前从 scripts/cloud-config.json 移除 durable_objects 与 migrations。已有实例请保留迁移历史。
+
+本地协议测试为 node --test test/notifications.test.mjs。官方扩展实时验证需要在 test/official-browser.mjs 的 Chrome for Testing 环境中额外将 WS_MODULE 指向已安装的 ws 包的 wrapper.mjs 绝对路径。该测试桥模拟 Durable Object 生命周期，仅用于合成数据。
