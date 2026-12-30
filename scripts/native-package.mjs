@@ -52,10 +52,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const targets = {
   macos: 'aarch64-apple-darwin',
   ios: 'aarch64-apple-ios-sim',
+  'ios-device': 'aarch64-apple-ios',
   android: 'aarch64-linux-android',
 }
 export async function pack(platform) {
-  if (!Object.hasOwn(targets, platform)) throw Error('Choose macos, ios or android')
+  if (!Object.hasOwn(targets, platform)) throw Error('Choose macos, ios, ios-device or android')
+  const device = platform === 'ios-device'
+  const ios = platform === 'ios' || device
   const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const dirty = execFileSync(
     'git',
@@ -124,7 +127,7 @@ export async function pack(platform) {
     )
     if (platform === 'android' && !(env.NDK_HOME && env.ANDROID_HOME && env.JAVA_HOME))
       throw Error('Set JAVA_HOME, ANDROID_HOME and NDK_HOME')
-    if (platform !== 'macos') tauri(platform, 'init', '--ci', '--skip-targets-install')
+    if (platform !== 'macos') tauri(ios ? 'ios' : platform, 'init', '--ci', '--skip-targets-install')
     tauri('icon', 'ui/mark.svg')
     let file
     if (platform === 'android') {
@@ -144,22 +147,33 @@ export async function pack(platform) {
       run('unzip', '-tq', file)
     } else {
       let app
-      if (platform === 'ios') {
+      if (ios) {
         if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs')
-        tauri('ios', 'build', '--ci', '--target', 'aarch64-sim', '--no-sign')
-        app = join(tmp, 'src-tauri/gen/apple/build/arm64-sim/KeyTomo.app')
+        tauri('ios', 'build', '--ci', '--target', device ? 'aarch64' : 'aarch64-sim', '--no-sign')
+        app = join(tmp, 'src-tauri/gen/apple/build', device ? 'arm64' : 'arm64-sim', 'KeyTomo.app')
         if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs', '--verify', app)
       } else {
         tauri('build', '--ci', '--no-sign', '--bundles', 'app', '--target', targets.macos)
         app = join(tmp, 'src-tauri/target', targets.macos, 'release/bundle/macos/KeyTomo.app')
       }
-      const plist = join(app, platform === 'ios' ? 'Info.plist' : 'Contents/Info.plist')
+      const plist = join(app, ios ? 'Info.plist' : 'Contents/Info.plist')
       run('plutil', '-lint', plist)
       const executable = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleExecutable', plist], {
         encoding: 'utf8',
       }).trim()
       if (!executable || basename(executable) !== executable) throw Error('Invalid app executable')
-      run('lipo', join(app, platform === 'ios' ? '' : 'Contents/MacOS', executable), '-verify_arch', 'arm64')
+      run('lipo', join(app, ios ? '' : 'Contents/MacOS', executable), '-verify_arch', 'arm64')
+      if (ios) {
+        const expected = device ? 'iphoneos' : 'iphonesimulator'
+        const plists = [plist, ...globSync('PlugIns/*.appex/Info.plist', { cwd: app }).map(p => join(app, p))]
+        for (const path of plists) {
+          const actual = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :DTPlatformName', path], {
+            encoding: 'utf8',
+          }).trim()
+          if (actual !== expected) throw Error('Unexpected Apple platform: ' + actual)
+          console.log('Verified target:', actual, basename(dirname(path)))
+        }
+      }
       file = join(tmp, name + '.tar.gz')
       run('tar', 'czf', file, '-C', dirname(app), basename(app))
     }
