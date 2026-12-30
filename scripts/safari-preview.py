@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='kt-safari-') as temp:
         '--bundle-identifier', app_id, '--project-location', base, '--swift',
         '--copy-resources', '--no-open', '--no-prompt', '--' + target + '-only')
     project = one(base.rglob('*.xcodeproj'))
-    run('xcodebuild', '-project', project, '-configuration', 'Release', '-alltargets',
+    run('xcodebuild', '-project', project, '-configuration', 'Release', '-target', 'KeyTomo',
         '-sdk', sdk, '-jobs', '2', 'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO',
         'SYMROOT=' + str(products), 'OBJROOT=' + str(base/'objects'), 'build')
     app = one(products.glob('*/*.app'))
