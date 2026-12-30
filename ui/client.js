@@ -94,7 +94,8 @@ export class Vault {
   }
   async request(path, method = 'GET', body, headers = {}) {
     if (this.offline) throw Error('离线模式只读')
-    if (this.#token) headers.authorization = 'Bearer ' + this.#token
+    const token = this.#token
+    if (token) headers.authorization = 'Bearer ' + token
     if (body && !(body instanceof URLSearchParams)) {
       headers['content-type'] = 'application/json'
       body = JSON.stringify(body)
@@ -115,7 +116,19 @@ export class Vault {
         throw Object.assign(Error('需要动态验证码或恢复码'), { code: 'MFA_REQUIRED' })
       }
     }
-    if (!res.ok && path.startsWith('/v1/security/') && res.status === 401) {
+    if (
+      res.status === 401 &&
+      token &&
+      path !== '/v1/logout' &&
+      (this.#token === token || this.#pausedToken === token)
+    ) {
+      // Never lock a newer session in response to a delayed old request.
+      this.#token = this.#pausedToken = null
+      this.lock()
+      this.onSessionEnded?.()
+      throw Object.assign(Error('请重新登录'), { code: 'SESSION_ENDED' })
+    }
+    if (path.startsWith('/v1/security/') && res.status === 403) {
       throw Error('请检查当前主密码和验证码，或重新登录')
     }
     if (!res.ok)

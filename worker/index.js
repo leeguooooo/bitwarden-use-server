@@ -94,8 +94,15 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   ).first()
   if (!u) throw 401
   if (m === 'GET' && p === '/v1/security') return securityStatus(db, u)
-  if (m === 'POST' && security)
-    return updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req)))
+  if (m === 'POST' && security) {
+    // The session is valid, but re-authentication for this specific operation can fail.
+    try {
+      return await updateSecurity(db, env.PEPPER, u, access, security[1], JSON.parse(await body(req)))
+    } catch (error) {
+      if (error === 401) throw 403
+      throw error
+    }
+  }
   const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
   if (socket) {
     if (!env.EVENTS) throw 404

@@ -189,10 +189,11 @@ export async function login(db, secret, u, form, origin) {
 }
 
 export async function securityStatus(db, u) {
+  // Include sessions that can still rotate their refresh token after access expires.
   const row = await db(
     `SELECT COUNT(*) AS sessions,
     (SELECT recovery FROM mfa WHERE singleton=1) AS codes FROM sessions WHERE expires>?`,
-    Math.floor(Date.now() / 1000),
+    Math.floor(Date.now() / 1000) - 604800,
   ).first()
   return {
     twoFactorEnabled: !!u.mfa_enabled,

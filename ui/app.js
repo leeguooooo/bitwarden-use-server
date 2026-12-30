@@ -121,7 +121,9 @@ function resetTimer() {
   clearTimeout(timer)
   if (vault) timer = setTimeout(() => lock(true), 120000)
 }
+let sessionCheck
 function lock(automatic = false) {
+  clearTimeout(sessionCheck)
   $('folderFilter').replaceChildren()
   $('folderFilter').hidden = true
   $('extraFields').replaceChildren()
@@ -290,6 +292,24 @@ $('resume').onclick = guard(async () => {
   await enter()
 })
 async function enter() {
+  const active = vault
+  active.onSessionEnded = () => {
+    if (vault !== active && paused !== active) return
+    lock()
+    say(t('sessionExpired'))
+  }
+  if (!active.offline && active.request) {
+    const check = async () => {
+      if (vault !== active || document.hidden) return
+      try {
+        await active.request('/api/accounts/revision-date')
+      } catch {
+        // A transport outage alone is not evidence of revocation. HTTP 401 locks above.
+      }
+      if (vault === active) sessionCheck = setTimeout(check, 60000)
+    }
+    sessionCheck = setTimeout(check, 60000)
+  }
   resetTimer()
   $('auth').hidden = true
   $('lock').hidden = $('vault').hidden = $('settings').hidden = false

@@ -176,3 +176,22 @@ test('account-level second-factor limits reset without resetting the replay coun
   time += 61000
   assert.equal((await grant((await totp(enrollment.uri)).code)).status, 200)
 })
+
+test('proof rejection keeps a valid session but revoked requests clear local keys', async (t) => {
+  const { v, other, db } = await vaults(t)
+  let ended = 0
+  other.onSessionEnded = () => ended++
+  await other.unlock(email, pass)
+  await assert.rejects(other.revokeSessions('incorrect'))
+  assert.equal(ended, 0)
+  assert.equal((await other.security()).sessions, 2)
+  const now = Math.floor(Date.now() / 1000)
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run('old-access', 'old-refresh', now - 120)
+  assert.equal((await v.security()).sessions, 3)
+  await v.revokeSessions(pass)
+  await assert.rejects(other.security(), (err) => err.code === 'SESSION_ENDED')
+  assert.equal(ended, 1)
+  await assert.rejects(other.beginTotp())
+  await assert.rejects(other.list())
+  assert.equal(ended, 1)
+})
