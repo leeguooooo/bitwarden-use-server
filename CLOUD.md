@@ -64,3 +64,24 @@ keytomo server upgrade
 开发分支的安装程序会在两分钟的检查窗口内等待新域名就绪，连续验证两次公开部署标识与初始化状态，还会分别匿名读取兼容同步和条目版本路径。两条受保护路径都必须返回 401 和本轮公开标识。检查不发送用户密码、会话或初始化码。旧标识、404、意外的匿名成功或服务错误都会中断这轮确认。
 
 检查通过只说明本次请求命中的入口已就绪。升级期间出现不同结果时，先确认服务器地址、D1 和部署状态，再用只读请求核对。不要因超时或 404 自动重发写入，更不要新建同名资料库覆盖旧库。
+
+### 浏览器能打开，但监控脚本收到 403
+
+先检查错误页是否明确标有 Cloudflare 1010。这个错误与请求的浏览器标识有关，详见 [Cloudflare 的 1010 说明](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)。仅凭一个 403 无法判断密码或部署是否有问题。
+
+使用脚本检查自己部署的服务时，让请求如实标明应用名称和版本。下面的 Python 示例只读取公开的协议版本。替换示例根地址即可，不需要邮箱、主密码、初始化码或会话。
+
+```python
+import json
+from urllib.request import Request, urlopen
+
+origin = "https://vault.example.org"
+request = Request(
+    origin + "/v1/info",
+    headers={"User-Agent": "KeyTomo-Deployment-Check/0.4.1 (+https://keytomo.leeguoo.com/)"},
+)
+with urlopen(request, timeout=10) as response:
+    print(response.status, json.load(response)["protocol"])
+```
+
+如果应用标识仍被拒绝，请核对域名和 Cloudflare 安全事件。不要把登录凭据放在请求地址或 User-Agent 中。识别客户端后成功读取协议版本，只证明本次公开接口请求可用，完整验证仍需使用 `keytomo server doctor` 和隔离测试库。
