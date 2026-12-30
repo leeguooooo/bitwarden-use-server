@@ -1,4 +1,5 @@
 """Use disposable credentials and a real PTY. The echo helper's output must stay private."""
+import errno
 import hashlib
 import json
 import os
@@ -14,10 +15,10 @@ password = secrets.token_hex(16)
 master = secrets.token_hex(20)
 
 
-def drive(argv, steps, success=True):
+def drive(argv, steps, success=True, output=None):
     reader, writer = pty.openpty()
     proc = subprocess.Popen(['node', 'cli/bwu.mjs', '--lang', 'en', *argv],
-                            stdin=writer, stdout=writer, stderr=writer,
+                            stdin=writer, stdout=writer if output is None else subprocess.PIPE, stderr=writer,
                             env={'PATH': os.environ['PATH'], 'HOME': str(home)})
     os.close(writer)
     transcript = b''
@@ -36,6 +37,19 @@ def drive(argv, steps, success=True):
             if answer is not None:
                 os.write(reader, (answer(match) if callable(answer) else answer).encode() + b'\r')
         assert (proc.wait(timeout=10) == 0) == success
+        if output is not None:
+            assert proc.stdout.read() == output
+            proc.stdout.close()
+            while select.select([reader], [], [], 0)[0]:
+                try:
+                    block = os.read(reader, 4096)
+                except OSError as error:
+                    if error.errno == errno.EIO:
+                        break
+                    raise
+                if not block:
+                    break
+                transcript += block
         assert password.encode() not in transcript
         assert master.encode() not in transcript
         return transcript
@@ -70,6 +84,18 @@ with tempfile.TemporaryDirectory() as folder:
         drive(argv, [(b'Master password', master), (challenge, 'yes'), (b'Canceled', None)], success=False)
         drive(argv, [(b'Master password', master), (challenge, lambda m: m[1].decode()),
                      (b'Helper exited successfully', None)])
+        reference = 'kt://' + item + '/password'
+        template = home / 'input.txt'
+        template.write_text('fixture={{' + reference + '}}\n', encoding='utf-8')
+        for operation, expected in [(['read', reference], password.encode()),
+                                    (['inject', str(template)], ('fixture=' + password + '\n').encode())]:
+            login = [(b'Master password', master)]
+            drive(operation, [*login, (b'No plaintext was written', None)], output=b'')
+            reveal = [*operation, '--reveal']
+            drive(reveal, [*login, (challenge, 'no'), (b'Canceled', None)], success=False, output=b'')
+            approved = drive(reveal, [*login, (challenge, lambda m: m[1].decode())], output=expected)
+            assert b'Redirected' in approved and (item + '/password').encode() in approved
+        print('Reference preview, denied access and approved redirected bytes OK')
         print('Interactive approval, cancellation, stdout suppression and password input OK')
     finally:
         server.terminate()

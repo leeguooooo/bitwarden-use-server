@@ -11,7 +11,8 @@ const v = new Vault(host)
 const email = 'test@example.org',
   pass = 'fixture-only-' + crypto.randomUUID()
 try {
-  const page = await browser.newPage({locale:'zh-CN'})
+  const context = await browser.newContext({locale:'zh-CN'})
+  const page = await context.newPage()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => console.error(e.message))
   await page.goto(host)

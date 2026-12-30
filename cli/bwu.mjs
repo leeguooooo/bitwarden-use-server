@@ -5,6 +5,7 @@ import { versionCommand, versionArgs } from './versions.mjs'
 import { shelfCommand, validShelfArgs } from './shelf.mjs'
 import { attachment, validAttachmentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
+import { referenceCommand, validReferenceArgs } from './reference.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
 import { login, account } from './account.mjs'
 import { language, translator, CliError, describeError } from './language.mjs'
@@ -40,7 +41,8 @@ let rl,
   vault
 const safe = (text) =>
   String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
-async function ask(label, secret = false) {
+async function ask(label, secret = false, signal) {
+  if (signal?.aborted) throw new CliError(t('cancel'))
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new CliError(t('tty'))
   if (!rl) {
     rl = createInterface({
@@ -59,6 +61,7 @@ async function ask(label, secret = false) {
   const abort = new AbortController()
   const stop = () => abort.abort()
   rl.once('close', stop)
+  signal?.addEventListener('abort', stop, { once: true })
   muted = secret
   process.stderr.write(label + ' ')
   try {
@@ -68,6 +71,7 @@ async function ask(label, secret = false) {
     throw e
   } finally {
     rl.off('close', stop)
+    signal?.removeEventListener('abort', stop)
     muted = true
     if (secret) process.stderr.write('\n')
   }
@@ -150,6 +154,9 @@ function help() {
   console.log(teamHelp(lang))
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
+  console.log('  read kt://<UUID>/{username|password|notes|field/<NAME>} [--reveal]')
+  console.log('  inject <' + t('file') + '> [--reveal]')
+  console.log(t('referenceHelp'))
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
   console.log('  attachment download <ID> <FILE_ID> <' + t('file') + '> | attachment remove <ID> <FILE_ID>')
@@ -210,6 +217,7 @@ async function main() {
     (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
     (cmd === 'attachment' && validAttachmentArgs(args)) ||
+    validReferenceArgs(cmd, args) ||
     (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
     (cmd === 'folder' && args.length === 1 && ['list', 'create'].includes(args[0])) ||
@@ -244,6 +252,7 @@ async function main() {
     return
   }
   pass = null
+  if (cmd === 'read' || cmd === 'inject') return referenceCommand(cmd, args, vault, { ask, t })
   if (cmd === 'team') return teamCommand(args, vault, { ask, lang })
   if (cmd === 'versions') return versionCommand(args, vault, { ask, safe, t })
   if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })

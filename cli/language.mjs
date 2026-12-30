@@ -97,6 +97,47 @@ const messages = {
     'Read SETUP locally. Do not share this file:',
     'ローカルで SETUP を確認してください。ファイルの共有は禁止です：',
   ],
+  referenceHelp: [
+    '模板示例 {{kt://<UUID>/password}}。默认只校验。明文输出需要 --reveal 和交互确认。',
+    'Template example {{kt://<UUID>/password}}. Checks only by default. Plaintext requires --reveal and interactive approval.',
+    'テンプレート例 {{kt://<UUID>/password}}。通常は確認のみです。平文出力には --reveal と対話での承認が必要です。',
+  ],
+  referenceTemplate: [
+    '请检查引用语法并使用不超过 64 KiB 的本地 UTF-8 普通文件，最多 64 处引用。',
+    'Check the references and use a local UTF-8 regular file up to 64 KiB with up to 64 references.',
+    '参照の構文を確認してください。ローカルの UTF-8 通常ファイルは 64 KiB、参照は 64 件までです。',
+  ],
+  referenceUnavailable: [
+    '无法唯一读取全部字段。请检查个人库条目 ID、字段、权限及输出大小。',
+    'Cannot uniquely resolve all fields. Check personal item IDs, fields, access and output size.',
+    'すべての項目を一意に取得できません。個人用項目の ID、フィールド、権限、出力サイズを確認してください。',
+  ],
+  referenceChecked: [
+    '已校验 {0} 处引用。未输出明文。',
+    'Verified {0} references. No plaintext was written.',
+    '{0} 件の参照を確認しました。平文は出力していません。',
+  ],
+  referenceTerminal: ['本终端，可能被录屏或记录', 'This terminal, which may be recorded', 'この端末。記録される可能性があります'],
+  referenceRedirect: [
+    '已重定向，无法确认接收文件或程序。请核对接收方。',
+    'Redirected. The file or receiving program cannot be verified. Check the recipient.',
+    'リダイレクト先のファイルやプログラムを確認できません。受け取り先を確認してください。',
+  ],
+  referenceConfirm: [
+    '将向标准输出写入以下字段的明文。field[n] 是从 1 开始的自定义字段位置。\n{0}\n输出去向　{1}\n仅本次允许，请在 60 秒内输入 {2}（隐藏输入）',
+    'These fields will be written to stdout in plain text. field[n] is the one-based custom field position.\n{0}\nDestination  {1}\nTo allow this once, enter {2} within 60 seconds (hidden input)',
+    '次の値を標準出力に平文で書き込みます。field[n] は 1 から数えたカスタムフィールドの位置です。\n{0}\n出力先　{1}\n今回のみ許可するには 60 秒以内に {2} を入力してください（非表示）',
+  ],
+  referenceUnsafe: [
+    '内容含有不适合在终端显示的控制字符，已取消。',
+    'Canceled because the output contains unsafe terminal controls.',
+    '端末に表示できない制御文字が含まれているため中止しました。',
+  ],
+  referenceOutput: [
+    '写入失败，接收方可能已收到部分明文。请先核对。',
+    'Write failed. Check the recipient for partial plaintext before retrying.',
+    '出力に失敗しました。再試行の前に、受け取り先に平文の一部が残っていないか確認してください。',
+  ],
   agentConfirm: [
     '以下程序将收到此登录项的明文密码。请确认条目、路径、参数和用途。\n{0}\n仅此次允许，请在 60 秒内输入 {1}',
     'The helper will receive this login password in plaintext. Check the item, path, arguments and purpose.\n{0}\nFor this run only, enter {1} within 60 seconds',
