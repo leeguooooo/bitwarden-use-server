@@ -231,6 +231,11 @@ export const messages = {
     'Select a backup of 32 MiB or less.',
     '32 MiB 以下のバックアップを選択してください。',
   ],
+  backupCreated: [
+    '备份创建时间 {time}，共 {total} 条。',
+    'Backup created {time}. Total items: {total}.',
+    'バックアップ作成日時 {time}、合計 {total} 件。',
+  ],
   exists: [
     '所有条目都已存在',
     'All items are already in this vault.',
@@ -382,6 +387,11 @@ export const messages = {
     '备份密码不正确或文件已损坏',
     'Incorrect backup password or damaged file.',
     'バックアップ用のパスワードが正しくないか、ファイルが破損しています。',
+  ],
+  backupFolderName: [
+    '文件夹名不能为空、首尾不能有空白，且不能超过 512 个 UTF-8 字节。请在源库改名后重新备份。',
+    'Folder names must be nonempty, have no surrounding whitespace and fit in 512 UTF-8 bytes. Rename in the source vault and back up again.',
+    'フォルダー名は前後に空白を含まない空でない名前で、UTF-8 で 512 バイト以内にしてください。元の保管庫で名前を変更し、再度バックアップしてください。',
   ],
   backupUnsupported: [
     '存在不受支持的条目，已取消整份备份或恢复',

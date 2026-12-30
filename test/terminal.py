@@ -1,5 +1,6 @@
 """Drive the CLI via a real pseudo-terminal with a disposable vault and HOME."""
 import os
+import re
 import pty
 import secrets
 import select
@@ -31,6 +32,8 @@ def drive(args, pairs, expected):
                 os.write(reader, response.encode() + b'\r')
         assert proc.wait(timeout=5) == 0
         assert master.encode() not in transcript
+        if 'restore' in args:
+            assert re.search('备份创建时间 '.encode() + rb'\d{4}-\d{2}-\d{2}T[0-9:.]+Z', transcript)
         for prompt,secret in pairs:
             if '密码' in prompt or '初始化码' in prompt:
                 assert secret.encode() not in transcript

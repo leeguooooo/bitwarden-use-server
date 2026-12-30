@@ -908,13 +908,16 @@ $('archiveForm').onsubmit = guard(async () => {
   const plan = await previewBackup(await file.text(), pass, await v.list(), v)
   if (v !== vault || !$('archive').open) return
   $('archive').close()
+  const summary = t('backupCreated', { time: plan.createdAt, total: plan.total })
   if (!plan.items.length) {
-    say(t('exists'))
+    $('no').hidden = true
+    $('confirm').addEventListener('close', () => { $('no').hidden = false }, { once: true })
+    ask(t('exists'), summary, () => {})
     return
   }
   ask(
     t(plan.items.length === 1 ? 'restoreOne' : 'restoreCount', { count: plan.items.length }),
-    t('skipCount', { count: plan.duplicates }),
+    summary + ' ' + t('skipCount', { count: plan.duplicates }),
     async () => {
       try {
         const count = await restoreBackup(v, plan)

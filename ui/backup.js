@@ -110,17 +110,21 @@ function portable(item) {
   return out
 }
 
+// Storage trims a folder name on creation. A backup must restore it verbatim.
+// Do not silently merge distinct source paths or disclose them in an error.
+function checkedFolderName(name) {
+  if (typeof name !== 'string' || !name || name !== name.trim() || encoder.encode(name).length > 512)
+    throw Error('文件夹名不能为空、首尾不能有空白，且不能超过 512 个 UTF-8 字节。请在源库改名后重新备份。')
+  return name
+}
+
 // Names and contents live only inside the authenticated backup payload.
 // Folder IDs and attachment encryption keys are never portable across accounts.
 function fromBackup(item) {
   if (!object(item)) throw unsupported()
   const { folderName, files, ...entry } = item
   const out = portable(entry)
-  if (folderName != null) {
-    if (typeof folderName !== 'string' || !folderName.trim() || encoder.encode(folderName).length > 512)
-      throw unsupported()
-    out.folderName = folderName
-  }
+  if (folderName != null) out.folderName = checkedFolderName(folderName)
   if (files != null) {
     if (!Array.isArray(files) || !files.length) throw unsupported()
     for (const f of files) {
@@ -144,7 +148,7 @@ function fromBackup(item) {
   return out
 }
 
-async function snapshot(items, vault) {
+async function snapshot(items, vault, exporting = false) {
   const result = []
   let length = 0
   const folders =
@@ -157,7 +161,9 @@ async function snapshot(items, vault) {
     const out = portable(entry)
     if (folderId != null) {
       if (!folders?.has(folderId)) throw unsupported()
-      out.folderName = folders.get(folderId)
+      const name = folders.get(folderId)
+      // Unrelated pre-existing folders on the target are never recreated.
+      out.folderName = exporting ? checkedFolderName(name) : name
     }
     if (!arrayOrNull(attachments)) throw unsupported()
     if (attachments?.length) {
@@ -190,7 +196,7 @@ export async function createBackup(items, password, vault) {
     salt: encode(salt),
     iv: encode(crypto.getRandomValues(new Uint8Array(12))),
   }
-  const payload = { createdAt: new Date().toISOString(), items: await snapshot(items, vault) }
+  const payload = { createdAt: new Date().toISOString(), items: await snapshot(items, vault, true) }
   const plain = encoder.encode(JSON.stringify(payload))
   try {
     if (plain.length > (maxSize - 256) * 0.75) throw Error('备份文件将超过 32 MiB')

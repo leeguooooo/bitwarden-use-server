@@ -284,6 +284,7 @@ async function main() {
   if (cmd === 'restore') {
     const data = readFileSync(args[0], 'utf8')
     const plan = await previewBackup(data, await ask(t('backupPassword'), true), items, vault)
+    console.log(t('backupCreated', plan.createdAt))
     console.log(t('previewRestore', plan.total, plan.duplicates, plan.items.length))
     if (plan.items.length && (await ask(t('restore'))) === 'restore')
       console.log(t('restored', await restoreBackup(vault, plan)))

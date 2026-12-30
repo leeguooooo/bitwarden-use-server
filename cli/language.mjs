@@ -219,6 +219,7 @@ const messages = {
   ],
   backedUp: ['已备份 {0} 条', 'Backed up {0} items', '{0} 件をバックアップしました'],
   backupPassword: ['备份密码', 'Backup password', 'バックアップ用パスワード'],
+  backupCreated: ['备份创建时间 {0}', 'Backup created {0}', 'バックアップ作成日時 {0}'],
   previewRestore: [
     '备份共 {0} 条，重复 {1} 条，待恢复 {2} 条',
     '{0} items in backup, {1} duplicates, {2} to restore',
@@ -371,6 +372,13 @@ const libraryErrors = new Map([
   [
     '备份密码不正确或文件已损坏',
     ['Incorrect backup password or damaged file', 'バックアップパスワードが違うか、ファイルが壊れています'],
+  ],
+  [
+    '文件夹名不能为空、首尾不能有空白，且不能超过 512 个 UTF-8 字节。请在源库改名后重新备份。',
+    [
+      'Folder names must be nonempty, have no surrounding whitespace and fit in 512 UTF-8 bytes. Rename in the source vault and back up again.',
+      'フォルダー名は前後に空白を含まない空でない名前で、UTF-8 で 512 バイト以内にしてください。元の保管庫で名前を変更し、再度バックアップしてください。',
+    ],
   ],
   ['备份文件将超过 32 MiB', ['Backup would exceed 32 MiB', 'バックアップが 32 MiB を超えます']],
   [
