@@ -31,7 +31,11 @@ function validate(b, user) {
   function check(x, k) {
     if (x == null) return
     if (['type', 'match', 'linkedId'].includes(k) && Number.isInteger(x)) return
-    if (['autofillOnPageLoad', 'discoverable'].includes(k) && typeof x === 'boolean') return
+    if (
+      ['autofillOnPageLoad', 'discoverable', 'httpAuthenticationEnabled'].includes(k) &&
+      typeof x === 'boolean'
+    )
+      return
     if (
       ['lastUsedDate', 'lastUsed', 'lastModifiedDate', 'passwordRevisionDate', 'creationDate'].includes(k) &&
       typeof x === 'string' &&
