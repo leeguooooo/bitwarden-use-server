@@ -19,3 +19,20 @@ test('password review only returns IDs', () => {
   assert.deepEqual([...report.reused], [0, 1])
   assert.deepEqual([...report.short], [0, 1])
 })
+test('review flags plain HTTP without visiting URLs, and understands card expiration months', () => {
+  const items = [
+    { id: 'unsafe', login: { uris: [{ uri: 'https://safe.example' }, { uri: 'HTTP://example.org' }] } },
+    { id: 'safe', login: { uris: [{ uri: 'https://safe.example/http:' }, { uri: 'not a url' }] } },
+    { id: 'dec', card: { expYear: '26', expMonth: '12' } },
+    { id: 'jan', card: { expYear: '2027', expMonth: '01' } },
+    { id: 'next', card: { expYear: 2027, expMonth: 2 } },
+    { id: 'no', card: { expYear: '2026', expMonth: '00' } },
+  ]
+  const result = review(items, new Date(2027, 0, 31))
+  assert.deepEqual([...result.alerts], ['unsafe', 'dec', 'jan'])
+  assert.deepEqual([...result.http], ['unsafe'])
+  assert.deepEqual([...result.expired], ['dec'])
+  assert.deepEqual([...result.due], ['jan'])
+  items[0].login.uris.pop()
+  assert.deepEqual([...review(items, new Date(2027, 1, 1)).alerts], ['dec', 'jan', 'next'])
+})

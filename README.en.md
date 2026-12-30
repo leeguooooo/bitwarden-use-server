@@ -18,6 +18,13 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 [Download KeyTomo 0.3.1 for macOS, Android, browsers and the command line](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1).
 
+## On the development branch
+
+- Expand Password and PIN options in the login editor or see `keytomo generate --help`. The CLI prints generated values in clear text. Avoid logged sessions.
+- Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
+- Search with `tag:"Work/Project A" type:login is:favorite`. Parent tags include children. Try `title:`, `user:`, `has:file` and the types `note`, `card`, `identity` or `ssh`.
+- Alerts and `keytomo review` check HTTP URLs and expiring or expired cards locally without contacting sites. The [team preview](docs/team-audit.md) only shows fictional data. Older store builds do not include these changes.
+
 ## Install the preview CLI
 
 Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access to this private repository. The checksum comes from the same release as the installer. It does not independently authenticate the publisher.

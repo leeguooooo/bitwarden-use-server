@@ -33,14 +33,42 @@ export function matches(item, url) {
     }
   })
 }
+const kinds = ['','login','note','card','identity','ssh']
+const fold = (s) => String(s).normalize('NFC').toLowerCase()
+
+export function tagsFor(item) {
+  const values = (item.fields || [])
+    .filter(f => f?.type === 0 && f.linkedId == null && typeof f.value === 'string' &&
+      ['KeyTomo Tag','1Password Tag'].includes(f.name))
+    .map(f => f.value.trim())
+    .filter(Boolean)
+  return [...new Set(values)]
+}
+
 export function search(items, query, website) {
-  const words = query.toLowerCase().split(/\s+/)
+  const words = fold(query).match(/(?:[^\s"]+|"[^"]*")+/gu) || []
+  const matchers = words.map((raw) => {
+    const word = raw.replace(/"([^"]*)"/g, '$1')
+    const colon = word.indexOf(':')
+    if (colon > 0 && colon < word.length-1) {
+      const filter = word.slice(0,colon)
+      const value = word.slice(colon+1)
+      if (filter === 'tag') return i => tagsFor(i).some(tag => {
+        const name = fold(tag)
+        return name === value || name.startsWith(value + '/')
+      })
+      if (filter === 'type' && kinds.includes(value)) return i => kinds[i.type] === value
+      if (filter === 'user') return i => fold(i.login?.username || '').includes(value)
+      if (filter === 'title') return i => fold(i.name).includes(value)
+      if (filter === 'is' && value === 'favorite') return i => !!i.favorite
+      if (filter === 'has' && value === 'file') return i => !!i.attachments?.length
+    }
+    return (_, haystack) => haystack.includes(word)
+  })
   return items
     .filter((i) => {
-      const haystack = [i.name, i.login?.username, ...(i.login?.uris || []).map((v) => v.uri)]
-        .join(' ')
-        .toLowerCase()
-      return words.every((w) => haystack.includes(w))
+      const haystack = fold([i.name, i.login?.username, ...(i.login?.uris || []).map((v) => v.uri)].join(' '))
+      return matchers.every(m => m(i,haystack))
     })
     .sort(
       (a, b) =>

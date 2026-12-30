@@ -271,10 +271,12 @@ async function main() {
       const warnings = [
         report.reused.has(i.id) ? t('reused') : '',
         report.short.has(i.id) ? t('short') : '',
+        ...['http', 'due', 'expired'].filter(k => report[k].has(i.id)).map(k => t(k + 'Warning')),
       ].filter(Boolean)
       if (warnings.length) console.log(safe(i.id), safe(i.name), warnings.join(' · '))
     }
     console.log(t('report', report.reused.size, report.short.size))
+    if (report.alerts.size) console.log(t('alertSummary', report.alerts.size))
     return
   }
   if (cmd === 'get' || cmd === 'code') {

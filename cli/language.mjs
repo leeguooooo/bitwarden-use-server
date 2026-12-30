@@ -214,6 +214,10 @@ const messages = {
   teamPreview: ['团队权限演示，仅限虚构数据', 'Team access preview with synthetic data only', '架空データによるチーム権限のプレビュー'],
   reused: ['重复密码', 'Reused password', '使い回し'],
   short: ['少于 12 位', 'Under 12 characters', '12 文字未満'],
+  httpWarning: ['含 HTTP 登录网址，请核对网站是否支持 HTTPS。', 'HTTP login URL. Check if the site supports HTTPS.', 'HTTP のログイン URL があります。HTTPS 対応を確認してください。'],
+  dueWarning: ['银行卡本月到期', 'Card expires this month', '今月期限を迎えるカード'],
+  expiredWarning: ['银行卡已过期', 'Card expired', '期限切れのカード'],
+  alertSummary: ['网址或到期提醒 {0} 条', 'URL or expiry alerts for {0} items', 'URL または有効期限の注意 {0} 件'],
   report: [
     '复用 {0} 条，少于 12 位 {1} 条',
     'Reused passwords: {0}. Under 12 characters: {1}.',

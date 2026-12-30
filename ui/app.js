@@ -18,7 +18,7 @@ let paused,
   report = review([])
 import { Vault } from './client.js'
 import { generatePassword } from './generate.js'
-import { search, matches, migrate } from './tools.js'
+import { search, matches, migrate, tagsFor } from './tools.js'
 import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
@@ -396,6 +396,7 @@ function render() {
     favorite: items.filter((i) => i.favorite).length,
     reused: report.reused.size,
     short: report.short.size,
+    alerts: report.alerts.size,
   }
   for (const btn of filters) {
     const key = btn.dataset.filter
@@ -553,6 +554,18 @@ function show(item, selected = true) {
   group = null
   for (const u of item.login?.uris || []) field(t('url'), u.uri, false, 'globe')
   group = null
+  const labels = tagsFor(item)
+  if (labels.length) {
+    const chips = el('div', null, 'itemTags')
+    for (const tag of labels) {
+      if (/["\r\n]/.test(tag)) continue
+      chips.append(button('#' + tag, () => {
+        $('query').value = 'tag:"' + tag + '"'
+        render()
+      }))
+    }
+    box.append(chips)
+  }
   field(t('notes'), item.notes, true)
   for (const f of item.fields || []) field(f.name || t('custom'), f.value, true)
   const labels = {
@@ -587,6 +600,9 @@ function show(item, selected = true) {
   }
   for (const [k, value] of Object.entries(item.card || item.identity || item.sshKey || {}))
     field(Object.hasOwn(labels, k) ? labels[k] : k, value, true)
+  for (const kind of ['http', 'due', 'expired']) {
+    if (report[kind].has(item.id)) box.append(el('p', t(kind + 'Warning')))
+  }
   if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))
   if (vault.offline) return
   extras.detail(item)

@@ -1,5 +1,6 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  fieldTag: ['标签', 'Tag', 'タグ'],
   fieldName: ['字段名', 'Field name', 'フィールド名'],
   fieldValue: ['字段值', 'Field value', 'フィールドの値'],
   fieldType: ['字段类型', 'Field type', 'フィールドの種類'],
@@ -12,6 +13,10 @@ export const messages = {
   fieldDown: ['下移', 'Move down', '下へ'],
   fieldPreserved: ['只读，保留原值', 'Read-only, kept intact', '読み取り専用・元の値を保持'],
   fieldError: ['请检查字段名和内容长度', 'Check the field name and value length', 'フィールド名と値の長さを確認してください'],
+  httpWarning: ['含 HTTP 登录网址，请核对网站是否支持 HTTPS。', 'HTTP login URL. Check if the site supports HTTPS.', 'HTTP のログイン URL があります。HTTPS 対応を確認してください。'],
+  dueWarning: ['银行卡本月到期', 'Card expires this month', '今月期限を迎えるカード'],
+  expiredWarning: ['银行卡已过期', 'Card expired', '期限切れのカード'],
+  itemAlerts: ['提醒', 'Alerts', '注意'],
   genOptions: ['密码与 PIN 选项', 'Password and PIN options', 'パスワードと PIN の設定'],
   genFormat: ['生成类型', 'Generate a', '生成する種類'],
   genLength: ['长度', 'Length', '文字数'],

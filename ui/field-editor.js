@@ -90,10 +90,11 @@ export function fieldEditor(root, fields) {
   }
   add.onclick = () => {
     if (!collect()) return
-    const type = Number(root.querySelector('[data-kind]').value)
-    draft = addField(draft, { name: t('custom'), type, value: type === 2 ? false : '' })
+    const kind = root.querySelector('[data-kind]').value
+    const type = kind === 'tag' ? 0 : Number(kind)
+    draft = addField(draft, { name: kind === 'tag' ? 'KeyTomo Tag' : t('custom'), type, value: type === 2 ? false : '' })
     render()
-    const input = list.lastElementChild.querySelector('[data-name]')
+    const input = list.lastElementChild.querySelector(kind === 'tag' ? '[data-value]' : '[data-name]')
     input.focus()
     input.select()
   }
