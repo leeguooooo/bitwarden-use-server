@@ -1,0 +1,116 @@
+import { spawnSync } from 'node:child_process'
+import { randomBytes, randomInt } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
+import { createInterface } from 'node:readline/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
+import template from './cloud-config.json' with {type:'json'}
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const read=file=>JSON.parse(readFileSync(file,'utf8'))
+function save(file,value) {
+  const tmp=file+'.'+randomBytes(8).toString('hex')
+  writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'})
+  renameSync(tmp,file)
+}
+const accountPattern=/^[a-f0-9]{32}$/
+const databasePattern=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+function wrangler(args,account){
+  const login=args[0]==='login'
+  const env={...process.env,WRANGLER_SEND_METRICS:'false',NO_COLOR:'1'}
+  if(account) env.CLOUDFLARE_ACCOUNT_ID=account
+  const result=spawnSync('wrangler',args,{cwd:root,encoding:'utf8',env,
+    stdio:login?'inherit':['inherit','pipe','pipe']})
+  if(result.error?.code==='ENOENT')throw Error('需要安装 Wrangler 4.151.3 或更新版本。')
+  const stdout=stripVTControlCharacters(result.stdout||'')
+  if(result.status!==0){
+    if(args[0]==='whoami'&&/"loggedIn"\s*:\s*false/.test(stdout+(result.stderr||'')))return '{"loggedIn":false}'
+    throw Error('Wrangler '+args[0]+' 失败。检查权限、workers.dev 子域名和账户额度后重试。')
+  }
+  return stdout
+}
+async function choose(accounts){
+  if(!process.stdin.isTTY)throw Error('多个账户，请用 --account 指定账户 ID。')
+  accounts.forEach(({name,id},i)=>console.log(i+1,name,id))
+  const rl=createInterface({input:process.stdin,output:process.stdout})
+  try{return accounts[Number(await rl.question('选择账户编号：'))-1]?.id}
+  finally{rl.close()}
+}
+async function probe(origin){
+  for(let attempt=0;attempt<5;attempt++){
+    try{
+      const res=await fetch(origin+'/v1/info',{redirect:'error',signal:AbortSignal.timeout(5000)})
+      const info=await res.json()
+      if(res.ok&&info.protocol===1&&typeof info.registration==='boolean')return info.registration
+    }catch{}
+    if(attempt<4)await sleep(1000*2**attempt)
+  }
+  throw Error('已提交部署，但 /v1/info 尚未就绪。检查域名和网络后重试。')
+}
+
+export async function deploy({account,device=false}, {run=wrangler,dir=root,select=choose,check=probe}={}){
+  if(account&&!accountPattern.test(account))throw Error('账户 ID 格式无效')
+  const who=()=>JSON.parse(run(['whoami','--json']))
+  let me=who()
+  if(!me.loggedIn){
+    console.log('没有 Cloudflare 账号可先在 https://dash.cloudflare.com/sign-up 注册，然后完成浏览器授权。')
+    run(['login',...(device?['--device']:[])])
+    me=who()
+  }
+  if(!me.loggedIn||!me.accounts?.length)throw Error('未找到可用的 Cloudflare 账户')
+  account ||= me.accounts.length===1?me.accounts[0].id:await select(me.accounts)
+  if(!accountPattern.test(account)||!me.accounts.some(a=>a.id===account))throw Error('账户未授权或选择无效')
+  const folder=join(dir,'.local','cloud',account)
+  mkdirSync(folder,{recursive:true,mode:0o700})
+  const stateFile=join(folder,'state.json'), secretFile=join(folder,'secrets.json'), config=join(folder,'wrangler.json')
+  if(!existsSync(stateFile)){
+    if(existsSync(secretFile)||existsSync(config))throw Error('部署状态不完整，请恢复原始备份')
+    writeFileSync(stateFile,JSON.stringify({account,name:'bwu-'+randomBytes(8).toString('hex'),namespace:String(randomInt(100000,2147483647))}),{mode:0o600,flag:'wx'})
+  }
+  const state=read(stateFile)
+  if(state.account!==account||!/^bwu-[a-f0-9]{16}$/.test(state.name)||!/^\d+$/.test(state.namespace))throw Error('部署状态无效')
+  if(!existsSync(secretFile)){
+    if(state.database||existsSync(config))throw Error('密钥文件缺失，请恢复备份，不能重新生成 PEPPER')
+    writeFileSync(secretFile,JSON.stringify({PEPPER:randomBytes(32).toString('hex'),SETUP:randomBytes(32).toString('hex')}),{mode:0o600,flag:'wx'})
+  }
+  const secrets=read(secretFile)
+  if(![secrets.PEPPER,secrets.SETUP].every(x=>/^[a-f0-9]{64}$/.test(x)))throw Error('密钥文件无效')
+  const cf=(...args)=>run(args,account)
+  const name=state.name+'-db'
+  const find=()=>JSON.parse(cf('d1','list','--json')).find(d=>d.name===name)
+  let db=find()
+  if(!db&&!state.database){
+    cf('d1','create',name,'--no-update-config')
+    db=find()
+  }
+  if(!databasePattern.test(db?.uuid)||(state.database&&state.database!==db.uuid))throw Error('D1 实例缺失或 ID 不匹配，已停止部署')
+  state.database=db.uuid
+  save(stateFile,state)
+  save(config,{...template,name:state.name,account_id:account,
+    d1_databases:[{binding:'DB',database_name:name,database_id:db.uuid}],
+    ratelimits:[{name:'AUTH_LIMIT',namespace_id:state.namespace,simple:{limit:15,period:60}}]})
+  cf('d1','execute','DB','--config',config,'--remote','--yes','--file',join(dir,'worker/schema.sql'))
+  const out=cf('deploy','--config',config,'--secrets-file',secretFile)
+  const origin=out.match(new RegExp('https://'+state.name+'[.][a-z0-9-]+[.]workers[.]dev(?=/|\\s|$)'))?.[0]
+  if(!origin)throw Error('请在 Cloudflare 控制台启用 workers.dev 子域名后重试')
+  const setup=(await check(origin))?secrets.SETUP:null
+  return {origin,setup,secretFile}
+}
+
+async function main(){
+  const {values}=parseArgs({options:{apply:{type:'boolean'},plan:{type:'boolean'},device:{type:'boolean'},account:{type:'string'}}})
+  if(!values.apply||values.plan){
+    console.log('离线预览 · 部署一个 Worker、静态网页和一个 D1 数据库。不会启用 R2 或更改套餐。\nnpm run deploy -- --apply [--device] [--account ID]')
+    return
+  }
+  const {origin,setup,secretFile}=await deploy(values)
+  console.log('服务已响应',origin)
+  if(process.send)process.send({origin,setup})
+  else if(setup)console.log('初始化码在本机文件的 SETUP 字段，勿分享文件：',secretFile)
+}
+if(import.meta.main)main().catch(e=>{
+  console.error(e instanceof SyntaxError?'状态文件或 Wrangler 输出无效':e.message)
+  process.exitCode=1
+})

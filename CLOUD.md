@@ -1,0 +1,31 @@
+# Cloudflare 测试部署
+
+只用合成数据。此预览版会在你自己的 Cloudflare 账户创建一个可公开访问的 Worker，静态网页跟随 Worker 发布，密文存入一个 D1 数据库。使用 Free 计划时受账户共享的 [Workers 限额](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 限额](https://developers.cloudflare.com/d1/platform/pricing/) 约束。脚本不启用 R2、不购买域名、不改套餐。已有付费账户仍按原套餐计费。
+
+## 准备与安装
+
+需要 Node.js 24.2+ 和 PATH 中的 Wrangler 4.151.3 或更新版本。先在仓库根目录查看离线计划。
+
+```sh
+npm run deploy
+```
+
+确认账户和环境后执行安装。以下命令会真实创建或更新远端资源。
+
+```sh
+npm run deploy -- --apply
+```
+
+- 无账号先 [注册 Cloudflare](https://dash.cloudflare.com/sign-up)，在 Workers & Pages 中选择一个 workers.dev 子域名。
+- 未登录时 Wrangler 会引导浏览器授权。远程终端可附加 `--device` 使用 [设备授权](https://developers.cloudflare.com/changelog/post/2026-08-04-wrangler-login-device-flow/)。
+- 多账户按序号选择，也可附加 `--account 账户ID`。若环境已设置 API Token，Wrangler 可能优先使用它。操作前确认身份。
+- 看到“服务已响应”后，打开该 HTTPS 地址，选择创建新密码库。在本地读取提示路径中 secrets.json 的 SETUP 字段填入初始化码。不要上传这个文件，也不要把 PEPPER 填入网页。第一个账户创建后，数据库限制阻止第二次创建。
+- 网页仅允许连接当前服务。其他客户端使用相同的 HTTPS 根地址，不要附加 /api。
+
+## 重试与维护
+
+部署前脚本把随机实例名和密钥写入 `.local/cloud/<账户ID>/`，该目录被 Git 忽略。请加密备份整个目录并保持私有。PEPPER 参与登录验证，丢失或替换后可能无法登录。部署通过 Wrangler 的 [--secrets-file](https://developers.cloudflare.com/workers/wrangler/commands/workers/) 参数提交运行时密钥。主密码独立于部署密钥，不能通过此备份找回。
+
+在同一份本地目录、相同账户下重跑安装命令，可继续中断的创建或更新现有部署。不要同时运行两个安装进程。脚本按持久化名称查找 D1，记录 UUID 后如发现数据库缺失或 ID 不符就停止。重复运行只执行幂等初始化 SQL，不提供旧版本数据迁移。全新目录需要先恢复部署状态，否则将创建另一套独立资源。若远端手工轮换了密钥，应先同步本地备份，避免重新部署时覆盖。
+
+脚本检查 HTTPS 的 /v1/info 返回协议版本与注册状态，未验证真实客户端登录。若探测失败，先检查 workers.dev 子域名、网络、D1 和 Worker 绑定。部署遇到其它错误，检查 Wrangler 的本地日志，避免外发凭据。弃用测试环境时，在 Cloudflare 控制台按 state.json 的 name 和 database 核对实例，先备份数据，再分别移除 Worker 和 D1。仅删除 Worker 不会删除数据库。
