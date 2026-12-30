@@ -6,8 +6,9 @@
 
 [签名 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 对应 002b3dc。服务端仍使用 0.2.0-preview.1。[兼容与安全回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52714919772) 通过 65 项测试以及浏览器和服务端集成检查。
 
-- [首次运行](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163166635095) 在测试表单没有看到系统填充入口，原因未确定。
+- [首次运行](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163166635095) 未显示填充入口。日志显示测试表单于 09:30:04 启动，系统直到 09:30:10 才将活动服务切换到 KeyTomo。当时脚本只等待 3 秒，读取设置值无法确认系统已完成切换。
 - [同一版本重跑](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163170963139) 在 Android 15 模拟器上通过。测试先校验发布包摘要和目标应用签名，取消后两栏保持为空。随后从临时 Cloudflare 实例读取两个合成条目，选择页排除了证书不匹配的条目。用户确认后，测试应用验证用户名和密码都与预期一致。
+- [修正等待条件后](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52724176345/job/163177160301)，第 5 次检查确认系统已绑定 KeyTomo，再启动表单，成功核对目标证书并验证取消后未填入。此次只测选择页和取消，未重复执行联网填充。
 - 已移除本次临时 Worker、通知命名空间、D1 与本地测试文件。数据库清单与创建前一致，临时地址返回 404。该测试没有在真机执行，也未覆盖生物识别或通行密钥。
 
 ## 0.2.0-preview.1 发布后验收
