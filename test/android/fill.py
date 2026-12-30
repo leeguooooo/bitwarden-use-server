@@ -1,0 +1,61 @@
+"""Exercise only the disposable, signed test client and the installed KeyTomo picker."""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
+assert os.environ['ANDROID_SERIAL'].startswith('emulator-')
+fixture = json.loads(Path('fixture.json').read_text())
+fixture['server'] = sys.argv[2]
+assert re.fullmatch(r'https://[a-z0-9-]+\.trycloudflare\.com',fixture['server'])
+target='org.example.keytomotest'
+picker='com.leeguooooo.bwupreview'
+def adb(*args):
+    return subprocess.check_output(['adb',*args],text=True)
+def ui():
+    adb('shell','uiautomator','dump','--windows','/sdcard/fill.xml')
+    data=adb('exec-out','cat','/sdcard/fill.xml')
+    adb('shell','rm','/sdcard/fill.xml')
+    return list(ET.fromstring(data).iter('node'))
+def find(predicate,stage,tries=4,scroll=False):
+    for _ in range(tries):
+        nodes=ui()
+        match=next((n for n in nodes if predicate(n)),None)
+        if match is not None:return match
+        if scroll and any(n.get('package')==picker for n in nodes):
+            adb('shell','input','swipe','500','1710','500','700','400')
+        time.sleep(.6)
+    print(stage,'unavailable',[(n.get('resource-id'),n.get('class')) for n in nodes if n.get('package')==picker][:22])
+    raise AssertionError(stage)
+def tap(n):
+    x,y,u,v=map(int,re.findall(r'\d+',n.get('bounds')))
+    assert u>x and v>y
+    adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
+    time.sleep(.55)
+def owned(n):return n.get('package')==picker
+def by_id(key):return lambda n: owned(n) and n.get('resource-id','').split('/')[-1]==key
+tap(find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8))
+find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6)
+for key in ('server','email','pass'):
+    tap(find(by_id(key),key,scroll=True))
+    field=find(lambda n:by_id(key)(n) and n.get('focused')=='true',key+' focused',2)
+    assert key!='pass' or field.get('password')=='true'
+    assert re.fullmatch('[a-z0-9@:/.-]+',fixture[key])
+    subprocess.run(['adb','shell','-T'],input="input text '"+fixture[key]+"'\n",text=True,check=True)
+    time.sleep(.3)
+    if 'mInputShown=true' in adb('shell','dumpsys','input_method'):
+        adb('shell','input','keyevent','BACK')
+        time.sleep(.4)
+tap(find(by_id('unlock'),'unlock',scroll=True))
+choice=find(lambda n:owned(n) and n.get('text')=='Test account · fixture','matching account',6)
+assert not any('decoy' in n.get('text','') for n in ui())
+tap(choice)
+find(lambda n:owned(n) and target in n.get('text','') and 'fixture' in n.get('text',''),'native confirmation')
+tap(find(lambda n:owned(n) and n.get('resource-id')=='android:id/button1','approve fixture'))
+find(lambda n:n.get('package')==target and n.get('text')=='Both test fields match','fill result',6)
+print('Android Autofill: signed target matched, wrong certificate excluded, both fields confirmed')

@@ -16,7 +16,19 @@ public class PreviewLogin extends Activity {
     column.setOrientation(LinearLayout.VERTICAL);
     column.setPadding(32, 160, 32, 32);
     EditText username = field(column, "Test username", View.AUTOFILL_HINT_USERNAME, 0);
-    field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    EditText password = field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    android.widget.TextView result = new android.widget.TextView(this);
+    column.addView(result);
+    android.text.TextWatcher verifier = new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+      public void onTextChanged(CharSequence s,int start,int before,int count) {}
+      public void afterTextChanged(android.text.Editable s) {
+        result.setText("fixture".contentEquals(username.getText()) &&
+          "sample-only-764".contentEquals(password.getText()) ? "Both test fields match" : "");
+      }
+    };
+    username.addTextChangedListener(verifier);
+    password.addTextChangedListener(verifier);
     setContentView(column);
     username.setFocusableInTouchMode(true);
     username.requestFocus();

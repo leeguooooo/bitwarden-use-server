@@ -8,7 +8,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, android, edge, provider]
+        options: [all, apple, android, edge, provider, fill]
         default: all
 permissions:
   contents: read
@@ -62,13 +62,18 @@ jobs:
     # No publish/edit operations. Only the download step receives this token.
     permissions:
       contents: write
-    if: inputs.platform == 'android' || inputs.platform == 'all' || inputs.platform == 'provider'
+    if: inputs.platform == 'android' || inputs.platform == 'all' || inputs.platform == 'provider' || inputs.platform == 'fill'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: inputs.platform == 'fill'
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
       - name: Download signed APK and validate release checksum
         if: inputs.platform != 'provider'
         env:
