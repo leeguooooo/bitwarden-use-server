@@ -227,6 +227,7 @@ function lock(automatic = false) {
   $('vault').hidden = $('lock').hidden = true
   $('auth').hidden = false
   $('message').hidden = true
+  $('message').textContent = ''
   $('submit').disabled = false
   offlineOption()
 }
@@ -238,7 +239,39 @@ window.addEventListener('keytomo:suspend', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && vault) lock(true)
 })
-$('lock').onclick = lock
+// One self-hosted web origin serves a single personal vault. A peer can
+// request a lock, never an unlock. Hiding one tab must not close the next.
+const lockSignal = 'keytomo:lock:v1'
+let peerLocks
+function lockFromPeer() {
+  if (vault || paused) lock()
+}
+if (web) {
+  try {
+    peerLocks = new BroadcastChannel(lockSignal)
+    peerLocks.onmessage = event => {
+      if (event.data === 'lock') lockFromPeer()
+    }
+  } catch { /* Use the storage event when channels are unavailable. */ }
+  window.addEventListener('storage', event => {
+    if (event.key === lockSignal && event.newValue === 'lock') lockFromPeer()
+  })
+}
+function lockTogether() {
+  lock()
+  if (!web) return
+  try {
+    if (peerLocks) {
+      peerLocks.postMessage('lock')
+      return
+    }
+  } catch { /* Best effort across tabs. */ }
+  try {
+    localStorage.setItem(lockSignal, 'lock')
+    localStorage.removeItem(lockSignal)
+  } catch { /* The local lock already completed. */ }
+}
+$('lock').onclick = lockTogether
 $('mode').onclick = () => {
   creating = !creating
   renderMode()
@@ -1180,7 +1213,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     if ($('tools').classList.contains('open')) menu(false)
-    else lock()
+    else lockTogether()
   }
   if (['ArrowDown', 'ArrowUp'].includes(e.key) && e.target === $('query')) {
     e.preventDefault()
@@ -1341,10 +1374,10 @@ function afterDeletion(v) {
       localStorage.removeItem('endpoint')
     } catch {}
   }
-  lock()
+  lockTogether()
   $('email').value = ''
   if (!web) $('server').value = ''
   creating = web
   renderMode()
 }
-const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock, say, guard, ask, afterDeletion })
+const extras = setupExtras({ getVault: () => vault, getItems: () => items, refresh, lock: lockTogether, say, guard, ask, afterDeletion })
