@@ -88,8 +88,16 @@ try {
     assert.equal((await storage.folders()).find((f) => f.id === created.id)?.name, 'Receipts')
     console.log('bw folder creation and decryption OK')
 
+    const related = (await v.list()).find(i=>i.name==='Sample')
+    const markers = [
+      {name:'KeyTomo Section', type:0, value:'kt:v1:恢复'},
+      {name:'Recovery field', type:1, value:'synthetic-hidden'},
+      {name:'KeyTomo Related', type:0, value:'kt:v1:'+related.id},
+      {name:'KeyTomo Link ID', type:0, value:'kt:v1:'+crypto.randomUUID()},
+    ]
+    const values = entry => entry.fields.map(({name,type,value})=>({name,type,value}))
     for (const [sample, field, key] of [
-      [{ type: 2, name: 'Notes', notes: '備忘録', secureNote: { type: 0 } }, 'secureNote', 'type'],
+      [{ type: 2, name: 'Notes', fields:markers, notes: '備忘録', secureNote: { type: 0 } }, 'secureNote', 'type'],
       [{ type: 3, name: 'Test card', card: { cardholderName: 'Example', expMonth: '12' } }, 'card', 'cardholderName'],
       [{ type: 4, name: 'Profile', identity: { firstName: 'テスト', city: '東京' } }, 'identity', 'city'],
     ]) {
@@ -100,6 +108,7 @@ try {
       assert.equal(copy.folderId, folder.id)
       assert.equal(copy[field][key], sample[field][key])
       if (sample.notes) assert.equal(copy.notes, sample.notes)
+      if (sample.fields) assert.deepEqual(values(copy), markers)
       copy.folderId = created.id
       copy.notes = 'Updated via official CLI'
       await bw('edit', 'item', copy.id, encode(copy))
@@ -107,6 +116,10 @@ try {
       assert.equal(changed.folderId, created.id)
       assert.equal(changed.notes, copy.notes)
       assert.equal(changed[field][key], sample[field][key])
+      if (sample.fields) {
+        assert.deepEqual(values(changed), markers)
+        console.log('bw preserved section, hidden field, related target and anchor in order')
+      }
       console.log('bw round trip OK for type', sample.type)
     }
 

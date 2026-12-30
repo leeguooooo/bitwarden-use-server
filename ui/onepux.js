@@ -1,6 +1,15 @@
 // 1Password's unencrypted export v3: https://support.1password.com/1pux-format/
 // No extraction to disk. Validate all ZIP entries, including unimported files.
 import { attachDocument } from './import-documents.js'
+import { structure, structuredField } from './fields.js'
+
+// Only headings generated here can be elided for comparison with older imports.
+// Never remove a field because an untrusted export used a particular name.
+const generatedHeadings = new WeakSet()
+export function previousImport(item) {
+  if (!item.fields?.some(field => generatedHeadings.has(field))) return null
+  return {...item,fields:item.fields.filter(field => !generatedHeadings.has(field))}
+}
 
 const MiB = 1024 * 1024
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -238,7 +247,9 @@ function convert(item, vaultName) {
   let metadata = true
   function field(name, val, hidden = false) {
     if (fields.length >= 512) unsupported()
-    fields.push({ type: hidden || (structuredNote && !metadata) ? 1 : 0, name: name || '1Password', value: val })
+    const entry = {type:hidden || (structuredNote && !metadata) ? 1 : 0, name:name || '1Password', value:val}
+    if (structure(entry)) entry.type = 1
+    fields.push(entry)
   }
   function assign(key, val, name, hidden = false) {
     if (key && !value[key]) value[key] = val
@@ -303,7 +314,9 @@ function convert(item, vaultName) {
     if (type !== 1) field('Password', d.password, true)
     else if (value.password !== d.password) assign('password', d.password, 'Password', true)
   }
+  const sections = []
   for (const section of array(d.sections)) {
+    const start = fields.length
     if (!record(section)) invalid()
     const prefix = string(section.title ?? '')
     if (prefix.length > 256) unsupported()
@@ -374,6 +387,7 @@ function convert(item, vaultName) {
       // A custom URL (support, recovery etc.) must not expand autofill origins.
       else field(name, val, hidden)
     }
+    if (fields.length !== start) sections.push({start, prefix})
   }
   if (structuredNote && item.categoryUuid !== '006' && fields.length === metadataCount && !result.notes && !array(d.passwordHistory).length) unsupported()
   if (type === 5 && !value.privateKey) unsupported()
@@ -384,6 +398,24 @@ function convert(item, vaultName) {
       if (!record(h) || !Number.isSafeInteger(h.time) || h.time < 0 || h.time > 253402300799) invalid()
       return { password: string(h.value), lastUsedDate: new Date(h.time * 1000).toISOString() }
     })
+  // Keep the original field labels for Bitwarden and CLI references. When
+  // the hierarchy cannot be represented losslessly, retain the flat layout.
+  if (item.categoryUuid !== '006' && fields.length + sections.length <= 512) {
+    const first = sections.findIndex(section => section.prefix)
+    if (first !== -1) {
+      const headings = []
+      for (const {start, prefix} of sections.slice(first)) {
+        try { headings.push([start, structuredField('section', prefix)]) }
+        catch { headings.length = 0; break }
+      }
+      const grouped = fields.slice()
+      for (const [index, heading] of headings.reverse()) {
+        grouped.splice(index, 0, heading)
+        generatedHeadings.add(heading)
+      }
+      if (JSON.stringify({...result,fields:grouped}).length <= 256 * 1024) result.fields = grouped
+    }
+  }
   // Refuse pathological single entries before preview cloning or encryption.
   if (JSON.stringify(result).length > 256 * 1024) unsupported()
   return result

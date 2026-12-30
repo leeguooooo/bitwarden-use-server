@@ -122,6 +122,14 @@ test('Store, Deflate and streaming descriptor preserve login data without granti
       entry.login.uris.map((u) => u.uri),
       ['https://example.test', 'https://work.example.test'],
     )
+    const heading = entry.fields.findIndex(f => f.name === 'KeyTomo Section')
+    assert.ok(heading >= 0)
+    assert.equal(entry.fields[heading].value, 'kt:v1:安全')
+    const prior = structuredClone(entry)
+    prior.fields.splice(heading, 1)
+    assert.equal(preview(result, [prior]).duplicates, 1)
+    prior.fields.find(f => f.name === '安全 / pin').value = 'changed'
+    assert.equal(preview(result, [prior]).duplicates, 0)
     assert.ok(entry.fields.some((f) => f.name === '安全 / pin' && f.type === 1 && f.value === '0000'))
     assert.ok(entry.fields.some((f) => f.value === 'extra' && f.type === 1))
     assert.ok(entry.fields.some((f) => f.value === 'https://other.test'))
@@ -258,7 +266,9 @@ test('structured categories import as hidden secure-note fields, never autofill 
     assert.equal(row.type,2)
     assert.equal(row.login,undefined)
     assert.equal(row.notes,'note')
-    const values=row.fields.filter(f=>!['1Password Category','1Password Tag','1Password Vault'].includes(f.name))
+    assert.deepEqual(row.fields.filter(f => f.name === 'KeyTomo Section'),
+      [{type:0, name:'KeyTomo Section', value:'kt:v1:Details'}])
+    const values=row.fields.filter(f=>!['1Password Category','1Password Tag','1Password Vault','KeyTomo Section'].includes(f.name))
     assert.ok(values.every(f=>f.type===1))
     assert.deepEqual(values.map(f=>f.value),['sub','https://vault.example.org','example-'+row.name.slice(-3),
       'synthetic-'+row.name.slice(-3),'1700000000'])
@@ -437,4 +447,26 @@ test('document migration keeps same-name different bytes and reconciles a lost c
   }
   assert.deepEqual(actual.sort(),[body.toString('hex'),second.toString('hex')].sort())
   assert.doesNotMatch(JSON.stringify(db.prepare('select * from files').all()),/example\.bin/)
+})
+
+test('1PUX sections respect field limits and never interpret imported values as item links', async () => {
+  const create = async sections => (await parseOnePux(zip([data([
+    item('001',{password:'synthetic', sections}),
+  ]),attrs]))).items[0]
+  const one = { title:'Info', fields:[{title:'A',value:{string:'1'}}] }
+  const two = { title:'Next', fields:[{title:'B',value:{concealed:'2'}}] }
+  const grouped = await create([one,two])
+  assert.deepEqual(grouped.fields.slice(-4).map(f=>f.name),
+    ['KeyTomo Section','Info / A','KeyTomo Section','Next / B'])
+  for (const title of ['', 'x'.repeat(121), 'bad\nheading']) {
+    const flat = await create([one,{...two,title}])
+    assert.equal(flat.fields.some(f=>f.name==='KeyTomo Section'),false)
+    assert.equal(flat.fields.at(-1).value,'2')
+  }
+  const raw = await create([{fields:[{title:'KeyTomo Related', value:{string:'kt:v1:'+crypto.randomUUID()}}]}])
+  assert.equal(raw.fields.at(-1).type,1)
+  const count = 512 - grouped.fields.length + 4
+  const full = await create([{...one, fields:Array(count).fill(one.fields[0])}])
+  assert.equal(full.fields.length,512)
+  assert.equal(full.fields.some(f=>f.name==='KeyTomo Section'),false)
 })

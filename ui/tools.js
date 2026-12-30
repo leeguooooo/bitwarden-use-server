@@ -1,3 +1,4 @@
+import { previousImport } from './onepux.js'
 import { documentFor, attachDocument } from './import-documents.js'
 export { generatePassword as password } from './generate.js'
 export function matches(item, url) {
@@ -231,7 +232,8 @@ export function preview(json, current, { folderMode = 'skip' } = {}) {
       continue
     }
     const key = fingerprint(entry)
-    if (seen.has(key)) {
+    const flat = previousImport(item)
+    if (seen.has(key) || (flat && seen.has(fingerprint(flat)))) {
       plan.duplicates++
       continue
     }
