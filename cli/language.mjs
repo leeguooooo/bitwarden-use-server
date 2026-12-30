@@ -9,6 +9,24 @@ export function language(env, override) {
 }
 
 const messages = {
+  agentConfirm: [
+    '以下程序将收到此登录项的明文密码。请确认条目、路径、参数和用途。\n{0}\n仅此次允许，请在 60 秒内输入 {1}',
+    'The helper will receive this login password in plaintext. Check the item, path, arguments and purpose.\n{0}\nFor this run only, enter {1} within 60 seconds',
+    'このプログラムにログインパスワードを平文で渡します。項目、パス、引数、用途を確認してください。\n{0}\n今回のみ許可する場合は 60 秒以内に {1} と入力',
+  ],
+  agentDenied: [
+    '未授权的本机程序，请检查 ~/.bwu-next/agents.json、文件权限和程序摘要',
+    'Helper not authorized. Check ~/.bwu-next/agents.json, permissions and executable digest.',
+    '許可されていないプログラムです。~/.bwu-next/agents.json、権限、ダイジェストを確認してください。',
+  ],
+  agentFailed: [
+    '本机程序失败或超时，未转发输出',
+    'Helper failed or timed out. Output suppressed.',
+    'プログラムが失敗またはタイムアウトしました。出力は表示しません。',
+  ],
+  agentDone: ['本机程序已正常退出', 'Helper exited successfully', 'プログラムが正常に終了しました'],
+  agentPath: ['可信程序绝对路径', 'absolute helper path', '信頼できるプログラムの絶対パス'],
+
   usage: ['用法', 'Usage', '使い方'],
   account: ['账号安全', 'Account security', 'アカウントのセキュリティ'],
   folder: ['文件夹', 'Folders', 'フォルダー'],
@@ -210,9 +228,18 @@ export function translator(lang) {
 
 // Never echo arbitrary server replies, failed input or file contents in the terminal.
 const libraryErrors = new Map([
-  ['请检查当前主密码和验证码，或重新登录', ['Check your current password and verification code, or sign in again', '現在のパスワードと認証コードを確認するか、再度ログインしてください']],
-  ['需要动态验证码或恢复码',['Enter a valid authenticator or recovery code', '有効な認証コードまたはリカバリーコードが必要です']],
-  ['Invalid folder name',['Invalid folder name','フォルダー名が無効です']],
+  [
+    '请检查当前主密码和验证码，或重新登录',
+    [
+      'Check your current password and verification code, or sign in again',
+      '現在のパスワードと認証コードを確認するか、再度ログインしてください',
+    ],
+  ],
+  [
+    '需要动态验证码或恢复码',
+    ['Enter a valid authenticator or recovery code', '有効な認証コードまたはリカバリーコードが必要です'],
+  ],
+  ['Invalid folder name', ['Invalid folder name', 'フォルダー名が無効です']],
   [
     '请输入 HTTPS 服务根地址',
     ['Enter the HTTPS root URL of the service', 'サービスの HTTPS ルート URL を入力してください'],

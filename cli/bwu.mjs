@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { runOnce, validRunArgs } from './agent.mjs'
 import { login, account } from './account.mjs'
 import { language, translator, CliError, describeError } from './language.mjs'
 import { createInterface } from 'node:readline/promises'
@@ -128,6 +129,7 @@ function help() {
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
   console.log('  add [--folder ID] | remove <ID> | generate | logout')
   console.log('  import <JSON> [--map-folders] | backup <' + t('file') + '> | restore <' + t('file') + '>')
+  console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log(t('folder') + '  folder list | folder create')
   console.log(t('account') + '  security | change-password | revoke-sessions')
   console.log(t('notice'))
@@ -149,6 +151,7 @@ async function main() {
   ]
   const ok =
     (noArgs.includes(cmd) && args.length === 0) ||
+    (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
     (cmd === 'folder' && args.length === 1 && ['list', 'create'].includes(args[0])) ||
     (cmd === 'add' && (args.length === 0 || (args.length === 2 && args[0] === '--folder' && args[1]))) ||
@@ -194,6 +197,13 @@ async function main() {
     return
   }
   const items = await vault.list()
+  if (cmd === 'run') {
+    // End the live vault session before showing the per-use approval.
+    await vault.lock()
+    await runOnce(home, config, args, items, ask, t)
+    console.log(t('agentDone'))
+    return
+  }
   if (['login', 'unlock', 'sync'].includes(cmd)) {
     console.log(t('synced', items.length))
     return
