@@ -63,3 +63,25 @@ python3 scripts/safari-preview.py ios
 ```
 
 单独运行 `node scripts/extension.mjs --safari` 会生成 `dist/safari`，供 Xcode 导入。Safari 清单不声明 Chrome 快捷键、常驻站点访问、后台脚本或原生消息权限。填充仍要求临时标签页授权和[目标文档 ID](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/scripting/InjectionTarget)。预检没有返回有效的文档 ID 时，不发送账号、密码或动态码。实际的站点授权、界面、填充和商店签名需要分别验证。当前预览包未包含 Safari 容器。
+
+## 隔离验收
+
+使用临时目录安装测试依赖，在仓库根目录运行。需要 Node 24 或以上，首次会下载 Chrome for Testing。应用只加载当前构建的扩展。测试使用全新浏览器配置、合成账号和拦截的测试网页。不要把测试启动参数加入日常浏览器或连接已有浏览器。
+
+```sh
+(
+  set -eu
+  tools=$(mktemp -d)
+  trap 'rm -rf "$tools"' EXIT
+  export PLAYWRIGHT_BROWSERS_PATH="$tools/browsers"
+  npm install --prefix "$tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+  export PLAYWRIGHT_MODULE="$tools/node_modules/playwright-core/index.mjs"
+  node "$tools/node_modules/playwright-core/cli.js" install chromium --no-shell
+  export CHROME_BIN=$(node --input-type=module -e 'console.log((await import(process.env.PLAYWRIGHT_MODULE)).chromium.executablePath())')
+  node scripts/extension.mjs
+  node test/extension-installed.mjs
+  node test/extension-steps.mjs --headless-action
+)
+```
+
+第一项用临时本机服务验证扩展登录、读回和锁定。第二项在无头浏览器里触发扩展操作，然后从扩展自己的页面调用已安装模块和真实脚本接口。检查临时授权前拒绝、三步输入、页面重载、单字段授权和跨站失效。仅此测试进程启用扩展调试，浏览器通过私有管道通信。交互弹窗的按钮测试另见 `test/extension-browser.mjs`。键盘快捷键路径限定在 GitHub 托管 Linux 虚拟机，不在日常桌面发送按键。
