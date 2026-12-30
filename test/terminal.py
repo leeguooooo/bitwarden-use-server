@@ -52,6 +52,10 @@ with tempfile.TemporaryDirectory() as home:
         cfg = Path(home, '.bwu-next', 'profile.json')
         assert cfg.stat().st_mode & 0o077 == 0
         assert master not in cfg.read_text() and code not in cfg.read_text()
+        drive(['server','status'], [], '已初始化')
+        drive(['server','doctor'], [], '服务检查通过')
+        drive(['--lang','en','server','doctor'], [], 'Health checks passed')
+        drive(['--lang','ja','server','doctor'], [], '正常に動作しています')
         auth = [('主密码', master)]
         drive(['add'], auth + [('名称', 'Demo'), ('网址', 'https://example.org'),
                               ('账号', 'demo'), ('自动生成）', value)], '-')
@@ -59,7 +63,7 @@ with tempfile.TemporaryDirectory() as home:
         drive(['get', 'Demo', '--reveal'], auth, value)
         backup_key = secrets.token_hex(16)
         backup = Path(home, 'encrypted.json')
-        drive(['backup', str(backup)], auth + [('独立备份密码', backup_key), ('确认备份密码', backup_key)], '已备份')
+        drive(['server','backup', str(backup)], auth + [('独立备份密码', backup_key), ('确认备份密码', backup_key)], '已备份')
         assert backup.stat().st_mode & 0o077 == 0 and value not in backup.read_text()
         drive(['restore', str(backup)], auth + [('备份密码', backup_key)], '待恢复 0 条')
         server.terminate()
@@ -68,7 +72,7 @@ with tempfile.TemporaryDirectory() as home:
         _, _, _, dest, _, setup = server.stdout.readline().split()
         drive(['setup'], [('1 / 2 / 3','1'),('服务根地址',dest),('邮箱','target@example.org'),
                          ('一次性初始化码',setup),('主密码',master),('再输入一次主密码',master)],'已连接')
-        drive(['restore', str(backup)], auth + [('备份密码', backup_key), ('输入 restore 确认新增', 'restore')], '已恢复并核验')
+        drive(['server','restore', str(backup)], auth + [('备份密码', backup_key), ('输入 restore 确认新增', 'restore')], '已恢复并核验')
         drive(['get','Demo','--reveal'], auth, value)
         if '--account' in sys.argv:
             drive(['security'], auth, '两步验证')

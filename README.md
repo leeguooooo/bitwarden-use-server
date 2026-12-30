@@ -88,6 +88,8 @@ npm run dev
 ./bin/keytomo get Example
 ./bin/keytomo code Example
 ./bin/keytomo sync
+./bin/keytomo server status
+./bin/keytomo server doctor
 ```
 
 每条命令单独解锁。`get` 默认打码，只有显式指定 `--reveal` 才会输出密码。`code` 直接输出当前验证码，请避免在录屏或日志终端运行。配置文件 `~/.bwu-next/profile.json` 仅保存服务地址和邮箱，`logout` 删除此文件。

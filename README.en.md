@@ -51,3 +51,7 @@ Use Account security to change your master password, end all sessions or enroll 
 The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The iOS and Android password providers still need device testing. KeyTomo does not currently provide organization sharing, native passkey autofill or a way to retrieve a forgotten master password. The macOS preview is signed and notarized. Android uses a separate preview signing key. The iOS build is for the simulator only.
 
 KeyTomo is an independent project and is not affiliated with Bitwarden.
+
+## Maintain a deployment
+
+Run `keytomo server status` or `keytomo server doctor` without unlocking the vault. The latter checks the configured origins and unauthenticated sync protection. Before `keytomo server upgrade`, install the desired CLI version, back up your deployment state and run `keytomo server backup ./before-upgrade.json`. The upgrade uses the installed Worker, requires confirmation and targets only an existing locally managed workers.dev instance. `keytomo server restore ./before-upgrade.json` restores personal records to the currently connected vault. It does not recover the deployment keys or a complete D1 database.

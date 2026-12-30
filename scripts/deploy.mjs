@@ -59,10 +59,18 @@ async function probe(origin) {
 }
 
 export async function deploy(
-  { account, device = false },
+  { account, device = false, upgradeOrigin, database },
   { run = wrangler, dir = root, select = choose, check = probe } = {},
 ) {
   if (account && !accountPattern.test(account)) throw Error('账户 ID 格式无效')
+  const upgrading = upgradeOrigin !== undefined || database !== undefined
+  if (
+    upgrading &&
+    (!account ||
+      !databasePattern.test(database) ||
+      !/^https:\/\/bwu-[a-f0-9]{16}\.[a-z0-9-]+\.workers\.dev$/.test(upgradeOrigin))
+  )
+    throw Error('升级目标不完整')
   const who = () => JSON.parse(run(['whoami', '--json']))
   let me = who()
   if (!me.loggedIn) {
@@ -79,6 +87,7 @@ export async function deploy(
   const stateFile = join(folder, 'state.json'),
     secretFile = join(folder, 'secrets.json'),
     config = join(folder, 'wrangler.json')
+  if (upgrading && !existsSync(stateFile)) throw Error('找不到升级目标')
   if (!existsSync(stateFile)) {
     if (existsSync(secretFile) || existsSync(config)) throw Error('部署状态不完整，请恢复原始备份')
     writeFileSync(
@@ -94,6 +103,13 @@ export async function deploy(
   const state = read(stateFile)
   if (state.account !== account || !/^bwu-[a-f0-9]{16}$/.test(state.name) || !/^\d+$/.test(state.namespace))
     throw Error('部署状态无效')
+  if (
+    upgrading &&
+    (state.database !== database ||
+      state.name !== new URL(upgradeOrigin).hostname.split('.')[0] ||
+      (state.origin && state.origin !== upgradeOrigin))
+  )
+    throw Error('升级目标不匹配')
   if (!existsSync(secretFile)) {
     if (state.database || existsSync(config)) throw Error('密钥文件缺失，请恢复备份，不能重新生成 PEPPER')
     writeFileSync(
@@ -108,7 +124,7 @@ export async function deploy(
   const name = state.name + '-db'
   const find = () => JSON.parse(cf('d1', 'list', '--json')).find((d) => d.name === name)
   let db = find()
-  if (!db && !state.database) {
+  if (!db && !state.database && !upgrading) {
     cf('d1', 'create', name, '--no-update-config')
     db = find()
   }
@@ -124,12 +140,22 @@ export async function deploy(
     ratelimits: [{ name: 'AUTH_LIMIT', namespace_id: state.namespace, simple: { limit: 15, period: 60 } }],
   })
   cf('d1', 'execute', 'DB', '--config', config, '--remote', '--yes', '--file', join(dir, 'worker/schema.sql'))
-  const out = cf('deploy', '--config', config, '--secrets-file', secretFile)
+  const out = cf(
+    'deploy',
+    '--config',
+    config,
+    ...(upgrading ? ['--keep-vars'] : ['--secrets-file', secretFile]),
+  )
   const origin = out.match(
     new RegExp('https://' + state.name + '[.][a-z0-9-]+[.]workers[.]dev(?=/|\\s|$)'),
   )?.[0]
   if (!origin) throw Error('请在 Cloudflare 控制台启用 workers.dev 子域名后重试')
+  if ((upgradeOrigin && origin !== upgradeOrigin) || (state.origin && state.origin !== origin))
+    throw Error('部署后域名不匹配')
   const setup = (await check(origin)) ? secrets.SETUP : null
+  if (upgrading && setup) throw Error('服务未初始化，停止升级')
+  state.origin = origin
+  save(stateFile, state)
   return { origin, setup, secretFile }
 }
 
@@ -140,6 +166,8 @@ async function main() {
       plan: { type: 'boolean' },
       device: { type: 'boolean' },
       account: { type: 'string' },
+      'upgrade-origin': { type: 'string' },
+      database: { type: 'string' },
     },
   })
   if (!values.apply || values.plan) {
@@ -148,7 +176,7 @@ async function main() {
     )
     return
   }
-  const { origin, setup, secretFile } = await deploy(values)
+  const { origin, setup, secretFile } = await deploy({ ...values, upgradeOrigin: values['upgrade-origin'] })
   console.log('服务已响应', origin)
   if (process.send) process.send({ origin, setup })
   else if (setup) console.log('初始化码在本机文件的 SETUP 字段，勿分享文件：', secretFile)

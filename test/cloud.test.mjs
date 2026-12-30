@@ -80,3 +80,73 @@ test('reject wrong account, swapped or missing D1, lookalike deployment URL', as
   await assert.rejects(deploy({}, options), /D1 实例/)
   assert.equal(state.dbs.length, 0)
 })
+
+import { deployment, serverCommand } from '../cli/server.mjs'
+test('upgrade pins the active Worker, account and database, and does not send secrets', async (t) => {
+  const { options, calls, state } = fixture(t)
+  state.registration = false
+  const { origin } = await deploy({ account: id }, options)
+  const base = options.dir
+  const target = deployment(origin, base)
+  assert.equal(target.database, uuid)
+  assert.equal(deployment('https://another.example.org', base), undefined)
+  const upgrade = { account: id, database: uuid, upgradeOrigin: origin }
+  calls.length = 0
+  await assert.rejects(
+    deploy({ ...upgrade, upgradeOrigin: origin.replace('dev.workers', 'other.workers') }, options),
+  )
+  await assert.rejects(deploy({ ...upgrade, database: uuid.replace(/1$/, '2') }, options))
+  assert.ok(calls.every((call) => call[0] === 'whoami'))
+  const urls = []
+  const request = async (url, init) => {
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.redirect, 'error')
+    urls.push(url)
+    if (url.endsWith('/sync'))
+      return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store' } })
+    return Response.json(
+      url.endsWith('/info')
+        ? { protocol: 1, registration: false }
+        : { environment: { api: origin + '/api', identity: origin + '/identity' } },
+    )
+  }
+  const deps = {
+    base,
+    lang: 'en',
+    request,
+    ask: async () => 'upgrade',
+    print: () => {},
+    deploy: async (args) => {
+      assert.deepEqual(args, ['--account', id, '--upgrade-origin', origin, '--database', uuid])
+      return deploy(upgrade, options)
+    },
+  }
+  await assert.rejects(serverCommand('upgrade', origin, { ...deps, ask: async () => 'no' }), /Canceled/)
+  assert.ok(!calls.some((a) => a[0] === 'deploy'))
+  await serverCommand('upgrade', origin, deps)
+  assert.equal(urls.length, 9)
+  const cmd = calls.find((a) => a[0] === 'deploy')
+  assert.ok(cmd.includes('--keep-vars') && !cmd.includes('--secrets-file'))
+  assert.ok(!calls.some((a) => a[1] === 'create'))
+  state.dbs = []
+  await assert.rejects(deploy(upgrade, options), /D1/)
+  assert.ok(!calls.some((a) => a[1] === 'create'))
+})
+test('doctor rejects incompatible services and unexpected public sync without printing response bodies', async () => {
+  const result = []
+  const opts = {
+    lang: 'en',
+    print: (msg) => result.push(msg),
+    request: async (url) =>
+      Response.json({
+        protocol: 1,
+        registration: false,
+        environment: { api: 'https://example.org/api', identity: 'https://example.org/identity' },
+        private: 'private-fixture',
+      }),
+  }
+  await serverCommand('status', 'https://example.org', opts)
+  assert.deepEqual(result, ['https://example.org · Initialized'])
+  await assert.rejects(serverCommand('doctor', 'https://example.org', opts), /incompatible/)
+  assert.equal(result.length, 1)
+})

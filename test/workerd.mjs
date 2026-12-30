@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { totp } from '../ui/totp.js'
+import { serverCommand } from '../cli/server.mjs'
 import { Vault } from '../ui/client.js'
 import config from '../scripts/cloud-config.json' with { type: 'json' }
 const wrangler = process.env.WRANGLER_BIN || 'wrangler'
@@ -74,6 +75,7 @@ try {
     email = 'test@example.org'
   await v.setup(email, pass, setup)
   await v.unlock(email, pass)
+  await serverCommand('doctor', host, { lang: 'en' })
   await v.save({ type: 1, name: 'Workerd', login: { username: 'sample', password: 'synthetic' } })
   const [item] = await v.list()
   assert.equal(item.login.password, 'synthetic')

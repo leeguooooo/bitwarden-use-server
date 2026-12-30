@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { serverCommand } from './server.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
 import { login, account } from './account.mjs'
 import { language, translator, CliError, describeError } from './language.mjs'
@@ -26,7 +27,8 @@ try {
   process.exit(2)
 }
 const t = translator(lang)
-const [cmd = 'help', ...args] = argv
+let [cmd = 'help', ...args] = argv
+if (cmd === 'server' && ['backup', 'restore'].includes(args[0])) cmd = args.shift()
 let rl,
   muted = true,
   vault
@@ -64,13 +66,17 @@ async function ask(label, secret = false) {
     if (secret) process.stderr.write('\n')
   }
 }
-function deploy() {
+function deploy(options = []) {
   rl?.close()
   rl = null
   return new Promise((resolve, reject) => {
-    const child = fork(fileURLToPath(new URL('../scripts/deploy.mjs', import.meta.url)), ['--apply'], {
-      cwd: fileURLToPath(new URL('../', import.meta.url)),
-    })
+    const child = fork(
+      fileURLToPath(new URL('../scripts/deploy.mjs', import.meta.url)),
+      ['--apply', ...options],
+      {
+        cwd: fileURLToPath(new URL('../', import.meta.url)),
+      },
+    )
     let result
     child.on('message', (data) => {
       if (data.origin) result = data
@@ -132,6 +138,9 @@ function help() {
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log(t('folder') + '  folder list | folder create')
   console.log(t('account') + '  security | change-password | revoke-sessions')
+  console.log(
+    '  server status | server doctor | server upgrade | server backup <JSON> | server restore <JSON>',
+  )
   console.log(t('notice'))
 }
 
@@ -150,6 +159,7 @@ async function main() {
     'review',
   ]
   const ok =
+    (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
     (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
@@ -176,6 +186,7 @@ async function main() {
   } catch {
     throw new CliError(t('setupFirst'))
   }
+  if (cmd === 'server') return serverCommand(args[0], config.origin, { lang, ask, deploy })
   vault = new Vault(config.origin)
   console.error(safe(config.email) + ' · ' + vault.origin)
   let pass = await ask(t('master'), true)

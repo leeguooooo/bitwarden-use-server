@@ -37,3 +37,18 @@ npm run deploy -- --apply
 不要启用带完整 URL 的请求日志。官方客户端可能通过查询参数传入短期访问令牌。连接过期、部署未绑定 EVENTS 或通知失败时，在客户端手动同步。全新部署如需关闭此预览，可在部署前从 scripts/cloud-config.json 移除 durable_objects 与 migrations。已有实例请保留迁移历史。
 
 本地协议测试为 node --test test/notifications.test.mjs。官方扩展实时验证需要在 test/official-browser.mjs 的 Chrome for Testing 环境中额外将 WS_MODULE 指向已安装的 ws 包的 wrapper.mjs 绝对路径。该测试桥模拟 Durable Object 生命周期，仅用于合成数据。
+
+## 管理当前实例
+
+`keytomo server status` 读取当前地址的协议及初始化状态。`keytomo server doctor` 还会检查 API 与登录地址是否指向同一服务、未登录的同步请求是否被拒绝、响应是否禁止缓存。这两条命令不读取条目、不提交主密码，不需要 Cloudflare 登录。
+
+```sh
+keytomo server status
+keytomo server doctor
+keytomo server backup ./before-upgrade.json
+keytomo server upgrade
+```
+
+升级前先安装所需版本的 CLI。升级会用**当前安装包**中的 Worker 和 SQL 更新已有服务，要求当前连接是由本机管理的 workers.dev 地址。CLI 检查账户、部署记录、D1 UUID 和主机，确认后才执行。数据库丢失或身份不一致会停止，不会创建新库，升级不会重新提交 PEPPER 或 SETUP。自定义域名用户需先用原始 workers.dev 地址连接。
+
+`keytomo server backup` 和 `keytomo server restore` 是个人条目加密备份与恢复的兼容入口。它们不会复制主密码、会话或部署密钥，也不替代 D1 整库备份。为新库恢复时，请先用 setup 明确连接新库，再运行 `keytomo server restore ./before-upgrade.json` 查看待恢复数量并确认。部署状态目录需另行加密保管。
