@@ -69,3 +69,20 @@ END;
 CREATE TRIGGER IF NOT EXISTS file_DELETE AFTER DELETE ON files WHEN OLD.data IS NOT NULL BEGIN
  UPDATE entries SET updated=strftime('%Y-%m-%dT%H:%M:%S.000Z',max(julianday('now'),julianday(updated,'+1 second'))) WHERE id=OLD.entry_id;
 END;
+
+-- Stable notification handle. This is never a credential. A refresh changes
+-- the HTTP digests atomically while a live socket retains its initial deadline.
+CREATE TABLE IF NOT EXISTS session_channels (
+ channel TEXT PRIMARY KEY, access TEXT UNIQUE NOT NULL
+);
+INSERT OR IGNORE INTO session_channels SELECT access,access FROM sessions;
+CREATE TRIGGER IF NOT EXISTS channel_added AFTER INSERT ON sessions BEGIN
+ INSERT INTO session_channels(channel,access) VALUES(NEW.access,NEW.access);
+END;
+CREATE TRIGGER IF NOT EXISTS channel_rotated AFTER UPDATE OF access ON sessions BEGIN
+ UPDATE session_channels SET access=NEW.access WHERE access=OLD.access;
+ DELETE FROM recovery_sessions WHERE access=OLD.access;
+END;
+CREATE TRIGGER IF NOT EXISTS channel_closed AFTER DELETE ON sessions BEGIN
+ DELETE FROM session_channels WHERE access=OLD.access;
+END;

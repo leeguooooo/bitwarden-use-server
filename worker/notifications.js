@@ -116,8 +116,8 @@ export class VaultEvents {
         }
         if (dirty && protocol) {
           const user = await this.db
-            .prepare('SELECT owner.id, owner.updated FROM owner JOIN sessions ON access=? AND expires>?')
-            .bind(access, Math.floor(Date.now() / 1000))
+            .prepare('SELECT owner.id, owner.updated FROM owner JOIN sessions ON expires>? JOIN session_channels c ON c.access=sessions.access WHERE c.channel=?')
+            .bind(Math.floor(Date.now() / 1000), access)
             .first()
           if (!user || deadline <= Date.now()) {
             socket.close(1008, 'Expired')

@@ -108,14 +108,7 @@ export async function login(db, secret, u, form, origin) {
     key = await hmac(secret)
   const refresh = form.get('grant_type') === 'refresh_token'
   let recovery = false
-  if (refresh) {
-    const result = await db(
-      'DELETE FROM sessions WHERE refresh=? AND expires>?',
-      await digest(form.get('refresh_token') || ''),
-      now - 604800,
-    ).run()
-    if (!result.meta.changes) throw 401
-  } else {
+  if (!refresh) {
     const email = form.get('username')?.trim().toLowerCase()
     if (form.get('grant_type') !== 'password') throw 401
     await authenticate(key, u, email, form.get('password'))
@@ -151,13 +144,16 @@ export async function login(db, secret, u, form, origin) {
   // No in-flight password or refresh request may create a session after
   // password rotation, MFA enrollment or an explicit revocation.
   const access = await digest(access_token)
-  const issued = await db(
-    'INSERT INTO sessions SELECT ?,?,? FROM owner WHERE stamp=?',
-    access,
-    await digest(refresh_token),
-    now + ttl,
-    u.stamp,
-  ).run()
+  const newRefresh = await digest(refresh_token)
+  const issued = refresh
+    ? await db(
+        'UPDATE sessions SET access=?,refresh=?,expires=? WHERE refresh=? AND expires>? AND EXISTS(SELECT 1 FROM owner WHERE stamp=?)',
+        access,newRefresh,now+ttl,await digest(form.get('refresh_token') || ''),now-604800,u.stamp
+      ).run()
+    : await db(
+        'INSERT INTO sessions SELECT ?,?,? FROM owner WHERE stamp=?',
+        access,newRefresh,now+ttl,u.stamp
+      ).run()
   if (!issued.meta.changes) throw 401
   if (recovery)
     await db(
