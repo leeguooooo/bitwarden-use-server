@@ -8,14 +8,15 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
+import { readImport, importPreview, maxImportBytes } from '../ui/migration.js'
+import { openSync, closeSync, readSync, fstatSync, constants, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { totp } from '../ui/totp.js'
 import { review } from '../ui/review.js'
 import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
 import { Vault, endpoint } from '../ui/client.js'
-import { password, search, preview, migrate } from '../ui/tools.js'
+import { password, search, migrate } from '../ui/tools.js'
 const home = join(homedir(), '.bwu-next')
 const profile = join(home, 'profile.json')
 const argv = process.argv.slice(2)
@@ -136,7 +137,7 @@ function help() {
   console.log('  setup | login | unlock | sync | list | search <' + t('fragment') + '>')
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review')
   console.log('  add [--folder ID] | remove <ID> | generate | logout')
-  console.log('  import <JSON> [--map-folders] | backup <' + t('file') + '> | restore <' + t('file') + '>')
+  console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  run <UUID> -- <' + t('agentPath') + '> [args...]')
   console.log('  attachment list <ID> | attachment upload <ID> <' + t('file') + '>')
   console.log('  attachment download <ID> <FILE_ID> <' + t('file') + '> | attachment remove <ID> <FILE_ID>')
@@ -146,6 +147,30 @@ function help() {
     '  server status | server doctor | server upgrade | server backup <JSON> | server restore <JSON>',
   )
   console.log(t('notice'))
+}
+
+function readExport(path) {
+  let fd, bytes
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+    const stat = fstatSync(fd)
+    if (!stat.isFile() || !stat.size) throw Error()
+    if (stat.size > maxImportBytes) throw new CliError(t('migrationSize'))
+    bytes = new Uint8Array(stat.size + 1)
+    let offset = 0
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset)
+      if (!count) break
+      offset += count
+    }
+    if (offset !== stat.size) throw Error()
+    return bytes.subarray(0, offset)
+  } catch (e) {
+    bytes?.fill(0)
+    throw e instanceof CliError ? e : new CliError(t('input'))
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
 }
 
 async function main() {
@@ -170,11 +195,14 @@ async function main() {
     ['list', 'ls', 'search'].includes(cmd) ||
     (cmd === 'folder' && args.length === 1 && ['list', 'create'].includes(args[0])) ||
     (cmd === 'add' && (args.length === 0 || (args.length === 2 && args[0] === '--folder' && args[1]))) ||
-    (['code', 'get', 'backup', 'restore', 'import', 'remove'].includes(cmd) &&
+    (cmd === 'import' && args[0] && !args[0].startsWith('--') &&
+      args.slice(1).every(flag => ['--map-folders', '--preview'].includes(flag)) &&
+      new Set(args).size === args.length) ||
+    (['code', 'get', 'backup', 'restore', 'remove'].includes(cmd) &&
       args[0] &&
       (args.length === 1 ||
         (args.length === 2 &&
-          ((cmd === 'get' && args[1] === '--reveal') || (cmd === 'import' && args[1] === '--map-folders')))))
+          cmd === 'get' && args[1] === '--reveal')))
   if (!ok) throw new CliError(t('invalid'))
   if (cmd === 'setup') return setup()
   if (cmd === 'generate') {
@@ -296,15 +324,19 @@ async function main() {
     return
   }
   if (cmd === 'import') {
-    let input
+    const bytes = readExport(args[0])
+    let data
     try {
-      input = JSON.parse(readFileSync(args[0], 'utf8'))
-    } catch {
-      throw new CliError(t('input'))
+      data = await readImport(bytes)
+    } finally {
+      bytes.fill(0)
     }
-    const plan = preview(input, items, { folderMode: args.includes('--map-folders') ? 'field' : 'skip' })
+    const plan = importPreview(data, items, { folderMode: args.includes('--map-folders') ? 'field' : 'skip' })
+    console.log(plan.source)
     console.log(t('previewImport', plan.items.length, plan.duplicates, plan.unsupported))
-    if (plan.items.length && (await ask(t('import'))) === 'import')
+    for (const [reason, count] of Object.entries(plan.reasons)) console.log(t('skip_' + reason), count)
+    if (plan.mappedFolders) console.log(t('mappedFolders', plan.mappedFolders))
+    if (!args.includes('--preview') && plan.items.length && (await ask(t('import'))) === 'import')
       console.log(t('imported', await migrate(vault, plan)))
   }
   if (cmd === 'remove') {

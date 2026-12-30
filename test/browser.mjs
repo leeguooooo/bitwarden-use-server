@@ -47,6 +47,29 @@ try {
   })
   await page.click('#yes')
   await page.waitForSelector('.row:has-text("More")')
+  const apple = {
+    name: 'passwords.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Title,URL,Username,Password,Notes,OTPAuth\nPrivate title,https://example.org,user,sample-password,,'),
+  }
+  await page.click('#import')
+  await page.waitForSelector('#migration[open]')
+  assert.match(await page.locator('#migration').innerText(), /1Password/)
+  const picker = page.waitForEvent('filechooser')
+  await page.click('#pickImport')
+  await (await picker).setFiles(apple)
+  await page.waitForSelector('#importReport:visible')
+  assert.equal(await page.locator('#importSource').innerText(), 'Apple Passwords CSV')
+  assert.doesNotMatch(await page.locator('#confirm').innerText(), /Private title|sample-password/)
+  await page.click('#no')
+  assert.equal(await page.locator('.row').count(), 2)
+  await page.setInputFiles('#file', apple)
+  await page.click('#yes')
+  await page.waitForSelector('.row:has-text("Private title")')
+  await page.setInputFiles('#file', apple)
+  await page.waitForSelector('#importReport:visible')
+  assert.equal(await page.locator('#importDuplicates').innerText(), '1')
+  assert.ok(await page.isHidden('#yes'))
+  await page.click('#no')
   await page.setViewportSize({ width: 390, height: 750 })
   await page.fill('#query', 'bob')
   await page.click('.row')
@@ -74,7 +97,7 @@ try {
   await page.click('#lock')
   assert.equal(await page.locator('#rows').innerText(), '')
   await v.unlock(email, pass)
-  assert.equal((await v.list()).length, 2)
+  assert.equal((await v.list()).length, 3)
   console.log('Chromium setup, generate, edit, import, mobile search, lock OK')
 } finally {
   await browser.close()

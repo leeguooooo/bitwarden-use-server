@@ -2,6 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>KeyTomo · Password Manager</title>
     <link rel="stylesheet" href="style.css" />
@@ -65,7 +66,7 @@
             <h3><span data-i18n="tools">工具</span></h3>
             <button id="import" data-icon="import"><span data-i18n="import">导入条目</span></button>
             <button id="connect" data-icon="phone"><span data-i18n="connect">连接设备</span></button>
-            <input id="file" type="file" accept=".json" hidden />
+            <input id="file" type="file" accept=".json,.csv,.1pux,application/json,text/csv" hidden />
           </div>
           <div class="sky"></div>
           <footer>
@@ -227,8 +228,32 @@
         </div>
       </form>
     </dialog>
-    <dialog id="confirm">
+    <dialog id="migration" aria-labelledby="migrationTitle">
+      <h2 id="migrationTitle" data-i18n="migrationTitle">迁移密码库</h2>
+      <p data-i18n="migrationIntro"></p>
+      <dl class="formats">
+        <div><dt data-i18n="migrationApple"></dt><dd>CSV</dd></div>
+        <div><dt>1Password</dt><dd>1PUX v3 · CSV</dd></div>
+        <div><dt>Chrome · Edge · Firefox</dt><dd>CSV</dd></div>
+        <div><dt data-i18n="migrationBitwarden"></dt><dd>JSON</dd></div>
+      </dl>
+      <small data-i18n="migrationLimits"></small>
+      <p data-i18n="migrationLocal"></p>
+      <div class="bar">
+        <button id="cancelImport" data-i18n="cancel"></button>
+        <button class="primary" id="pickImport" data-i18n="migrationChoose"></button>
+      </div>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="prompt">
       <h2 id="prompt"></h2>
+      <div id="importReport" hidden>
+        <p><span data-i18n="migrationType"></span> · <strong id="importSource"></strong></p>
+        <dl class="importStats">
+          <div><dt data-i18n="migrationNew"></dt><dd id="importNew"></dd></div>
+          <div><dt data-i18n="migrationDuplicate"></dt><dd id="importDuplicates"></dd></div>
+          <div><dt data-i18n="migrationSkip"></dt><dd id="importSkipped"></dd></div>
+        </dl>
+      </div>
       <p id="explain"></p>
       <label id="mapLabel" hidden
         ><input type="checkbox" id="folders" /><span data-i18n="mapFolders"

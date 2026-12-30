@@ -1,5 +1,7 @@
 """Drive the CLI via a real pseudo-terminal with a disposable vault and HOME."""
 import os
+import json
+import zipfile
 import re
 import pty
 import secrets
@@ -81,6 +83,22 @@ with tempfile.TemporaryDirectory() as home:
             drive(['attachment', 'remove', item, file_id], auth + [('输入 remove 确认','remove')], '附件已删除')
             drive(['attachment', 'list', item], auth, '没有附件')
             print('CLI attachment round trip OK')
+        if '--account' in sys.argv:
+            csv = Path(home, 'apple.csv')
+            csv.write_text('Title,URL,Username,Password,Notes,OTPAuth\nAppleDemo,https://example.org,user,'+value+',,')
+            drive(['import', str(csv), '--preview'], auth, '拟导入 1 条')
+            drive(['import', str(csv)], auth + [('输入 import 确认','import')], '已导入 1 条')
+            drive(['import', str(csv), '--preview'], auth, '疑似重复 1 条')
+            drive(['get', 'AppleDemo', '--reveal'], auth, value)
+            archive = Path(home, 'vault.1pux')
+            login = dict(categoryUuid='001',state='active',overview=dict(title='OneDemo'),
+                         details=dict(loginFields=[dict(designation='password',fieldType='P',value=value)]))
+            with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
+                z.writestr('export.attributes',json.dumps(dict(version=3)))
+                z.writestr('export.data',json.dumps(dict(accounts=[dict(vaults=[dict(items=[login])])])))
+            drive(['import',str(archive)], auth + [('输入 import 确认','import')], '已导入 1 条')
+            drive(['get','OneDemo','--reveal'], auth, value)
+            print('CLI Apple CSV and 1Password 1PUX import, preview and duplicate detection OK')
         backup_key = secrets.token_hex(16)
         backup = Path(home, 'encrypted.json')
         drive(['server','backup', str(backup)], auth + [('独立备份密码', backup_key), ('确认备份密码', backup_key)], '已备份')

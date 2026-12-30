@@ -37,7 +37,7 @@ export function fixture() {
     const path = req.url.split('?')[0]
     if (!/^\/(api|identity|v1)\//.test(path)) {
       const file = path === '/' ? '/index.html' : path
-      if (!/^\/[a-z0-9]+\.(js|html|css|svg)$/.test(file)) {
+      if (!/^\/[a-z0-9-]+\.(js|html|css|svg)$/.test(file)) {
         res.writeHead(404)
         res.end()
         return

@@ -11,7 +11,8 @@ let paused,
   account = '',
   report = review([])
 import { Vault } from './client.js'
-import { password, search, matches, preview, migrate } from './tools.js'
+import { password, search, matches, migrate } from './tools.js'
+import { readImport, importPreview, maxImportBytes } from './migration.js'
 const $ = (id) => document.getElementById(id)
 function applyLanguage() {
   document.documentElement.lang = locale
@@ -110,6 +111,9 @@ function ask(title, detail, action) {
   })
   $('confirm').onclose = () => {
     $('yes').onclick = null
+    $('importReport').hidden = true
+    for (const id of ['importNew', 'importSource', 'importDuplicates', 'importSkipped']) $(id).textContent = ''
+    $('yes').hidden = false
     $('folders').onchange = null
     $('mapLabel').hidden = true
     $('folders').checked = false
@@ -718,22 +722,27 @@ $('edit').onsubmit = guard(async () => {
   $('editor').close()
   await refresh()
 })
-$('import').onclick = () => $('file').click()
+$('import').onclick = () => {
+  if (vault && !vault.offline) $('migration').showModal()
+}
+$('cancelImport').onclick = () => $('migration').close()
+$('pickImport').onclick = () => $('file').click()
 $('file').onchange = guard(async () => {
   const v = vault,
     file = $('file').files[0]
   $('file').value = ''
-  if (!file) return
-  if (file.size > 20000000) throw Error(t('tooLarge'))
-  const raw = await file.text()
-  if (v !== vault) return
-  let json
+  if (!file || !v || v.offline) return
+  if (file.size > maxImportBytes) throw Error(t('migrationSize'))
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let data
   try {
-    json = JSON.parse(raw)
-  } catch {
-    throw Error(t('badJSON'))
+    if (v !== vault) return
+    data = await readImport(bytes)
+  } finally {
+    bytes.fill(0)
   }
-  let plan = preview(json, items)
+  if (v !== vault) return
+  let plan = importPreview(data, items)
   const labels = {
     invalid: t('invalid'),
     shared: t('shared'),
@@ -749,16 +758,20 @@ $('file').onchange = guard(async () => {
     $('prompt').textContent = t(plan.items.length === 1 ? 'importOne' : 'importTitle', {
       count: plan.items.length,
     })
+    $('importReport').hidden = false
+    $('importSource').textContent = plan.source
+    $('importNew').textContent = plan.items.length
+    $('importDuplicates').textContent = plan.duplicates
+    $('importSkipped').textContent = plan.unsupported
+    $('yes').hidden = !plan.items.length
+    $('yes').textContent = t('migrationSubmit')
+    if (!plan.items.length) $('prompt').textContent = t('migrationNone')
     const reasons = Object.entries(plan.reasons)
       .map(([key, n]) => (labels[key] || key) + ' ' + n)
       .join(locale === 'en' ? ', ' : '、')
-    $('explain').textContent = t('summary', {
-      duplicates: plan.duplicates,
-      skipped: plan.unsupported,
-      mapped: plan.mappedFolders,
-      reasons: reasons ? reasons + (locale === 'en' ? '. ' : '。') : '',
-    })
+    $('explain').textContent = [reasons, plan.mappedFolders ? t('migrationMapped', {count: plan.mappedFolders}) : '', t('migrationLocal')].filter(Boolean).join(' · ')
   }
+  if ($('migration').open) $('migration').close()
   ask('', '', async () => {
     try {
       const count = await migrate(v, plan)
@@ -769,7 +782,7 @@ $('file').onchange = guard(async () => {
   })
   $('mapLabel').hidden = !plan.reasons.folder
   $('folders').onchange = () => {
-    plan = preview(json, items, { folderMode: $('folders').checked ? 'field' : 'skip' })
+    plan = importPreview(data, items, { folderMode: $('folders').checked ? 'field' : 'skip' })
     update()
   }
   update()

@@ -1111,3 +1111,16 @@ article .bar button {
   width: 100%;
   margin-top: 4px;
 }
+
+#migration p, #importReport p { margin: 10px 0; color: var(--dim); }
+#migration small { color: var(--dim); }
+.formats { margin: 18px 0 6px; }
+.formats > div { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.formats dd, .importStats dd { margin: 0; font-weight: 600; }
+.formats dd { color: var(--violet); white-space: nowrap; }
+.importStats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 14px 4px; background: var(--sub); border-radius: 14px; text-align: center; }
+.importStats div + div { border-inline-start: 1px solid var(--line); }
+.importStats dt { font-size: 12px; color: var(--dim); }
+.importStats dd { font-size: 22px; font-variant-numeric: tabular-nums; }
+.importStats div:first-child dd { color: var(--violet); }
+#migration .bar { flex-wrap: wrap; }

@@ -235,10 +235,21 @@ const messages = {
   restore: ['输入 restore 确认新增', 'Type restore to add these items', '追加するには restore と入力'],
   restored: ['已恢复并核验 {0} 条', 'Restored and verified {0} items', '{0} 件を復元し、確認しました'],
   input: [
-    '需要本地 Bitwarden JSON 文件',
-    'Provide a local Bitwarden JSON export',
-    'ローカルの Bitwarden JSON ファイルを指定してください',
+    '请指定可读取的本地 JSON、CSV 或 1PUX 文件',
+    'Specify a readable local JSON, CSV or 1PUX export.',
+    'ローカルの JSON、CSV または 1PUX ファイルを指定してください',
   ],
+  skip_invalid: ['格式不支持', 'Unsupported format', '未対応の形式'],
+  skip_shared: ['组织条目', 'Organization items', '組織の項目'],
+  skip_deleted: ['已删除', 'Deleted', '削除済み'],
+  skip_reprompt: ['需重新验证', 'Reauthentication required', '再認証が必要'],
+  skip_attachment: ['附件', 'Attachments', '添付ファイル'],
+  skip_passkey: ['通行密钥', 'Passkeys', 'パスキー'],
+  skip_folder: ['文件夹', 'Folders', 'フォルダー'],
+  skip_unknown: ['未知字段', 'Unknown fields', '不明なフィールド'],
+  skip_fieldConflict: ['字段重名', 'Duplicate field names', '重複するフィールド名'],
+  migrationSize: ['导出文件过大', 'The export file is too large.', 'ファイルが大きすぎます。'],
+  mappedFolders: ['映射文件夹 {0} 条', 'Folder paths mapped: {0}', 'フォルダー変換 {0} 件'],
   previewImport: [
     '拟导入 {0} 条，疑似重复 {1} 条，暂不支持 {2} 条',
     '{0} items to import, {1} duplicates, {2} unsupported',
@@ -324,6 +335,13 @@ export function translator(lang) {
 
 // Never echo arbitrary server replies, failed input or file contents in the terminal.
 const libraryErrors = new Map([
+  ["请选择可读取的导出文件", ["Choose a readable export file.", "読み取り可能なファイルを選んでください。"]],
+  ["导出文件过大", ["File too large. Use JSON or CSV up to 20 MB, or 1PUX up to 32 MiB.", "ファイルが大きすぎます。JSON・CSV は 20 MB、1PUX は 32 MiB までです。"]],
+  ["无法读取 1PUX，请检查文件完整性并使用版本 3", ["Check that the 1PUX file is intact and uses version 3.", "1PUX ファイルの破損がないか、バージョン 3 かを確認してください。"]],
+  ["导出文件需要使用 UTF-8 编码", ["Use a UTF-8 encoded export.", "UTF-8 で書き出してください。"]],
+  ["CSV 超过导入限制", ["CSV limit exceeded. Use at most 10,000 rows, 64 columns and 64 KiB per row.", "CSV は 10,000 行、64 列、1 行 64 KiB までです。"]],
+  ["无法识别导出格式，请检查 CSV 表头和引号", ["Unrecognized export. Check the CSV header and quotation marks.", "未対応の形式です。CSV の見出しと引用符を確認してください。"]],
+  ['JSON 格式无效', ['Invalid JSON file.', 'JSON ファイルの形式が正しくありません。']],
   [
     '请检查当前主密码和验证码，或重新登录',
     [
