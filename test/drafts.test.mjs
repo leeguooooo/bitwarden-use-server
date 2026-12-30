@@ -131,3 +131,27 @@ test('corrupted storage requires online confirmation bound to the same blob and 
   assert.equal(online.hasDrafts(),false)
   assert.ok(records.has(cache))
 })
+
+test('mixed manual decisions are bound to the reviewed revision and cannot split credentials',async t=>{
+  const {online,remote,off,item,email,pass}=await setup(t)
+  const candidate={...item,name:'local title',notes:'local notes',
+    login:{...item.login,password:crypto.randomUUID()}}
+  await off.drafts().stage(candidate)
+  await remote.save({...item,notes:'remote notes',login:{...item.login,username:'changed account'}})
+  await online.unlock(email,pass)
+  const active=online.drafts()
+  const [first]=await online.list()
+  const [{version,blocked}]=await active.list([first])
+  assert.deepEqual(blocked,['notes','login'])
+  const decisions={notes:'local',login:'remote'}
+  for(const invalid of [{notes:'local'},{...decisions,username:'local'},{...decisions,login:'both'}])
+    await assert.rejects(active.apply(item.id,version,first.revisionDate,invalid))
+  await remote.save({...first,favorite:true})
+  await assert.rejects(active.apply(item.id,version,first.revisionDate,decisions))
+  const [second]=await online.list()
+  await active.apply(item.id,version,second.revisionDate,decisions)
+  const [final]=await remote.list()
+  assert.ok(final.favorite && final.name===candidate.name && final.notes===candidate.notes)
+  assert.ok(final.login.username==='changed account' && final.login.password===item.login.password)
+  assert.equal(online.hasDrafts(),false)
+})

@@ -130,20 +130,27 @@ export function localDrafts(vault, session) {
       return draft.after
     },
     discard,
-    async apply(id,version,revision) {
+    async apply(id,version,revision,choices={}) {
+      const decisions = {...choices}
       if (vault.offline) throw conflict()
       const {rows,check} = await read()
       const draft=unique(rows,id)
       if (!draft || draft.version!==version) throw conflict()
       const current=unique(await vault.list(),id)
       check()
-      const {status}=reconcile(draft,current)
-      if (!['ready','applied'].includes(status) || current?.revisionDate!==revision) throw conflict()
-      if (status==='ready') {
-        await vault.save({...current,...draft.after})
+      const {status,blocked=[]}=reconcile(draft,current)
+      if (status==='missing' || current?.revisionDate!==revision ||
+          Object.keys(decisions).length!==blocked.length ||
+          blocked.some(k=>!['local','remote'].includes(decisions[k]))) throw conflict()
+      const local = draft.fields.filter(k=>decisions[k]!=='remote')
+      if (local.some(k=>!same(current,draft.after,k))) {
+        const merged = {...current}
+        for (const k of local.flatMap(part)) merged[k] = draft.after[k]
+        await vault.save(merged)
         const saved=unique(await vault.list(),id)
         check()
-        if (reconcile(draft,saved).status!=='applied') throw conflict()
+        if (!supported(saved) || saved.key!==draft.key || saved.type!==current.type ||
+            draft.fields.some(k=>!same(saved,merged,k))) throw conflict()
       }
       await discard(id,version)
     },

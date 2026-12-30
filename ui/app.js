@@ -504,36 +504,65 @@ $('draftReview').onclick = guard(async () => {
     section.append(el('h3',draft.name),el('small',new Date(draft.at).toLocaleString(locale)))
     const labels = fields => fields.map(k=>t(k==='fields'?'custom':k)).join(' · ')
     section.append(el('p',t('draftChanges',{fields:labels(draft.fields)})))
-    if (status === 'conflict') section.append(el('p',t('draftConflict',{fields:labels(draft.blocked)})))
+    const choices = new Map()
+    if (status === 'conflict') {
+      section.append(el('p',t('draftConflict',{fields:labels(draft.blocked)})))
+      if (!v.offline) for (const k of draft.blocked) {
+        const label = el('label', labels([k]))
+        const picker = el('select')
+        picker.add(new Option(t('draftChoose'),''))
+        picker.add(new Option(t('draftRemote'),'remote'))
+        picker.add(new Option(t('draftLocal'),'local'))
+        choices.set(k,picker)
+        label.append(picker)
+        section.append(label)
+      }
+    }
     if (status === 'missing') section.append(el('p',t('draftMissing')))
-    const preview = el('pre')
+    const preview = el('div', null, 'draftValues')
     const reveal = button(t('draftReveal'), async event => {
       if (!active() || !event.isTrusted) return
-      if (preview.textContent) {
-        preview.textContent = ''
+      if (preview.childElementCount) {
+        preview.replaceChildren()
         reveal.textContent = t('draftReveal')
         return
       }
       const values = await v.drafts().inspect(id,version)
       if (!active() || !section.isConnected) return
-      preview.textContent = draft.fields.map(k=>labels([k])+'\n'+JSON.stringify(values[k],null,2)).join('\n')
+      const display = x => x == null ? '—' : typeof x === 'string' ? x : JSON.stringify(x,null,2)
+      for (const k of draft.fields) {
+        preview.append(el('strong',labels([k])))
+        if (!v.offline && status!=='missing')
+          preview.append(el('small',t('draftOnlineValue')),el('pre',display(current[k])))
+        preview.append(el('small',t('draftLocalValue')),el('pre',display(values[k])))
+      }
       reveal.textContent = t('draftHide')
     })
     section.append(reveal,preview)
-    const action = (label, operation) => button(t(label), () => {
-      if (!active()) return
-      preview.textContent = ''
+    const action = (label, operation) => button(t(label), event => {
+      if (!active() || !event.isTrusted) return
+      const decision = {}
+      const notes = [draft.name,labels(draft.fields)]
+      if (label==='draftApply') for (const [k,input] of choices) {
+        if (!input.value) {
+          input.focus()
+          return say(t('draftChoose'))
+        }
+        decision[k] = input.value
+        notes.push(labels([k])+' · '+input.selectedOptions[0].text)
+      }
+      preview.replaceChildren()
       reveal.textContent = t('draftReveal')
-      ask(t(label),draft.name+' · '+labels(draft.fields), async () => {
+      ask(t(label),notes.join(' · '), async () => {
         if (!active() || !section.isConnected) return
         $('draftDialog').close()
-        try { await operation() }
+        try { await operation(decision) }
         finally { if (v===vault) await refresh() }
       })
     })
-    if (!v.offline && ['ready','applied'].includes(status)) {
+    if (!v.offline && ['ready','applied','conflict'].includes(status)) {
       section.append(action(status==='applied'?'draftComplete':'draftApply',
-        ()=>v.drafts().apply(id,version,current.revisionDate)))
+        decision=>v.drafts().apply(id,version,current.revisionDate,decision)))
     }
     section.append(action('draftDiscard',()=>v.drafts().discard(id,version)))
     $('draftRows').append(section)

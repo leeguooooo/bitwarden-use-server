@@ -168,6 +168,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
   }
   function eraseAccount(status) {
     const { main, v, live } = view(labels.erase)
+    main.append(element('p',t('draftResetNotice')))
     if (status.canDeleteAccount !== true) {
       main.append(element('p', text('此服务器不支持删除账户，请先更新服务端。',
         'Update this server to enable account deletion.',
@@ -242,6 +243,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const current = field(form, labels.current)
     let confirmation
     if (mode === 'resetAccess') {
+      main.prepend(element('p',t('draftResetNotice')))
       main.prepend(element('p', text(
         '所有成员和访客链接、临时分享、附件下载票据将永久失效。团队变量和个人条目保留。恢复访问需要重新邀请。其他设备上的离线副本和已复制的值仍可使用。',
         'All member and guest links, temporary shares and attachment tickets will stop working permanently. Items and variables stay intact. Invite members again to restore access. Other offline copies and copied values remain usable.',
