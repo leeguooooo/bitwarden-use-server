@@ -312,3 +312,17 @@ test('CLI preview gate rejects non-local configuration before asking for credent
     assert.equal(child.stderr.trim(),translator('en')('recoveryLocal'))
   }
 })
+
+local('new device requires explicit mode, accepts only manual loopback destination and never saves a profile',async t=>{
+  const {profile,file,run,write,calls}=setup(t)
+  const args=['restore',file,'--new-device']
+  write(file,content)
+  await assert.rejects(run(args,restore))
+  assert.deepEqual(calls,[])
+  rmSync(profile)
+  await assert.rejects(run(args,['https://example.invalid',email]))
+  assert.deepEqual(calls,[])
+  await run(args,restore)
+  assert.deepEqual(calls,['client','restore','confirmed','lock'])
+  assert.equal(existsSync(profile),false)
+})

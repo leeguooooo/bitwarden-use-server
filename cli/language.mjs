@@ -402,9 +402,9 @@ const messages = {
   enabled: ['已开启', 'on', '有効'],
   disabled: ['未开启', 'off', '無効'],
   recoveryLocal: [
-    '仅限本机合成演练。需显式设置 KEYTOMO_RECOVERY_PREVIEW=1，使用已有的私有 http://127.0.0.1 配置，禁止代理。',
-    'Synthetic local drill only. Set KEYTOMO_RECOVERY_PREVIEW=1 and use an existing private http://127.0.0.1 profile without a proxy.',
-    'ローカルのテスト専用です。KEYTOMO_RECOVERY_PREVIEW=1 を設定し、プロキシを使わず既存の非公開 http://127.0.0.1 設定を使用してください。',
+    '仅限本机合成演练。需显式设置 KEYTOMO_RECOVERY_PREVIEW=1，只允许 http://127.0.0.1，禁止代理。没有本机配置时仅可用 restore FILE --new-device。',
+    'Synthetic local drill only. Set KEYTOMO_RECOVERY_PREVIEW=1 and use http://127.0.0.1 without a proxy. Without an existing profile use restore FILE --new-device.',
+    'ローカルのテスト専用です。KEYTOMO_RECOVERY_PREVIEW=1 を設定し、プロキシを使わずhttp://127.0.0.1 のみ使用してください。設定がない端末では restore FILE --new-device を使ってください。',
   ],
   recoveryStatus: [
     '本机演练 · 原库恢复 {0}，两步验证 {1}。改密、修改两步验证、重置访问或注销全部会话会使原恢复文件失效。',

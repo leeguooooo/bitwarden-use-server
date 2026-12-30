@@ -17,7 +17,8 @@ const validPath = path => typeof path === 'string' && !!path.trim() && !unsafe.t
 export function recoveryArgs(args) {
   return Array.isArray(args) && (
     (args.length === 1 && ['status','revoke'].includes(args[0])) ||
-    (args.length === 2 && ['enable','restore'].includes(args[0]) && validPath(args[1]))
+    (args.length === 2 && ['enable','restore'].includes(args[0]) && validPath(args[1])) ||
+    (args.length === 3 && args[0]==='restore' && validPath(args[1]) && args[2]==='--new-device')
   )
 }
 
@@ -106,17 +107,21 @@ function savePrivate(path, bytes) {
   return {copy,saved}
 }
 
+function checkedDestination(origin,email) {
+  // Reject host aliases, alternative IP spellings, paths, ports outside the
+  // URL range and any spelling the standard URL parser would canonicalize.
+  check(typeof origin === 'string' && /^http:\/\/127\.0\.0\.1(?::[1-9]\d{0,4})?$/.test(origin) &&
+    new URL(origin).origin === origin)
+  check(typeof email === 'string' && email === email.trim().toLowerCase() && !unsafe.test(email) &&
+    /^[^\s@]+@[^\s@]+$/.test(email))
+  return {origin,email}
+}
+
 function configured(profile) {
   const bytes = readPrivate(localFile(profile))
   try {
     const { origin, email } = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
-    // Reject host aliases, alternative IP spellings, paths, ports outside the
-    // URL range and any spelling the standard URL parser would canonicalize.
-    check(typeof origin === 'string' && /^http:\/\/127\.0\.0\.1(?::[1-9]\d{0,4})?$/.test(origin) &&
-      new URL(origin).origin === origin)
-    check(typeof email === 'string' && email === email.trim().toLowerCase() && !unsafe.test(email) &&
-      /^[^\s@]+@[^\s@]+$/.test(email))
-    return {origin,email}
+    return checkedDestination(origin,email)
   } finally {
     bytes.fill(0)
   }
@@ -152,11 +157,15 @@ export async function recoveryCommand(args, { profile, ask, t, protocol, createV
   }
   let errorKey = 'recoveryLocal'
   try {
-    const {origin,email} = configured(profile)
+    const freshDevice = args[2]==='--new-device'
+    if (freshDevice) check(!lstatSync(profile,{throwIfNoEntry:false}))
+    const {origin,email} = freshDevice
+      ? checkedDestination(await prompt('recoveryOrigin'),(await prompt('recoveryEmail')).trim().toLowerCase())
+      : configured(profile)
     if (file) {
       errorKey = 'recoveryFile'
       path = localFile(file)
-      check(path !== localFile(profile))
+      if (!freshDevice) check(path !== localFile(profile))
       if (command === 'enable') check(!lstatSync(path,{throwIfNoEntry:false}))
       else original = privateFile(lstatSync(path))
     }
@@ -166,8 +175,8 @@ export async function recoveryCommand(args, { profile, ask, t, protocol, createV
     check(vault.origin === origin && !vault.offline)
     if (command === 'restore') {
       // Do not fetch an account or use file-provided routing before confirmation.
-      if (await prompt('recoveryOrigin') !== origin ||
-          (await prompt('recoveryEmail')).trim().toLowerCase() !== email) fail('recoveryMismatch')
+      if (!freshDevice && (await prompt('recoveryOrigin') !== origin ||
+          (await prompt('recoveryEmail')).trim().toLowerCase() !== email)) fail('recoveryMismatch')
       const next = await prompt('newPassword')
       if (next.trim().length < 14) fail('invalidPassword')
       if (await prompt('confirmPassword') !== next) fail('mismatch')

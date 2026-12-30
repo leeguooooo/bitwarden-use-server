@@ -23,6 +23,16 @@ async function body(req, limit = 262144) {
     text += decode.decode(value, { stream: true })
   }
 }
+// Existing notification sockets must also re-check their session after a
+// recovery. Sending this nudge is best effort; the database is authoritative.
+async function notifyChange(env,ctx,ownerId) {
+  if (!env.EVENTS) return
+  const job=Promise.resolve()
+    .then(()=>env.EVENTS.get(env.EVENTS.idFromName(ownerId)).fetch('https://events.local/change',{method:'POST'}))
+    .catch(()=>{})
+  if (ctx) ctx.waitUntil(job)
+  else await job
+}
 async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   const db = (sql, ...args) => (args.length ? env.DB.prepare(sql).bind(...args) : env.DB.prepare(sql))
   db.batch = (statements) => env.DB.batch(statements)
@@ -81,7 +91,10 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   }
   if (['challenge','authorize','complete'].includes(recovery)) {
     if (req.headers.has('authorization')) throw 400
-    return useRecovery(db,env.PEPPER,origin,recovery,JSON.parse(await body(req,4096)))
+    const input=JSON.parse(await body(req,4096))
+    const result=await useRecovery(db,env.PEPPER,origin,recovery,input)
+    if (recovery==='complete') await notifyChange(env,ctx,input.ownerId)
+    return result
   }
   if (m === 'POST' && ['/v1/setup', '/identity/connect/token'].includes(p)) {
     // A setup request received before deletion cannot wait for the owner slot
@@ -185,13 +198,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   }
   const changed = async (promise) => {
     const result = await promise
-    if (m !== 'GET' && env.EVENTS) {
-      const job = Promise.resolve()
-        .then(() => events().fetch('https://events.local/change', { method: 'POST' }))
-        .catch(() => {})
-      if (ctx) ctx.waitUntil(job)
-      else await job
-    }
+    if (m !== 'GET') await notifyChange(env,ctx,u.id)
     return result
   }
   if (m === 'POST' && security) {

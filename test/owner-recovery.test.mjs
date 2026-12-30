@@ -2,6 +2,7 @@
 import test from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 import assert from 'node:assert/strict'
+import worker from '../worker/index.js'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import { totp } from '../ui/totp.js'
@@ -205,7 +206,17 @@ test('P13 keeps the Bitwarden account, encrypted records, attachments, shelf and
   const stored = JSON.stringify(db.prepare('SELECT * FROM owner_recovery').all())
   const next = crypto.randomUUID()
   const clean = device()
+  const signals = []
+  f.env.EVENTS = {
+    idFromName: id => id,
+    get: id => ({fetch: async (url,init) => {
+      signals.push([id,url,init])
+      throw Error('Synthetic notification outage')
+    }}),
+  }
   await f.restore(kit, next, clean)
+  assert.deepEqual(signals,[[before.id,'https://events.local/change',{method:'POST'}]])
+  delete f.env.EVENTS
   assert.equal(f.attempts('complete'), 1)
   assert.equal(count('owner_recovery'), 0)
   for (const table of [
@@ -444,4 +455,16 @@ test('P13 two independently authorized restore attempts can complete only once',
   await assert.rejects(device.unlock(user, first), (e) => e.code !== 'MFA_REQUIRED')
   await device.unlock(user, second, await f.nextCode())
   assert.equal((await recoveryStatus(device)).enabled, false)
+})
+
+test('local preview is never exposed on a hosted origin or to browser requests',async t=>{
+  const {env,url}=await setup(t,{mfa:false})
+  for (const op of ['status','enroll','revoke','challenge','authorize','complete']) {
+    for (const [host,headers] of [['https://example.invalid',{}],[url,{origin:url}]]) {
+      const init=op==='status' ? {headers} : {method:'POST',headers:{...headers,'content-type':'application/json'},body:'{}'}
+      const res=await worker.fetch(new Request(host+'/v1/recovery/'+op,init),env)
+      assert.equal(res.status,404)
+      assert.equal(res.headers.get('cache-control'),'no-store')
+    }
+  }
 })

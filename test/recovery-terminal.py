@@ -70,10 +70,16 @@ with tempfile.TemporaryDirectory() as temp:
         fresh = ('Enter a fresh six-digit',None)
         drive(['enable',str(kit)], auth+[('Type ENABLE','ENABLE'),fresh], 'read back and activated')
         drive(['status'], auth, 'Vault recovery on')
-        drive(['restore',str(kit)], [('original server origin',config['origin']),
+        profile.unlink()
+        profile.parent.rmdir()
+        drive(['restore',str(kit),'--new-device'], [('original server origin',config['origin']),
               ('original account email',config['email']),('New master password',new),
               ('Confirm new master password',new),('Type RESTORE','RESTORE'),fresh], 'Recovery completed')
+        assert not profile.exists()
         assert exchange('verify',new)=='ok'
+        profile.parent.mkdir(mode=0o700)
+        profile.touch(mode=0o600)
+        profile.write_text(json.dumps(config))
         drive(['status'], [('Master password',new),('Authenticator or one-time',None)], 'Vault recovery off')
         print('One-use recovery file, interactive consent, hidden inputs, MFA and original vault verified')
     finally:
