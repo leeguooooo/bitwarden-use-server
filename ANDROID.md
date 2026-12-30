@@ -14,9 +14,29 @@
 
 - 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。
 - 仅接受单窗口、两个可见且声明了自动填充提示的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确字段提示、多步登录或注册页会被跳过。缺少应用包可见性时不会请求全设备应用清单。
-- 不接受网站地址、域名推断、正则、部分路径或仅含包名的绑定。没有对网页实施 Digital Asset Links 互信校验，因此不向网页提供凭据。浏览器请使用单独的浏览器扩展。该服务不提供通行密钥或系统保存回调。
+- 不接受网站地址、域名推断、正则、部分路径或仅含包名的绑定。没有对网页实施 Digital Asset Links 互信校验，因此不向网页提供凭据。浏览器请使用单独的浏览器扩展。该密码填充服务不处理通行密钥或系统保存回调。Android 14 以上可另选下文的系统凭据提供方。
 - 账号选择页加载 APK 内的静态资源，使用项目现有登录和解密模块，不保存密码到磁盘，不复用主窗口会话。只在主帧的固定应用来源接收用户选择。结果使用 [Android 一次性数据集](https://developer.android.com/reference/android/view/autofill/AutofillManager#EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET)。填入后目标应用能够读取明文，因此绑定目标和输入服务器地址时须谨慎。
 
 ## 验证
 
 `node --test test/android-provider.test.mjs` 验证绑定筛选、拒绝错误目标、生成工程权限与静态资源依赖。尚需用两套不同证书的测试包分别检查系统授权、可见性、同包名替换、双账号选择、取消、后台切换、超时、网络故障、无 WebView 兼容功能和一次性填入。此测试不等于 Kotlin 编译通过或平台安全审计。
+
+## Android 14+ 本机通行密钥预览
+
+此功能走 [Android Credential Manager 提供方接口](https://developer.android.com/identity/sign-in/credential-provider)，与 Android 12 的登录项填充分开。Android 13 及以下不会启用通行密钥服务。无需修改服务器或提交应用白名单。先用可删除的测试账号验证，并保留其他登录方式。
+
+1. 在系统的密码和通行密钥设置中主动启用 KeyTomo。测试设备需要录入强生物识别，并支持硬件强制的每次使用验证。
+2. 在支持 Credential Manager 的原生应用中发起创建，选择 KeyTomo。核对目标域名、应用包名和账户，同意查询后再通过系统生物识别。应用仅在用户选择提供方后处理完整请求。
+3. 登录时再次选择 KeyTomo，确认域名和应用，选择本机账户并通过系统验证。查询阶段只显示通用入口，不提前泄露账号列表。没有匹配项时无法登录。
+4. 关闭系统中的 KeyTomo 提供方即可停用。停用、退出 KeyTomo 密码库或清除登录状态不会删除设备密钥。需要移除时，先在网站或应用账户中移除对应通行密钥。当前没有逐条删除本地密钥的界面。卸载或清除应用数据可能使全部本机通行密钥永久不可用。
+
+### 范围与限制
+
+- 仅接受无委托来源、无外部 clientDataHash 的原生调用。拒绝浏览器、WebView 代签、多签名和无有效关联文件的请求。应用需在确切 RP 域名发布 [Digital Asset Links](https://developer.android.com/identity/credential-manager/prerequisites)。每次操作都直接查询 HTTPS 的 /.well-known/assetlinks.json，要求同一条记录包含正确包名、当前证书 SHA-256 和 delegate_permission/common.get_login_creds。查询会向目标域名暴露设备的网络地址。拒绝重定向、非公开或仅 IPv6 地址、不合规 JSON、超时和大于 256 KiB 的结果。只支持受限的 ASCII 域名和内联声明。
+- 只支持 ES256、平台验证器、none 证明，不支持跨设备通行密钥、浏览器委托、PRF、硬件远程证明或同步。每个凭据用 [Android Keystore](https://developer.android.com/privacy-and-security/keystore) 独立生成 P-256 密钥，要求硬件支持。注册前要求强生物识别。登录时系统 [BiometricPrompt.CryptoObject](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.CryptoObject) 授权本次签名，不缓存授权，不导出私钥。
+- 凭据按 Android 用户、原生包名、证书及 RP 隔离，账户元数据在应用私有存储中加密。它们属于当前 Android 用户，独立于 KeyTomo 服务器账号，不进入保险库或备份。共享 Android 用户时，其他已录入的强生物识别也可能获准使用该用户的密钥。设备丢失、重新录入指纹或签名变更后可能需要使用备用方式登录。
+- 当前禁止重复注册同一用户句柄，避免覆盖现有密钥。如果服务端登记中断，可能遗留本地记录，请保留其他登录方式。本预览不适合唯一登录方式或真实敏感账号。
+
+### 额外验收
+
+`node --test test/android-provider.test.mjs` 检查生成工程、版本开关和权限约束。生成的 Android 工程另有 `AssociationTest.kt`，在构建机使用 Gradle 对相应变体运行单元测试。应覆盖同一记录校验、证书替换、跨包名、错误关系和跨声明拼接。还需在授权 Android 14+ 设备上通过自己的测试 RP 验证创建、用户取消、无硬件支持、后台中断、允许及排除列表、清除状态和服务端公钥验签。未做设备验收前不得将静态检查表述为成功签名。
