@@ -2,7 +2,8 @@ export { VaultEvents } from './notifications.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
 import { list, entries } from './entries.js'
-async function body(req) {
+import { folders, folderRoute, fileRoute, downloadTicket } from './storage.js'
+async function body(req, limit = 262144) {
   const reader = req.body?.getReader()
   if (!reader) return ''
   const decode = new TextDecoder()
@@ -11,7 +12,7 @@ async function body(req) {
   for (;;) {
     const { done, value } = await reader.read()
     if (done) return text + decode.decode()
-    if ((size += value.length) > 262144) throw 413
+    if ((size += value.length) > limit) throw 413
     text += decode.decode(value, { stream: true })
   }
 }
@@ -77,6 +78,8 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return {}
   }
+  const ticket = p.match(/^\/api\/download\/([a-f0-9-]{36})$/)
+  if (ticket && m === 'GET') return downloadTicket(db, ticket[1], searchParams.get('ticket'))
   const socket =
     m === 'GET' && p === '/notifications/hub' && req.headers.get('upgrade')?.toLowerCase() === 'websocket'
   const auth =
@@ -100,8 +103,8 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       headers: { Upgrade: 'websocket', access, expires: String(u.expires * 1000) },
     })
   }
-  const write = async (...args) => {
-    const result = await entries(db, u, ...args)
+  const changed = async (promise) => {
+    const result = await promise
     if (m !== 'GET' && env.EVENTS) {
       const job = Promise.resolve()
         .then(() => events().fetch('https://events.local/change', { method: 'POST' }))
@@ -110,6 +113,18 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       else await job
     }
     return result
+  }
+  const write = (...args) => changed(entries(db, u, ...args))
+  const folder = p.match(/^\/(api|v1)\/folders(?:\/([a-f0-9-]{36}))?$/)
+  if (folder) {
+    const input = ['POST', 'PUT'].includes(m) ? JSON.parse(await body(req, 8192)) : {}
+    return changed(folderRoute(db, m, folder[2], input, req.headers.get('if-match'), folder[1] === 'v1'))
+  }
+  const file = p.match(
+    /^\/(v1\/items|api\/ciphers)\/([a-f0-9-]{36})\/(attachments?)(?:\/(v2|[a-f0-9-]{36}))?$/,
+  )
+  if (file && file[3] === (file[1] === 'v1/items' ? 'attachments' : 'attachment')) {
+    return changed(fileRoute(db, req, origin, access, file, body, () => entries(db, u, 'GET', file[2])))
   }
   if (p === '/v1/logout' && m === 'POST') {
     await db('DELETE FROM sessions WHERE access=?', access).run()
@@ -131,7 +146,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     return {
       object: 'sync',
       profile: profile(u),
-      folders: [],
+      folders: await folders(db),
       collections: [],
       policies: [],
       sends: [],
@@ -139,7 +154,6 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       ciphers: await list(db),
       userDecryptionOptions: profile(u).userDecryptionOptions,
     }
-  if (p === '/api/folders') return { data: [], object: 'list', continuationToken: null }
   if (p === '/api/ciphers/create' && m === 'POST') return write(m, null, JSON.parse(await body(req)).cipher)
   const match = p.match(/^\/(api\/ciphers|v1\/items)(?:\/([a-f0-9-]{36}))?$/)
   if (match) {

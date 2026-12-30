@@ -3,10 +3,25 @@ const subtle = crypto.subtle
 const utf8 = new TextEncoder()
 const bytes = (s) => utf8.encode(s)
 export const random = (n) => crypto.getRandomValues(new Uint8Array(n))
-export const base64 = (data) =>
-  Array.from(new Uint8Array(data)).reduce((out, b) => out + String.fromCharCode(b), '')
+export function base64(data) {
+  const input = new Uint8Array(data)
+  const out = []
+  for (let i = 0; i < input.length; i += 8192) out.push(String.fromCharCode(...input.subarray(i, i + 8192)))
+  return out.join('')
+}
 export const b64 = (data) => btoa(base64(data))
-const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+function un64(s) {
+  const raw = atob(s)
+  const result = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i++) result[i] = raw.charCodeAt(i)
+  return result
+}
+function join(iv, ct) {
+  const input = new Uint8Array(iv.length + ct.length)
+  input.set(iv)
+  input.set(ct, iv.length)
+  return input
+}
 async function derive(raw, salt, iterations) {
   const key = await subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits'])
   return new Uint8Array(
@@ -30,7 +45,7 @@ export async function seal(key, data) {
   if (key.length !== 64) throw Error('Invalid key')
   const iv = random(16)
   const ct = new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv }, await aes(key), data))
-  const tag = await sign(await macKey(key.slice(32)), new Uint8Array([...iv, ...ct]))
+  const tag = await sign(await macKey(key.slice(32)), join(iv, ct))
   return '2.' + [iv, ct, tag].map(b64).join('|')
 }
 export async function open(key, s) {
@@ -39,7 +54,7 @@ export async function open(key, s) {
   if (
     rest.length ||
     iv.length !== 16 ||
-    !(await subtle.verify('HMAC', await macKey(key.slice(32)), tag, new Uint8Array([...iv, ...ct])))
+    !(await subtle.verify('HMAC', await macKey(key.slice(32)), tag, join(iv, ct)))
   )
     throw Error('Authentication failed')
   return new Uint8Array(await subtle.decrypt({ name: 'AES-CBC', iv }, await aes(key), ct))
