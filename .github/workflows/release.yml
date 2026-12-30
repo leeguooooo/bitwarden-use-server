@@ -29,6 +29,7 @@ jobs:
         run: |
           npm test
           python3 test/terminal.py
+          python3 test/agent-terminal.py
           python3 test/packaging.py
       - name: Package exact checkout
         env:
@@ -68,6 +69,7 @@ jobs:
           for command in keytomo bwu keytuft; do
             for lang in zh-CN ja en; do
               "$root/bin/$command" --lang "$lang" help | grep -F 'attachment download'
+              "$root/bin/$command" --lang "$lang" help | grep -F 'read kt://'
             done
           done
       - name: Stage files in the existing draft only
@@ -130,9 +132,11 @@ jobs:
           node -p 'process.platform + " " + process.arch'
           for name in bwu keytuft keytomo; do
             "$root/bin/$name" --lang ja help | grep -F 'attachment upload'
+            "$root/bin/$name" generate --words | grep -Eq '^[a-z-]+([.][a-z-]+){5}$'
           done
           "$HOME/.local/bin/keytomo" help >/dev/null
           TEST_KEYTOMO="$root/bin/keytomo" python3 test/terminal.py --account
+          TEST_KEYTOMO="$root/bin/bwu" python3 test/agent-terminal.py
 
   windows-cli:
     if: inputs.verify_draft
@@ -165,6 +169,7 @@ jobs:
           if ($LASTEXITCODE) { throw "Download failed" }
           $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
           if ((Get-Content SHA256SUMS) -cnotcontains "$hash  $asset") { throw "Checksum mismatch" }
+          Remove-Item Env:GH_TOKEN
           Expand-Archive $asset -DestinationPath 'test install'
           $root = Resolve-Path 'test install/keytomo'
           if ((Get-Content "$root/RELEASE")[1] -ne $env:GITHUB_SHA) { throw "Wrong commit" }
@@ -172,6 +177,9 @@ jobs:
           foreach ($command in 'keytomo','keytuft','bwu') {
             $text = & "$root/$command.cmd" --lang en help
             if ($LASTEXITCODE -or -not ($text -match 'archive restore')) { throw "$command help failed" }
+            if (-not ($text -match 'read kt://')) { throw "$command references missing" }
+            $phrase = & "$root/$command.cmd" generate --words
+            if ($LASTEXITCODE -or $phrase -notmatch '^[a-z-]+([.][a-z-]+){5}$') { throw "$command phrase failed" }
             $pin = & "$root/$command.cmd" generate --pin
             if ($LASTEXITCODE -or $pin -notmatch '^[0-9]{6}$') { throw "$command generate failed" }
           }

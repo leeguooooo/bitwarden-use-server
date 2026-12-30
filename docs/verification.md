@@ -203,3 +203,10 @@ BW_EXTENSION=/path/to/unpacked-bitwarden node test/official-browser.mjs
 ### 开发分支的分步登录
 
 [af940d3 的隔离 Chrome 实测](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52820974750)安装扩展后，先检查未授权时无法访问合成页面，再用快捷键打开扩展取得临时权限。测试从扩展页调用填充函数，逐页核对账号、密码和动态码，并拒绝页面变化后的填充。未自动提交表单。此项未覆盖真实网站、逐次点击弹窗按钮或已送审的商店包。
+
+### 开发分支的生成记录、标签和断网重开
+
+- [d68d4ac](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52822862566) 通过 244 项 Node 测试，Chromium 覆盖生成后关闭编辑器、重新打开并恢复、手动清空。定向测试覆盖锁定时取消读写、密文篡改、容量不足和过期。
+- [c14de20](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52823372841) 通过 246 项 Node 测试。Chromium 在合成库内批量添加、改名、删除分层标签。第二次写入模拟返回 409，刷新后只有第一项发生变更。
+- [f2196cc](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52824778808) 使用 Linux 网络命名空间，只启用回环接口。Chromium、Firefox 和 WebKit 先在线保存合成登录项和加密快照，再关停整个站点，在新标签页打开缓存，检查错误主密码被拒、正确密码可只读查看、锁定清空界面、删除快照后不能再离线进入。检查了缓存和浏览器存储中的合成明文标记。未重启浏览器，未覆盖 Safari 真机。
+- [WebKit 对照实验](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52824275699) 中，仅关停服务时通过，叠加 Playwright 的 setOffline 后在导航时报内部错误。保留工作流的 emulate_webkit 选项供复现，原因尚未确定。

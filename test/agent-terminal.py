@@ -17,7 +17,8 @@ master = secrets.token_hex(20)
 
 def drive(argv, steps, success=True, output=None):
     reader, writer = pty.openpty()
-    proc = subprocess.Popen(['node', 'cli/bwu.mjs', '--lang', 'en', *argv],
+    command = [os.environ['TEST_KEYTOMO']] if 'TEST_KEYTOMO' in os.environ else ['node', 'cli/bwu.mjs']
+    proc = subprocess.Popen([*command, '--lang', 'en', *argv],
                             stdin=writer, stdout=writer if output is None else subprocess.PIPE, stderr=writer,
                             env={'PATH': os.environ['PATH'], 'HOME': str(home)})
     os.close(writer)
