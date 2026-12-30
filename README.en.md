@@ -20,6 +20,7 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## On the development branch
 
+- Move an item to Trash from its details or archive it under Folder and attachments. Restore from Settings within 30 days for Trash. Both locations are excluded from regular backups. Older clients and CLI `remove` still delete permanently.
 - Expand Password and PIN options in the login editor or see `keytomo generate --help`. The CLI prints generated values in clear text. Avoid logged sessions.
 - Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
 - Search with `tag:"Work/Project A" type:login is:favorite`. Parent tags include children. Try `title:`, `user:`, `has:file` and the types `note`, `card`, `identity` or `ssh`.

@@ -62,7 +62,7 @@ try {
   }
   for (const bucket of ['archive', 'trash']) {
     await page.locator('.row').filter({ hasText: 'Record 2' }).click()
-    await page.click('.storageAction')
+    if (bucket === 'archive') await page.click('.storageAction')
     await page.getByRole('button', { name: 'Move to ' + bucket, exact: true }).click()
     await page.click('#yes')
     await page.locator('.row').filter({ hasText: 'Record 2' }).waitFor({ state: 'detached' })

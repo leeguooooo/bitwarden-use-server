@@ -14,7 +14,6 @@ const translations = () => ({
   archiveInfo: text('归档后不再参与填充或常规备份。', 'Archived items are excluded from autofill and regular backups.', 'アーカイブは自動入力と通常のバックアップの対象外です。'),
   trashInfo: text('30 天内可恢复。回收站不包含在常规备份中。', 'Restore within 30 days. Trash is excluded from regular backups.', '30 日以内に復元できます。通常のバックアップには含まれません。'),
   moveArchive: text('移到归档', 'Move to archive', 'アーカイブへ移動'),
-  moveTrash: text('移到回收站', 'Move to trash', 'ゴミ箱へ移動'),
   emptyShelf: text('暂无条目', 'No items here', '項目はありません'),
   stored: text('归档日期', 'Archived', '保存日'),
   expires: text('到期日期', 'Expires', '期限'),
@@ -340,18 +339,15 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
-    for (const bucket of ['archive', 'trash']) {
-      const title = bucket === 'archive' ? labels.moveArchive : labels.moveTrash
-      main.append(button(title, () => {
-        if (!live()) return
-        clear()
-        ask(title, bucket === 'archive' ? labels.archiveInfo : labels.trashInfo, async () => {
-          if (v !== getVault()) return
-          await v.shelve(item, bucket)
-          if (v === getVault()) await refresh()
-        })
-      }))
-    }
+    main.append(button(labels.moveArchive, () => {
+      if (!live()) return
+      clear()
+      ask(labels.moveArchive, labels.archiveInfo, async () => {
+        if (v !== getVault()) return
+        await v.shelve(item, 'archive')
+        if (v === getVault()) await refresh()
+      })
+    }))
   }
   async function shelf(bucket) {
     const { main, v, live } = view(labels[bucket])

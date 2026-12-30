@@ -635,9 +635,9 @@ function show(item, selected = true) {
       ),
     )
   const del = glyphButton('trash', t('remove'), () =>
-    ask(t('deletePrompt'), t('irreversible'), async () => {
+    ask(t('deletePrompt'), t('trashWindow'), async () => {
       const v = vault
-      await v.remove(item)
+      await v.shelve(item, 'trash')
       if (v === vault) await refresh()
     }),
   )
