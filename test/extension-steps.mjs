@@ -34,6 +34,7 @@ try {
     const controls={
       '/user':'<input type=email autocomplete=username>',
       '/password':'<input type=password autocomplete=current-password>',
+      '/checkout':'<input autocomplete="billing cc-number"><input autocomplete="cc-csc"><input autocomplete="shipping address-line1">',
       '/otp':'<input type=tel maxlength=6 autocomplete=one-time-code>',
     }
     if (parsed.origin!==origin||!Object.hasOwn(controls,parsed.pathname)||route.request().method()!=='GET')
@@ -75,5 +76,25 @@ try {
   const expected=await totp(seed)
   await fill('otp',await currentTab())
   assert.ok((await target.inputValue('input'))===expected.code)
+  if (process.env.TEST_PERSONAL_FILL==='1') {
+    await target.goto(origin+'/checkout')
+    const prepare=async (item,key)=>extension.evaluateHandle(async ({item,key,tab})=>{
+      const {preparePersonalFill}=await import('./extension.js')
+      return preparePersonalFill(chrome,tab,item,key,()=>true)
+    },{item,key,tab:await currentTab()})
+    const card={type:3,card:{number:'synthetic-number',code:'excluded'}}
+    const stale=await prepare(card,'number')
+    await target.reload()
+    await assert.rejects(stale.evaluate(permit=>permit.confirm()))
+    const values=()=>target.locator('input').evaluateAll(inputs=>inputs.map(i=>i.value))
+    assert.deepEqual(await values(),['','',''])
+    const number=await prepare(card,'number')
+    await number.evaluate(permit=>permit.confirm())
+    assert.deepEqual(await values(),['synthetic-number','',''])
+    const address=await prepare({type:4,identity:{address1:'sample-address',passportNumber:'excluded'}},'address1')
+    await address.evaluate(permit=>permit.confirm())
+    assert.deepEqual(await values(),['synthetic-number','','sample-address'])
+    console.log('Installed extension rejected a same-URL document replacement and isolated billing and shipping inputs')
+  }
   console.log('Installed Chromium extension: keyboard activeTab grant, three isolated inputs and stale URL rejection passed')
 } finally { await context.close() }
