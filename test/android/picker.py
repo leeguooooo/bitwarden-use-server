@@ -3,19 +3,15 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+from snapshot import snapshot
 
 def adb(*args):
-    return subprocess.check_output(['adb', *args], text=True)
-
-def nodes():
-    adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/picker.xml')
-    return list(ET.fromstring(adb('exec-out','cat','/sdcard/picker.xml')).iter('node'))
+    return subprocess.check_output(['adb', *args], text=True, timeout=20)
 
 package = 'org.example.keytomotest'
 for _ in range(8):
     time.sleep(1)
-    ui = nodes()
+    ui = snapshot(adb, windows=True)
     target = [n for n in ui if n.get('text') == 'KeyTomo · '+package]
     if target:
         x,y,u,v = map(int,re.findall(r'\d+',target[0].get('bounds')))
@@ -26,7 +22,7 @@ else:
     raise RuntimeError('No Android autofill offer')
 for _ in range(6):
     time.sleep(1)
-    ui = nodes()
+    ui = snapshot(adb)
     if any(n.get('text') == 'keytomo-app://'+package+'/sha256/'+sys.argv[1] for n in ui):
         print('Autofill service opened the picker with the expected app certificate')
         break
@@ -35,6 +31,6 @@ else:
     raise RuntimeError('No verified app binding in picker')
 adb('shell','input','keyevent','BACK')
 time.sleep(1)
-fields=[n for n in nodes() if n.get('package')==package and n.get('class')=='android.widget.EditText']
+fields=[n for n in snapshot(adb) if n.get('package')==package and n.get('class')=='android.widget.EditText']
 assert len(fields)==2 and all(n.get('text') in ('','Test username','Test password') for n in fields)
 print('Canceled without filling')

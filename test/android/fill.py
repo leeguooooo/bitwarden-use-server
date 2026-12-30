@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
+from snapshot import snapshot
 from pathlib import Path
 
 assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
@@ -15,12 +15,9 @@ assert re.fullmatch(r'https://bwu-[0-9a-f]{16}\.leeguooooo\.workers\.dev',fixtur
 target='org.example.keytomotest'
 picker='com.leeguooooo.bwupreview'
 def adb(*args):
-    return subprocess.check_output(['adb',*args],text=True)
+    return subprocess.check_output(['adb',*args],text=True, timeout=20)
 def ui():
-    adb('shell','uiautomator','dump','--windows','/sdcard/fill.xml')
-    data=adb('exec-out','cat','/sdcard/fill.xml')
-    adb('shell','rm','/sdcard/fill.xml')
-    elements=list(ET.fromstring(data).iter('node'))
+    elements=snapshot(adb, windows=True)
     # Android 15's stock WebView may omit HTML IDs. Match only inside the
     # expected package, using each accessible label and its child text field.
     for parent in elements:

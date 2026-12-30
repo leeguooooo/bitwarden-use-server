@@ -91,6 +91,8 @@ jobs:
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-android-arm64-preview.apk'
           grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
+      - name: Check read-only Android snapshot recovery
+        run: python3 -B test/android/snapshot_test.py
       - name: Boot an isolated Android emulator and inspect initial UI
         env:
           TARGET: ${{ inputs.platform }}
