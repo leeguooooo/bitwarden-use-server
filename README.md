@@ -16,7 +16,7 @@
 
 ## 在终端管理附件
 
-使用 0.2.2 预览版 CLI 或本分支源码。先用 `keytomo list` 查看条目 ID，再用 `keytomo attachment list 条目ID` 查找附件 ID。下载的是明文，请指定新的私有文件路径。删除前需输入 `remove`，没有回收站。
+使用 0.2.2 预览版 CLI 或本分支源码。官方 Bitwarden CLI 下载附件要求 Premium。先用 `keytomo list` 查看条目 ID，再用 `keytomo attachment list 条目ID` 查找附件 ID。下载的是明文，请指定新的私有文件路径。删除前需输入 `remove`，没有回收站。
 
 ```sh
 keytomo attachment upload ITEM_ID ./sample.bin

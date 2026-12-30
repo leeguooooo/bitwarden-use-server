@@ -2,6 +2,10 @@
 
 2026-12-30 的预览验证使用一次性测试账户。除明确注明外，后端为本机 SQLite 适配器。所有客户端均针对同一个个人库接口测试。
 
+## 0.2.2 命令行与服务端
+
+[官方 CLI 2026.11.2 分项测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52726707241/job/163185718355) 使用独立 HOME 和本机 HTTPS 测试库。确认双方创建和解密文件夹，官方 CLI 读取并修改笔记、银行卡、身份条目及其文件夹，KeyTomo 读回核对。编辑带附件的登录项后，KeyTomo 下载的二进制内容仍与原文逐字节一致。官方 CLI 仅验证了附件名，下载受 Premium 限制。该次运行中的 D1 测试因测试变量重名而未启动，完整回归结果见本版发布页。
+
 ## 0.2.1 Android 补丁
 
 [签名 APK](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 对应 002b3dc。服务端仍使用 0.2.0-preview.1。[兼容与安全回归](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52714919772) 通过 65 项测试以及浏览器和服务端集成检查。

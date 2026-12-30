@@ -6,14 +6,15 @@ on:
         description: 'Version tag, e.g. v0.2.2-preview.1'
         required: true
         type: string
-      artifact_only:
-        description: Build a short-lived archive for manual checksum verification
+      verify_draft:
+        description: Check an existing draft without changing its assets
         type: boolean
         default: false
 permissions:
   contents: write
 jobs:
   package:
+    if: '!inputs.verify_draft'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -69,27 +70,18 @@ jobs:
               "$root/bin/$command" --lang "$lang" help | grep -F 'attachment download'
             done
           done
-      - name: Return candidate to the maintainer
-        if: inputs.artifact_only
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: keytomo-candidate
-          path: dist/release/
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
       - name: Stage files in the existing draft only
-        if: '!inputs.artifact_only'
+        if: '!inputs.verify_draft'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
         run: bash scripts/stage-release.sh dist/release/*
 
   installed:
-    if: inputs.artifact_only
-    needs: package
+    if: inputs.verify_draft
+    # GitHub requires write access to see drafts. This job only downloads.
     permissions:
-      contents: read
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -100,20 +92,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: keytomo-candidate
-          path: candidate
+      - name: Fetch the candidate for the exact checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
+          test "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json targetCommitish,isDraft --jq 'select(.isDraft)|.targetCommitish')" = "$GITHUB_SHA"
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --dir candidate
+          if [[ "$(uname -sm)" == 'Linux x86_64' ]]; then
+            gh release download v0.2.0-preview.1 --repo "$GITHUB_REPOSITORY" --dir previous --pattern 'keytomo-linux-x64.tar.gz*'
+            echo '2fd0cae57ad09c84de5a614a45d5b33140b04e284286d6774c0f9302a1179d0d  previous/keytomo-linux-x64.tar.gz' | sha256sum -c -
+          fi
       - name: Install matching binary and exercise it with a disposable vault
         env:
           VERSION: ${{ inputs.version }}
         run: |
           (cd candidate && shasum -a 256 -c SHA256SUMS)
           export HOME="$RUNNER_TEMP/isolated"
+          if [[ -d previous ]]; then
+            KEYTOMO_ASSET_DIR="$PWD/previous" sh candidate/install.sh v0.2.0-preview.1
+            mkdir -p "$HOME/.local/share/keytomo/current/.local/cloud" "$HOME/.bwu-next"
+            printf fixture > "$HOME/.local/share/keytomo/current/.local/cloud/deployment-marker"
+            printf fixture > "$HOME/.bwu-next/profile.json"
+            printf fixture > "$HOME/.local/bin/bwu"
+          fi
           export KEYTOMO_ASSET_DIR="$PWD/candidate"
           sh candidate/install.sh "$VERSION"
           root="$HOME/.local/share/keytomo/current"
           test "$(sed -n '2p' "$root/RELEASE")" = "$GITHUB_SHA"
+          if [[ -d previous ]]; then
+            test "$(cat "$root/.local/cloud/deployment-marker")" = fixture
+            test "$(cat "$HOME/.bwu-next/profile.json")" = fixture
+            test "$(cat "$HOME/.local/bin/bwu")" = fixture
+          fi
           export PATH="$root/runtime:$PATH"
           node -p 'process.platform + " " + process.arch'
           for name in bwu keytuft keytomo; do

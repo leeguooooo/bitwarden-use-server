@@ -85,8 +85,8 @@ try {
   await v.storage().upload(updated, attachment)
   const route = '/api/ciphers/' + item.id
   const raw = await v.request(route)
-  const [file] = raw.attachments
-  const edit = { ...raw, attachments2: { [file.id]: file }, lastKnownRevisionDate: raw.revisionDate, favorite: true }
+  const [metadata] = raw.attachments
+  const edit = { ...raw, attachments2: { [metadata.id]: metadata }, lastKnownRevisionDate: raw.revisionDate, favorite: true }
   await v.request(route, 'PUT', edit)
   await assert.rejects(v.request(route, 'PUT', edit))
   const [entry] = await v.list()
