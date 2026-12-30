@@ -17,7 +17,7 @@ jobs:
           package-manager-cache: false
       - name: Install isolated test tools
         run: |
-          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0 wrangler@4.151.3
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0 ws@8.19.0 wrangler@4.151.3
           {
             echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/tools/node_modules/playwright-core/index.mjs"
             echo "WRANGLER_BIN=$RUNNER_TEMP/tools/node_modules/.bin/wrangler"
@@ -62,4 +62,4 @@ jobs:
           export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
           export BW_EXTENSION="$RUNNER_TEMP/official"
           node test/extension-installed.mjs
-          xvfb-run -a node test/official-browser.mjs
+          WS_MODULE="$RUNNER_TEMP/tools/node_modules/ws/wrapper.mjs" xvfb-run -a node test/official-browser.mjs
