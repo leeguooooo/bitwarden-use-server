@@ -8,7 +8,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, android]
+        options: [all, apple, android, edge]
         default: all
 permissions:
   contents: read
@@ -16,7 +16,7 @@ env:
   VERSION: ${{ inputs.version }}
 jobs:
   apple:
-    if: inputs.platform != 'android'
+    if: inputs.platform == 'apple' || inputs.platform == 'all'
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -58,7 +58,7 @@ jobs:
           xcrun simctl spawn "$device" launchctl list | awk -v pid="${launch##* }" '$1==pid && /bwupreview/ {seen=1} END{exit !seen}'
           echo "KeyTomo iOS simulator: installed, extension embedded, process alive"
   android:
-    if: inputs.platform != 'apple'
+    if: inputs.platform == 'android' || inputs.platform == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -105,3 +105,31 @@ jobs:
           adb shell pidof com.leeguooooo.bwupreview || true
           adb logcat -d -s AndroidRuntime:E | tail -24
           exit 1
+  edge:
+    if: inputs.platform == 'edge' || inputs.platform == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Get the published extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern keytomo-extension.zip
+          grep '  keytomo-extension.zip$' SHA256SUMS | sha256sum -c -
+          unzip -q keytomo-extension.zip -d dist/extension
+      - name: Load the shipped extension in a fresh Edge profile
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/tools/node_modules/playwright-core/index.mjs"
+          CHROME_BIN=$(command -v microsoft-edge || command -v microsoft-edge-stable)
+          export CHROME_BIN
+          "$CHROME_BIN" --version
+          node test/extension-installed.mjs
+          node test/extension-browser.mjs
