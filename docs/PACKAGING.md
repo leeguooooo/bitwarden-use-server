@@ -1,0 +1,43 @@
+# KeyTomo 预览分发
+
+预览包仅用于合成数据测试。发布到 GitHub Releases，不上传 npm。构建、校验与发布分开执行。
+
+## 安装命令行
+
+私有仓库需要 GitHub CLI 已登录且对仓库有读取权限。先确认该版本已经发布，使用实际标签替换示例值。
+
+```sh
+repo=leeguooooo/bitwarden-use-server
+version=v0.1.0-preview.1
+gh release download "$version" --repo "$repo" --pattern install.sh
+sh install.sh "$version"
+"$HOME/.local/bin/keytomo" help
+```
+
+公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。
+
+```sh
+curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.1.0-preview.1/install.sh | sh -s -- v0.1.0-preview.1
+```
+
+- 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
+- 仅安装 `~/.local/bin/keytomo`，保留其他工具的 bwu 命令。每次安装创建独立版本目录，切换 `~/.local/share/keytomo/current`，旧版本仍在 releases 目录。不要在部署过程中升级。
+- 安装版的部署状态和密钥存放在 `~/.local/share/keytomo/.local/cloud`。从源码切换到安装版前，应单独备份并恢复既有部署状态。不可删除该目录后再尝试更新服务。
+- 仅当已验证本地安装包来源时，才可设置 `KEYTOMO_ASSET_DIR` 指定本地资产目录。安装器校验下载包对应的 .sha256，校验失败保留当前版本。同一发布账户下的校验文件不能代替独立签名。
+
+## 生成发布候选
+
+使用独立构建目录，准备 Python 3.10+、Node 24.2+、Git 和 curl。默认通过 git archive 读取当前提交，忽略本地修改。应在准备发布的确切提交上执行。
+
+```sh
+python3 test/packaging.py
+python3 scripts/package.py --version v0.1.0-preview.1
+(cd dist/release && shasum -a 256 -c SHA256SUMS)
+```
+
+- 参数 `--target darwin-arm64` 可以重复传入，省略则生成四个平台的命令行包。指定 `--out` 可更换输出路径，已有目录不会覆盖。
+- 在没有 Git 目录的构建机上，先从指定提交导出干净源码，再传入 `--source-dir . --revision <完整提交 SHA>`。此时提交号由调用者提供。不要对任意工作树使用这个模式。
+- 官方 [Node.js v24.24.0](https://nodejs.org/dist/v24.24.0/) 的四份 tar.gz 在脚本中固定了 [SHA-256](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)。更新时核验官方发布签名与校验表后再更换。可提前将完整官方压缩包放在 `.local/node-cache`，命中缓存仍会验证。
+- 输出目录包含平台命令行包、keytomo-server.tar.gz、keytomo-extension.zip、install.sh、每份文件的 .sha256 和 SHA256SUMS。服务端源码包需要单独安装 Node，附有部署模板与静态页面，不包含账户状态。扩展压缩包根目录有 manifest.json。
+- 归档只读取允许的源码路径，固定条目顺序、时间、权限和归属。比较可重复构建时请使用同一提交、标签、Node、Python 和压缩库版本。分发前解包确认无本地配置和凭据，检查 RELEASE 中的提交号，再用每个目标操作系统实测。
+- GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用只读仓库权限。产物保留 7 天，工作流不会创建标签、发布版本、部署或上传应用商店。

@@ -1,0 +1,46 @@
+name: Package KeyTomo
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag, e.g. v0.1.0-preview.1'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify sources and installer
+        run: |
+          npm test
+          python3 test/terminal.py
+          python3 test/packaging.py
+      - name: Package exact checkout
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 scripts/package.py --version "$VERSION" --revision "$GITHUB_SHA"
+      - name: Check hashes and install the Linux CLI
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          (cd dist/release && sha256sum -c SHA256SUMS)
+          export HOME="$RUNNER_TEMP/installer-home"
+          KEYTOMO_ASSET_DIR="$PWD/dist/release" sh dist/release/install.sh "$VERSION"
+          "$HOME/.local/bin/keytomo" help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keytomo-${{ github.sha }}
+          path: dist/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
