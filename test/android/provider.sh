@@ -20,7 +20,7 @@ keytool -genkeypair -keystore ephemeral.p12 -keyalg RSA -alias fixture -storepas
 hash=$("$build/apksigner" verify --print-certs aligned.apk | awk '/certificate SHA-256 digest:/{print $NF}')
 [[ ${#hash} == 64 ]]
 adb install aligned.apk
-adb shell pm can-package-query com.leeguooooo.bwupreview org.example.keytomotest || true
+
 adb shell pm log-visibility --enable com.leeguooooo.bwupreview || true
 adb shell settings put secure autofill_service com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
 adb shell cmd autofill set log_level verbose
@@ -28,10 +28,11 @@ adb shell settings get secure autofill_service
 sleep 3
 adb shell am start -W -n org.example.keytomotest/.PreviewLogin
 if ! python3 "$here/picker.py" "$hash"; then
-  adb shell pm can-package-query com.leeguooooo.bwupreview org.example.keytomotest || true
+
   adb logcat -d -s AppsFilter | grep -E 'keytomotest|bwupreview' | tail -15 || true
+  adb logcat -d -s KeyTomoProbe
   adb shell dumpsys window windows | grep -Ei 'Autofill|CurrentFocus' || true
   adb shell dumpsys autofill | grep -Ei 'keytomo|fillresponse|session #|dataset|shown|fillui|remote service|Augmented service' | tail -50 || true
-  adb logcat -d -s KeyTomoTest AutofillManagerService AutofillManagerServiceImpl AutofillManager RemoteFillService Session AutofillUI FillUi AndroidRuntime | tail -100
+  adb logcat -d -s KeyTomoProbe KeyTomoTest AutofillManagerService AutofillManagerServiceImpl AutofillManager RemoteFillService Session AutofillUI FillUi AndroidRuntime | tail -100
   exit 1
 fi

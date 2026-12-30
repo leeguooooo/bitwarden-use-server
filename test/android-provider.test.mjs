@@ -55,6 +55,8 @@ test('generated project provider has private one-use picker and protected servic
   install()
   assert.throws(install, /protected/)
   const xml = readFileSync(manifest, 'utf8')
+  assert.match(xml, /<queries><intent><action android:name="android.intent.action.MAIN".*android.intent.category.LAUNCHER/)
+  assert.doesNotMatch(xml, /QUERY_ALL_PACKAGES/)
   assert.match(xml, /android.permission.HIDE_OVERLAY_WINDOWS/)
   assert.match(xml, /android.permission.BIND_AUTOFILL_SERVICE/)
   assert.match(xml, /PickerActivity"[^>]+android:exported="false"/)

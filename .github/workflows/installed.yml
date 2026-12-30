@@ -8,7 +8,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, android, edge]
+        options: [all, apple, android, edge, provider]
         default: all
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
           xcrun simctl spawn "$device" launchctl list | awk -v pid="${launch##* }" '$1==pid && /bwupreview/ {seen=1} END{exit !seen}'
           echo "KeyTomo iOS simulator: installed, extension embedded, process alive"
   android:
-    if: inputs.platform == 'android' || inputs.platform == 'all'
+    if: inputs.platform == 'android' || inputs.platform == 'all' || inputs.platform == 'provider'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -66,6 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Download signed APK and validate release checksum
+        if: inputs.platform != 'provider'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -73,6 +74,8 @@ jobs:
           grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
       - name: Boot an isolated Android emulator and inspect initial UI
+        env:
+          TARGET: ${{ inputs.platform }}
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_USER_HOME="$RUNNER_TEMP/keytomo-android"
@@ -95,6 +98,10 @@ jobs:
             sleep 2
           done
           adb shell getprop ro.product.cpu.abilist
+          if [[ "$TARGET" == provider ]]; then
+            bash test/android/probe.sh
+            exit 0
+          fi
           adb install KeyTomo-*.apk
           adb shell am start -W -n com.leeguooooo.bwupreview/.MainActivity
           for _ in {1..15}; do

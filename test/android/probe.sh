@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Disposable, credential-free harness for the generated provider. Never distributed.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+work="$RUNNER_TEMP/provider-probe"
+mkdir -p "$work/app/src/main"
+export JAVA_HOME="$JAVA_HOME_17_X64"
+export PATH="$JAVA_HOME/bin:$PATH"
+(
+  cd "$work"
+  touch settings.gradle.kts
+  gradle --no-daemon wrapper --gradle-version 8.14.3
+)
+cat > "$work/settings.gradle.kts" <<'GRADLE'
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+include(":app")
+GRADLE
+cat > "$work/app/build.gradle.kts" <<'GRADLE'
+plugins {
+  id("com.android.application") version "8.10.1"
+  id("org.jetbrains.kotlin.android") version "2.1.21"
+}
+android {
+  namespace = "com.leeguooooo.bwupreview"
+  compileSdk = 35
+  defaultConfig {
+    applicationId = "com.leeguooooo.bwupreview"
+    minSdk = 28
+    targetSdk = 35
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
+}
+GRADLE
+echo 'android.useAndroidX=true' > "$work/gradle.properties"
+cat > "$work/app/src/main/AndroidManifest.xml" <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="KeyTomo" android:allowBackup="false" android:usesCleartextTraffic="false"></application>
+</manifest>
+XML
+node --input-type=module - "$work" <<'JS'
+import {installAndroidProvider} from './scripts/android-provider.mjs'
+import {readFileSync, writeFileSync} from 'node:fs'
+const root=process.argv[2]
+installAndroidProvider(root,'src-tauri/android-provider','ui')
+const manifest=root+'/app/src/main/AndroidManifest.xml'
+writeFileSync(manifest,readFileSync(manifest,'utf8').replaceAll('@mipmap/ic_launcher','@android:drawable/ic_lock_lock'))
+const src=root+'/app/src/main/java/dev/keytomo/autofill/Provider.kt'
+const kt=readFileSync(src,'utf8').split('\n').map((line,i)=>{
+ if(i>110)return line
+ return line.replace(/return (false|null)$/,(_,result)=>'return run { android.util.Log.i("KeyTomoProbe","declined at '+(i+1)+'"); '+result+' }')
+}).join('\n').replace('}.getOrNull()\n        if (!signal', '}.onFailure { android.util.Log.i("KeyTomoProbe",it.javaClass.name) }.getOrNull()\n        if (!signal')
+writeFileSync(src,kt)
+JS
+(cd "$work" && ./gradlew --no-daemon --max-workers 2 :app:testDebugUnitTest :app:assembleDebug)
+adb install "$work/app/build/outputs/apk/debug/app-debug.apk"
+bash test/android/provider.sh

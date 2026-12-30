@@ -84,7 +84,7 @@ export function installAndroidProvider(project, source, ui) {
   )
   const permissions = xml.replace(
     '<application',
-    '<uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application',
+    '<queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>\n    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application',
   )
   writeFileSync(
     manifest,
