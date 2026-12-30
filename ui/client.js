@@ -1,4 +1,4 @@
-import { localDrafts, draftId } from './drafts.js'
+import { localDrafts, draftId, withCacheLock } from './drafts.js'
 import { personalStorage, decryptAttachments, encryptAttachment } from './storage.js'
 import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
@@ -261,10 +261,19 @@ export class Vault {
   async changePassword(pass, newPass, code = '') {
     if (typeof newPass !== 'string' || newPass.trim().length < 14) throw Error('新主密码至少 14 个字符')
     if (pass === newPass) throw Error('新旧主密码不能相同')
-    if (this.hasDrafts()) throw Error('请先处理或丢弃本机草稿')
     return this.#change('password', pass, { code }, newPass)
   }
   async #change(action, pass, params, newPass) {
+    const generation=this.#generation
+    const run=()=>{
+      if (generation!==this.#generation) throw Error('已锁定')
+      if (action==='password' && this.hasDrafts()) throw Error('请先处理或丢弃本机草稿')
+      return this.#changeUnderLock(action,pass,params,newPass)
+    }
+    if (!this.#storage || !this.#cacheId || !['password','reset-access','delete'].includes(action)) return run()
+    return withCacheLock(this.#cacheId,run)
+  }
+  async #changeUnderLock(action, pass, params, newPass) {
     if (!this.#token || !this.#key || !this.#email || this.offline) throw Error('请先在线登录')
     const generation = this.#generation
     const email = this.#email
@@ -318,7 +327,7 @@ export class Vault {
       }
       try {
         try { this.#storage.removeItem('kt:generated:v1:' + await cacheId(this.origin, email)) }
-        finally { await this.disableOffline(email,true) }
+        finally { this.#removeCache(await cacheId(this.origin,email),action!=='password') }
       } catch {
         return { ...result, clearOfflineManually: true }
       }
@@ -334,7 +343,7 @@ export class Vault {
       if (!this.#storage || !this.#cacheId || generation!==this.#generation ||
           (!this.offline && (!this.#token || !this.#key))) throw Error('已锁定')
       return {storage:this.#storage, key:this.#cacheKey, cache:this.#cacheId}
-    })
+    }, () => this.#read(false,true))
   }
   async hasOffline(email) {
     try {
@@ -343,8 +352,11 @@ export class Vault {
       return false
     }
   }
-  async disableOffline(email, clearDrafts = false) {
+  async disableOffline(email) {
     const id = await cacheId(this.origin, email)
+    return withCacheLock(id,()=>this.#removeCache(id,false))
+  }
+  #removeCache(id,clearDrafts) {
     if (!this.#storage) throw Error('当前环境无法使用离线缓存')
     if (!clearDrafts && this.#storage.getItem(draftId(id)) != null) throw Error('请先处理或丢弃本机草稿')
     this.#storage.removeItem(id)
@@ -451,7 +463,7 @@ export class Vault {
     if (generation !== this.#generation) throw Error('已锁定')
     return items
   }
-  async #read(enable) {
+  async #read(enable, locked = false) {
     const generation = this.#generation,
       read = ++this.#generationOfRead
     const id = this.#cacheId
@@ -466,21 +478,28 @@ export class Vault {
     if (id && this.#storage && read === this.#generationOfRead) {
       this.cacheError = null
       try {
-        const previous = this.#storage.getItem(id)
-        if (previous && !this.#cacheKey) {
-          this.cacheError = '本次仅更新在线数据，请用主密码重新解锁以更新离线快照'
-        } else if (enable || previous) {
-          const at = new Date().toISOString()
-          const next = await encryptSnapshot(this.#cacheKey, id, items, at)
-          if (
-            generation !== this.#generation ||
-            read !== this.#generationOfRead ||
-            previous !== this.#storage.getItem(id)
-          )
-            throw Error()
-          this.#storage.setItem(id, next)
-          this.cachedAt = at
+        const refreshCache = async () => {
+          if (generation !== this.#generation || read !== this.#generationOfRead) throw Error()
+          const previous = this.#storage.getItem(id)
+          if (previous && !this.#cacheKey) {
+            this.cacheError = '本次仅更新在线数据，请用主密码重新解锁以更新离线快照'
+          } else if (enable || previous) {
+            const pending=this.#storage.getItem(draftId(id))
+            if (pending != null) await decryptSnapshot(this.#cacheKey,draftId(id),pending)
+            const at = new Date().toISOString()
+            const next = await encryptSnapshot(this.#cacheKey, id, items, at)
+            if (
+              generation !== this.#generation ||
+              read !== this.#generationOfRead ||
+              previous !== this.#storage.getItem(id)
+            )
+              throw Error()
+            this.#storage.setItem(id, next)
+            this.cachedAt = at
+          }
         }
+        if (locked) await refreshCache()
+        else await withCacheLock(id,refreshCache)
       } catch {
         if (generation === this.#generation && read === this.#generationOfRead)
           this.cacheError = '离线缓存未更新，请检查本机存储空间和权限'

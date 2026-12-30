@@ -45,12 +45,21 @@ function reconcile(draft,current) {
   if (blocked.length) return {status:'conflict',blocked}
   return {status:changed.length ? 'ready' : 'applied'}
 }
-async function serialize(commit) {
+// Every writer uses the same origin-scoped mutex, including account changes
+// and snapshot updates. Non-browser test/storage adapters run in one process.
+const pending = new Map()
+export async function withCacheLock(cache, operation) {
+  const name = 'kt:offline:' + cache
   if (typeof window !== 'undefined' && globalThis.navigator?.locks?.request)
-    return navigator.locks.request('kt:draft-write', async () => commit())
-  return commit()
+    return navigator.locks.request(name, async () => operation())
+  const current = (pending.get(name) || Promise.resolve()).then(operation)
+  const tail = current.catch(()=>{})
+  pending.set(name, tail)
+  try { return await current }
+  finally { if (pending.get(name)===tail) pending.delete(name) }
 }
-export function localDrafts(vault, session) {
+export function localDrafts(vault, session, readOnline) {
+  const serialize = async operation => withCacheLock(session().cache,operation)
   const unique = (items,id) => {
     const rows = items.filter(i=>i.id===id)
     return rows.length===1 ? rows[0] : null
@@ -79,7 +88,7 @@ export function localDrafts(vault, session) {
           else storage.removeItem(id)
         } catch { throw unavailable() }
       }
-      await serialize(commit)
+      commit()
     }
     return {rows,write,check}
   }
@@ -114,14 +123,8 @@ export function localDrafts(vault, session) {
         ...reconcile(d,unique(items,d.id))}))
     },
     async stage(item,version) {
-      if (!vault.offline) throw conflict()
-      const {rows,write}=await read()
-      const old=unique(rows,item.id)
-      if (old?.version!==version) throw conflict()
-      const base=unique(await vault.list(),item.id)
-      const draft=makeDraft(base,item)
-      if (old && reconcile(old,base).status!=='ready') throw conflict()
-      await write([...rows.filter(r=>r.id!==item.id),draft])
+      const next=structuredClone(item)
+      return serialize(()=>stage(next,version))
     },
     async inspect(id,version) {
       const {rows}=await read()
@@ -129,30 +132,50 @@ export function localDrafts(vault, session) {
       if (!draft || draft.version!==version) throw conflict()
       return draft.after
     },
-    discard,
+    discard:(id,version)=>serialize(()=>discard(id,version)),
     async apply(id,version,revision,choices={}) {
       const decisions = {...choices}
-      if (vault.offline) throw conflict()
-      const {rows,check} = await read()
-      const draft=unique(rows,id)
-      if (!draft || draft.version!==version) throw conflict()
-      const current=unique(await vault.list(),id)
-      check()
-      const {status,blocked=[]}=reconcile(draft,current)
-      if (status==='missing' || current?.revisionDate!==revision ||
-          Object.keys(decisions).length!==blocked.length ||
-          blocked.some(k=>!['local','remote'].includes(decisions[k]))) throw conflict()
-      const local = draft.fields.filter(k=>decisions[k]!=='remote')
-      if (local.some(k=>!same(current,draft.after,k))) {
-        const merged = {...current}
-        for (const k of local.flatMap(part)) merged[k] = draft.after[k]
-        await vault.save(merged)
-        const saved=unique(await vault.list(),id)
-        check()
-        if (!supported(saved) || saved.key!==draft.key || saved.type!==current.type ||
-            draft.fields.some(k=>!same(saved,merged,k))) throw conflict()
-      }
-      await discard(id,version)
+      return serialize(()=>apply(id,version,revision,decisions))
     },
+  }
+  async function stage(item,version) {
+    if (!vault.offline) throw conflict()
+    const {rows,write}=await read()
+    const old=unique(rows,item.id)
+    if (old?.version!==version) throw conflict()
+    // Another tab may have replaced the snapshot with a new master key.
+    // Never write a draft that the current snapshot can no longer open.
+    const {cache,key,storage}=session()
+    const snapshot=storage.getItem(cache)
+    if (!snapshot) throw conflict()
+    const {items}=await decryptSnapshot(key,cache,snapshot)
+    const base=unique(items,item.id)
+    const draft=makeDraft(base,item)
+    if (old && reconcile(old,base).status!=='ready') throw conflict()
+    await write([...rows.filter(r=>r.id!==item.id),draft])
+  }
+  async function apply(id,version,revision,decisions) {
+    if (vault.offline) throw conflict()
+    const {rows,check} = await read()
+    const draft=unique(rows,id)
+    if (!draft || draft.version!==version) throw conflict()
+    const current=unique(await readOnline(),id)
+    check()
+    const {status,blocked=[]}=reconcile(draft,current)
+    if (status==='missing' || current?.revisionDate!==revision ||
+        Object.keys(decisions).length!==blocked.length ||
+        blocked.some(k=>!['local','remote'].includes(decisions[k]))) throw conflict()
+    const local = draft.fields.filter(k=>decisions[k]!=='remote')
+    if (local.some(k=>!same(current,draft.after,k))) {
+      const merged = {...current}
+      for (const k of local.flatMap(part)) merged[k] = draft.after[k]
+      await vault.save(merged)
+      check()
+      const saved=unique(await readOnline(),id)
+      check()
+      if (!supported(saved) || saved.key!==draft.key || saved.type!==current.type ||
+          draft.fields.some(k=>!same(saved,merged,k))) throw conflict()
+    }
+    await discard(id,version)
   }
 }

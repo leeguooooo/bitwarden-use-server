@@ -155,3 +155,70 @@ test('mixed manual decisions are bound to the reviewed revision and cannot split
   assert.ok(final.login.username==='changed account' && final.login.password===item.login.password)
   assert.equal(online.hasDrafts(),false)
 })
+
+test('password change and a save from an older tab cannot both claim success',async t=>{
+  const {online,off,item,email,pass,records,cache}=await setup(t)
+  await online.unlock(email,pass)
+  const entered=Promise.withResolvers(),release=Promise.withResolvers()
+  const request=online.request.bind(online)
+  t.mock.method(online,'request',async (...args)=>{
+    if(args[0]==='/v1/security/password'){
+      entered.resolve()
+      await release.promise
+    }
+    return request(...args)
+  })
+  const change=online.changePassword(pass,crypto.randomUUID())
+  await entered.promise
+  const pending=off.drafts().stage({...item,notes:'edit from another window'})
+  const rejected=assert.rejects(pending)
+  release.resolve()
+  await change
+  await rejected
+  assert.equal(records.has(cache),false)
+  assert.equal(records.has(draftId(cache)),false)
+})
+
+test('remote password rotation leaves the previous encrypted draft and matching offline snapshot recoverable',async t=>{
+  const {online,off,remote,item,email,pass,records,cache}=await setup(t)
+  const notes=crypto.randomUUID(),next=crypto.randomUUID()
+  await off.drafts().stage({...item,notes})
+  await off.lock()
+  const old=[records.get(cache),records.get(draftId(cache))]
+  await remote.changePassword(pass,next)
+  await online.unlock(email,next)
+  await online.list()
+  assert.ok(online.cacheError)
+  assert.deepEqual([records.get(cache),records.get(draftId(cache))],old)
+  await off.unlockOffline(email,pass)
+  const [draft]=await off.drafts().list(await off.list())
+  assert.ok((await off.drafts().inspect(item.id,draft.version)).notes===notes)
+  await off.drafts().discard(item.id,draft.version)
+  await online.list()
+  assert.notEqual(records.get(cache),old[0])
+  await assert.rejects(off.drafts().stage({...item,notes:'stale writer'}))
+  assert.equal(records.has(draftId(cache)),false)
+})
+
+test('concurrent discard waits for a submitted draft and never reports a false cancellation',async t=>{
+  const {online,off,item,email,pass,remote}=await setup(t)
+  const notes=crypto.randomUUID()
+  await off.drafts().stage({...item,notes})
+  await online.unlock(email,pass)
+  const [draft]=await online.drafts().list(await online.list())
+  const save=online.save.bind(online)
+  const entered=Promise.withResolvers(),release=Promise.withResolvers()
+  t.mock.method(online,'save',async row=>{
+    entered.resolve()
+    await release.promise
+    return save(row)
+  })
+  const apply=online.drafts().apply(item.id,draft.version,item.revisionDate)
+  await entered.promise
+  const cancel=assert.rejects(off.drafts().discard(item.id,draft.version),/重新核对/)
+  release.resolve()
+  await apply
+  await cancel
+  assert.ok((await remote.list())[0].notes===notes)
+  assert.equal(online.hasDrafts(),false)
+})
