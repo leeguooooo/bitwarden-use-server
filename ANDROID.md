@@ -10,6 +10,10 @@
 4. 在 KeyTomo 建立单独的测试登录项，在网址字段中粘贴核对过的完整绑定地址。格式为 `keytomo-app://org.example.app/sha256/<64位小写十六进制证书摘要>`。不自动为网站已有账号创建关联。
 5. 回到目标应用重新发起填充，输入自己的 HTTPS 密码库根地址、邮箱、主密码和已启用的第二因素。只有精确绑定的账号可以选择。再次核对包名和账号，确认后才交给系统填入。不会替你提交表单。
 
+## 应用可见性
+
+从 Android 0.2.1 起，KeyTomo 声明可查询带 MAIN / LAUNCHER 入口的应用，以便系统发起自动填充时核对目标包名和签名证书。不会请求 QUERY_ALL_PACKAGES，不枚举应用列表，也不会把安装列表发给服务器。无法获取签名时，KeyTomo 不提供账号。
+
 ## 保护范围
 
 - 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。

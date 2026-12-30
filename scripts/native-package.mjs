@@ -104,7 +104,9 @@ export async function pack(platform) {
     )
     run('tar', 'xf', 'inputs.tar')
     const config = JSON.parse(readFileSync(join(tmp, 'src-tauri/tauri.conf.json')))
-    const version = config.version
+    const version = platform === 'android'
+      ? JSON.parse(readFileSync(join(tmp,'src-tauri/tauri.android.conf.json'))).version
+      : config.version
     if (!/^\d+\.\d+\.\d+([.-][A-Za-z0-9.-]+)?$/.test(version)) throw Error('Unsupported version')
     const lock = join(tmp, 'src-tauri/Cargo.lock')
     const original = readFileSync(lock)
