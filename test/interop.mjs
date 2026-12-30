@@ -79,6 +79,55 @@ try {
     await bw('create', 'item', Buffer.from(JSON.stringify(item)).toString('base64'))
     assert.equal((await v.list()).find((i) => i.name === 'Official')?.login.password, 'other-test')
     console.log('bw bidirectional OK')
+    const encode = (data) => Buffer.from(JSON.stringify(data)).toString('base64')
+    const storage = v.storage()
+    const folder = await storage.createFolder('旅行/出張')
+    await bw('sync')
+    assert.equal(JSON.parse(await bw('get', 'folder', folder.id)).name, folder.name)
+    const created = JSON.parse(await bw('create', 'folder', encode({ name: 'Receipts' })))
+    assert.equal((await storage.folders()).find((f) => f.id === created.id)?.name, 'Receipts')
+    console.log('bw folder creation and decryption OK')
+
+    for (const [sample, field, key] of [
+      [{ type: 2, name: 'Notes', notes: '備忘録', secureNote: { type: 0 } }, 'secureNote', 'type'],
+      [{ type: 3, name: 'Test card', card: { cardholderName: 'Example', expMonth: '12' } }, 'card', 'cardholderName'],
+      [{ type: 4, name: 'Profile', identity: { firstName: 'テスト', city: '東京' } }, 'identity', 'city'],
+    ]) {
+      const saved = await v.save({ ...sample, folderId: folder.id })
+      await bw('sync')
+      const copy = JSON.parse(await bw('get', 'item', saved.id))
+      assert.equal(copy.type, sample.type)
+      assert.equal(copy.folderId, folder.id)
+      assert.equal(copy[field][key], sample[field][key])
+      if (sample.notes) assert.equal(copy.notes, sample.notes)
+      copy.folderId = created.id
+      copy.notes = 'Updated via official CLI'
+      await bw('edit', 'item', copy.id, encode(copy))
+      const changed = (await v.list()).find((entry) => entry.id === copy.id)
+      assert.equal(changed.folderId, created.id)
+      assert.equal(changed.notes, copy.notes)
+      assert.equal(changed[field][key], sample[field][key])
+      console.log('bw round trip OK for type', sample.type)
+    }
+
+    const target = () => v.list().then((items) => items.find((entry) => entry.name === 'Official'))
+    const data = Uint8Array.from([0, 1, 2, 127, 128, 255])
+    const parent = await target()
+    await storage.upload(parent, new File([data], 'report.bin'))
+    await bw('sync')
+    const [file] = JSON.parse(await bw('get', 'item', parent.id)).attachments
+    assert.equal(file.fileName, 'report.bin')
+    const downloaded = join(dir, 'downloaded.bin')
+    await bw('get', 'attachment', file.id, '--itemid', parent.id, '--output', downloaded)
+    assert.deepEqual(new Uint8Array(readFileSync(downloaded)), data)
+    console.log('bw attachment download and decryption OK')
+    await bw('create', 'attachment', '--file', downloaded, '--itemid', parent.id)
+    const updated = await target()
+    const uploaded = updated.attachments.find((entry) => entry.fileName === 'downloaded.bin')
+    assert.ok(uploaded)
+    assert.deepEqual(new Uint8Array(await storage.download(updated, uploaded)), data)
+    console.log('bw attachment upload and KeyTomo decryption OK')
+    if (!process.argv.includes('--bwu')) await bw('logout')
   }
   if (process.argv.includes('--bwu')) {
     const pin = join(dir, 'pin')

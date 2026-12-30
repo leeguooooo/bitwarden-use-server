@@ -44,7 +44,10 @@ export function fixture() {
       }
       return
     }
-    const request = new Request('http://127.0.0.1:' + server.address().port + req.url, {
+    // Interop also mounts this handler on an ephemeral loopback TLS listener.
+    // Issue download tickets for that listener, never for a supplied Host header.
+    const scheme = req.socket.encrypted ? 'https' : 'http'
+    const request = new Request(scheme + '://127.0.0.1:' + req.socket.localPort + req.url, {
       method: req.method,
       headers: req.headers,
       body: ['GET', 'HEAD'].includes(req.method) ? null : req,
