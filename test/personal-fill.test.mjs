@@ -33,7 +33,7 @@ test('unsupported and restricted fields never reach the page',async()=>{
   const identity={type:4,identity:{phone:'synthetic',address1:'sample',passportNumber:'excluded',
     ssn:'excluded',email:'invalid\ntext',username:'excluded',licenseNumber:'excluded'}}
   assert.deepEqual(personalFields(identity).map(x=>x.token),['address-line1','tel'])
-  for(const patch of [{reprompt:1},{viewPassword:false},{organizationId:'team'},{deletedDate:'past'}])
+  for(const patch of [{reprompt:1},{viewPassword:false},{organizationId:'team'},{collectionIds:['team']},{viewPassword:0},{deletedDate:'past'}])
     assert.deepEqual(personalFields({...identity,...patch}),[])
   for(const key of ['brand','constructor','__proto__','ssn']) {
     const f=setup()

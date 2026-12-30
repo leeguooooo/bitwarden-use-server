@@ -115,7 +115,9 @@ const addressPurposes = {
   phone:'tel', email:'email',
 }
 export function personalFields(item) {
-  if (!item || item.reprompt || item.organizationId || item.viewPassword===false || item.deletedDate) return []
+  if (!item || (item.reprompt!=null && item.reprompt!==0) || item.organizationId!=null ||
+      (item.collectionIds!=null && (!Array.isArray(item.collectionIds) || item.collectionIds.length)) ||
+      (item.viewPassword!=null && item.viewPassword!==true) || item.deletedDate!=null) return []
   const source=item.type===3?item.card:item.type===4?item.identity:null
   if (!source || typeof source!=='object' || Array.isArray(source)) return []
   const allowed=item.type===3?cardPurposes:addressPurposes

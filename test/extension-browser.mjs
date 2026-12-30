@@ -115,7 +115,7 @@ try {
       async unlock(){}
       async list(){
         return ['alice','bob'].map(name=>({id:name,type:1,name:'Account',login:{
-          username:name,password:'fake-'+name,totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri:'https://example.test/'}]}})).concat([{id:'card',type:3,name:'Synthetic card',card:{number:'fake-number',code:'excluded-csc'}}])
+          username:name,password:'fake-'+name,totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri:'https://example.test/'}]}})).concat([{id:'card',type:3,name:'Synthetic card',card:{number:'fake-number',code:'excluded-csc'}},{id:'identity',type:4,name:'Synthetic address',identity:{address1:'sample-address',passportNumber:'excluded-passport'}}])
       }
       lock(){}
     }`
@@ -170,6 +170,7 @@ try {
   const steps=await popup.evaluate(()=>window.calls.slice(2))
   assert.deepEqual(steps.slice(0,3),[[url,'','','username',true],[url,'bob','','username',false],[url,'','','otp',true]])
   assert.deepEqual(steps[3],[url,'','287082','otp',false,60000])
+  await popup.click('#detail .back')
   await popup.locator('.row').filter({hasText:'Synthetic card'}).click()
   await popup.click('.personalFill summary')
   const choose=popup.locator('.personalFill button').filter({hasText:'卡号'})
@@ -187,6 +188,16 @@ try {
   assert.deepEqual(await popup.evaluate(()=>window.calls.slice(6)),[
     [url,'','','field:cc-number',true],[url,'','','field:cc-number',true],
     [url,'','fake-number','field:cc-number',false]])
+  await popup.click('#detail .back')
+  await popup.locator('.row').filter({hasText:'Synthetic address'}).click()
+  await popup.click('.personalFill summary')
+  assert.equal(await popup.locator('.personalFill button').count(),1)
+  await popup.click('.personalFill button')
+  await popup.waitForSelector('#confirm[open]')
+  await popup.click('#yes')
+  await popup.waitForFunction(()=>window.calls.length===11)
+  assert.deepEqual(await popup.evaluate(()=>window.calls.slice(9)),[
+    [url,'','','field:address-line1',true],[url,'','sample-address','field:address-line1',false]])
   await popup.click('#settings')
   await popup.click('#pinProfile')
   await popup.waitForFunction(() => document.querySelector('#profileSelect').options.length === 2)
