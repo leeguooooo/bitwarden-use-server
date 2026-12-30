@@ -428,6 +428,7 @@ async function main() {
     }
     const plan = await compareDocuments(vault, importPreview(data, items, { folderMode: args.includes('--map-folders') ? 'field' : 'skip' }), items)
     console.log(plan.source)
+    if (plan.attached) console.log(t('migrationAttached',plan.attached,plan.attachedBytes))
     if (plan.documents) console.log(t('migrationDocs', plan.documents, plan.documentBytes))
     console.log(t('previewImport', plan.items.length, plan.duplicates, plan.unsupported))
     for (const [reason, count] of Object.entries(plan.reasons)) console.log(t('skip_' + reason), count)

@@ -1,5 +1,5 @@
 import { previousImport } from './onepux.js'
-import { documentFor, attachDocument } from './import-documents.js'
+import { documentFor, attachmentsFor, filesFor, transferFiles } from './import-documents.js'
 export { generatePassword as password } from './generate.js'
 export function matches(item, url) {
   if (!url || item?.type !== 1 || item.reprompt || !Array.isArray(item.login?.uris)) return false
@@ -223,11 +223,8 @@ export function preview(json, current, { folderMode = 'skip' } = {}) {
       entry.fields ??= []
       entry.fields.push({ type: 0, name: 'Bitwarden folder', value: folders.get(item.folderId) })
     }
-    const doc = documentFor(item)
-    // Binary comparisons require a download. Defer only documents to the
-    // async preview, and keep the bytes out of JSON and the item codec.
-    if (doc) {
-      attachDocument(entry,doc.name,doc.bytes)
+    if (filesFor(item).length) {
+      transferFiles(item,entry)
       plan.items.push(entry)
       continue
     }
@@ -243,66 +240,104 @@ export function preview(json, current, { folderMode = 'skip' } = {}) {
   }
   return plan
 }
-function docKey(entry, fileName) {
-  return JSON.stringify([fingerprint(entry),fileName])
+const filePlans=new WeakMap()
+function docKey(entry,names) {
+  return JSON.stringify([fingerprint(entry),names.sort()])
 }
-
 async function contentId(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
     value=>value.toString(16).padStart(2,'0')).join('')
 }
+// Include each name and digest together, with multiplicity. ZIP order and
+// database order need not agree, even when two files have the same name.
+async function fileKey(item,download) {
+  const pairs=[]
+  const files=download?item.attachments:filesFor(item)
+  for (const file of files) {
+    const bytes=download?await download(item,file):file.bytes
+    try { pairs.push(JSON.stringify([download?file.fileName:file.name,await contentId(bytes)])) }
+    finally { if (download) bytes.fill(0) }
+  }
+  return docKey(item,pairs)
+}
 
-export async function compareDocuments(vault, plan, current) {
-  const wanted = new Set()
+export async function compareDocuments(vault,plan,current) {
+  const wanted=new Set()
   for (const item of plan.items) {
-    const doc=documentFor(item)
-    if (doc) wanted.add(docKey(item,doc.name))
+    const files=filesFor(item)
+    if (files.length) wanted.add(docKey(item,files.map(file=>file.name)))
   }
   if (!wanted.size) return plan
-  const seen = new Set()
+  const active=vault.backupSession?.()
+  const seen=new Set()
   for (const item of current) {
-    if (item.attachments?.length!==1 || item.reprompt || item.organizationId || item.viewPassword===false) continue
-    const file=item.attachments[0]
-    const key=docKey(item,file.fileName)
-    if (!wanted.has(key)) continue
-    const bytes=await vault.storage().download(item,file)
-    try { seen.add(key+' '+await contentId(bytes)) } finally { bytes.fill(0) }
+    if (!item.attachments?.length || item.reprompt || item.organizationId || item.viewPassword===false) continue
+    if (!wanted.has(docKey(item,item.attachments.map(f=>f.fileName)))) continue
+    seen.add(await fileKey(item,(row,file)=>vault.storage().download(row,file)))
   }
-  const items=[]
-  let documents=0, documentBytes=0
+  const items=[], approved=new Map()
+  let documents=0,documentBytes=0,attached=0,attachedBytes=0
   for (const item of plan.items) {
-    const doc=documentFor(item)
-    if (doc) {
-      const key=docKey(item,doc.name)+' '+await contentId(doc.bytes)
+    if (filesFor(item).length) {
+      const key=await fileKey(item)
       if (seen.has(key)) continue
       seen.add(key)
-      documents++
-      documentBytes+=doc.bytes.length
+      approved.set(item,key)
+      const doc=documentFor(item)
+      if (doc) { documents++; documentBytes+=doc.bytes.length }
+      for (const file of attachmentsFor(item)) { attached++; attachedBytes+=file.bytes.length }
     }
     items.push(item)
   }
-  return {...plan,items,documents,documentBytes,duplicates:plan.duplicates+plan.items.length-items.length}
+  const result={...plan,items,documents,documentBytes,attached,attachedBytes,
+    duplicates:plan.duplicates+plan.items.length-items.length}
+  filePlans.set(result,{vault,active,approved})
+  return result
 }
 
-export async function migrate(vault, plan) {
+export async function migrate(vault,plan) {
   if (!plan.items.length) return 0
+  const approval=filePlans.get(plan)
+  const invalid=()=>{ throw Error('导入预览已失效，请重新预览') }
+  const check=()=>{ if (approval && (approval.vault!==vault || (approval.active && !approval.active()))) invalid() }
+  check()
+  if (plan.documents!==undefined || plan.items.some(i=>filesFor(i).length)) {
+    if (!approval) invalid()
+    const rows=plan.items.filter(i=>filesFor(i).length)
+    if (rows.length!==approval.approved.size) invalid()
+    for (const item of rows) if (approval.approved.get(item)!==await fileKey(item)) invalid()
+  }
   const current=await vault.list()
   const seen=new Set(current.map(fingerprint))
   const pending=await compareDocuments(vault,plan,current)
+  check()
+  if (pending.attached) {
+    let capability
+    try { capability=await vault.request('/v1/attachment-sets') } catch { /* No unsafe fallback. */ }
+    if (capability?.protocol!=='attachment-set-v1' || !Number.isSafeInteger(capability.maxManifestBytes) ||
+        pending.items.some(i=>filesFor(i).length*39+1>capability.maxManifestBytes))
+      throw Error('导入附件前请升级服务端和数据库，然后重新预览')
+  }
   let saved=0
   for (const item of pending.items) {
-    if (problem(item) || item.folderId != null) throw Error('导入预览已失效，请重新预览')
-    const doc=documentFor(item)
+    check()
+    if (problem(item) || item.folderId!=null) invalid()
+    const files=filesFor(item)
     const key=fingerprint(item)
-    if (!doc && seen.has(key)) continue
+    if (!files.length && seen.has(key)) continue
     try {
-      if (doc) {
-        const row=await vault.saveDocument(project(item),new File([doc.bytes],doc.name))
-        if (!row.id || row.attachments?.length!==1) throw Error()
-        const restored=await vault.storage().download(row,row.attachments[0])
-        try {
-          if (restored.length!==doc.bytes.length || !restored.every((byte,i)=>byte===doc.bytes[i])) throw Error()
-        } finally { restored.fill(0) }
+      if (files.length) {
+        const expected=approval.approved.get(item)
+        if (expected!==await fileKey(item)) invalid()
+        check()
+        const sources=files.map(file=>new File([file.bytes],file.name))
+        const row=attachmentsFor(item).length
+          ?await vault.saveWithFiles(project(item),sources)
+          :await vault.saveDocument(project(item),sources[0])
+        check()
+        const copy=await vault.readCommitted(row)
+        if (copy.attachments?.length!==files.length ||
+            expected!==await fileKey(copy,(entry,file)=>vault.storage().download(entry,file))) throw Error()
       } else {
         await vault.save(project(item))
         seen.add(key)

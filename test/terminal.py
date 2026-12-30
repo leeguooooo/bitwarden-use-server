@@ -114,13 +114,16 @@ with tempfile.TemporaryDirectory() as home:
             archive = Path(home, 'vault.1pux')
             login = dict(categoryUuid='001',state='active',overview=dict(title='OneDemo'),
                          details=dict(loginFields=[dict(designation='password',fieldType='P',value=value)]))
+            login['details']['sections']=[dict(title='Files',fields=[dict(title='Ticket',value=dict(file=dict(documentId='extra',fileName='ticket.txt',decryptedSize=6)))])]
             doc = dict(categoryUuid='006',state='active',overview=dict(title='OneFile'),
                        details=dict(documentAttributes=dict(documentId='example',fileName='sample.bin',decryptedSize=4)))
             with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
                 z.writestr('files/example___sample.bin',b'test')
+                z.writestr('files/extra___ticket.txt',b'ticket')
                 z.writestr('export.attributes',json.dumps(dict(version=3)))
                 z.writestr('export.data',json.dumps(dict(accounts=[dict(vaults=[dict(items=[login,doc])])])))
-            drive(['import',str(archive),'--preview'], auth, '含独立文档 1 个')
+            report=drive(['import',str(archive),'--preview'], auth, '含独立文档 1 个')
+            assert '含条目附件 1 个'.encode() in report and b'ticket.txt' not in report
             drive(['import',str(archive)], auth + [('输入 import 确认','import')], '已导入 2 条')
             drive(['import',str(archive),'--preview'],auth,'疑似重复 2 条')
             drive(['get','OneDemo','--reveal'], auth, value)
@@ -150,7 +153,7 @@ with tempfile.TemporaryDirectory() as home:
             restored_source = identifier(drive(['search','OneDemo'], auth, 'OneDemo'))
             restored_target = identifier(drive(['search','AppleDemo'], auth, 'AppleDemo'))
             attachment_rows=drive(['attachment','list',restored_source],auth,'second-file.bin')
-            assert b'test file.bin' in attachment_rows
+            assert b'test file.bin' in attachment_rows and b'ticket.txt' in attachment_rows
             drive(['restore',str(backup)],auth+[('备份密码',backup_key)],'待恢复 0 条')
             print('CLI multi-file restore and idempotent preview OK')
             assert source != restored_source and target != restored_target

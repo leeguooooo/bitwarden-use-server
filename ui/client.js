@@ -463,6 +463,20 @@ export class Vault {
     if (generation !== this.#generation) throw Error('已锁定')
     return items
   }
+  async readCommitted(row) {
+    if (!this.#token || !this.#key || this.offline || !/^[a-f0-9-]{36}$/.test(row?.id) || !row.key)
+      throw Error('数据已变更，请刷新')
+    const generation=this.#generation
+    const current=await this.request('/v1/items/'+row.id)
+    if (generation!==this.#generation || current.id!==row.id || current.key!==row.key ||
+        current.revisionDate!==row.revisionDate) throw Error('数据已变更，请刷新')
+    const key=await open(this.#key,current.key)
+    try {
+      const result=await decryptAttachments(key,await transform(key,current,true))
+      if (generation!==this.#generation) throw Error('已锁定')
+      return result
+    } finally { key.fill(0) }
+  }
   async #read(enable, locked = false) {
     const generation = this.#generation,
       read = ++this.#generationOfRead

@@ -470,3 +470,105 @@ test('1PUX sections respect field limits and never interpret imported values as 
   assert.equal(full.fields.length,512)
   assert.equal(full.fields.some(f=>f.name==='KeyTomo Section'),false)
 })
+
+const fileField=(documentId,fileName='proof.bin',extra={})=>({
+  title:'Receipt',value:{file:{documentId,fileName,...extra}},
+})
+const withFiles=(fields,category='001')=>item(category,{
+  ...(category==='001'?{password:'synthetic-only'}:{notesPlain:'synthetic-note'}),
+  sections:[{title:'Files',fields}],
+},'Synthetic')
+test('section files are linked by exact unique ID, not name, order, icon or file category',async()=>{
+  const {attachmentsFor}=await import('../ui/import-documents.js')
+  const source=zip([attrs,['files/b___proof.bin','bbb',8],data([
+    withFiles([fileField('a'),fileField('b','proof.bin',{decryptedSize:3})]),
+    withFiles([fileField('c','empty')],'003'),
+    doc('d','main',1,{sections:[{fields:[fileField('e')]}]}),
+  ]),['files/d___main','x'],['files/c___empty',''],['files/e___proof.bin','extra'],
+    ['files/a___proof.bin','aaa'],['files/icon___proof.bin','unrelated']])
+  const parsed=await parseOnePux(source)
+  source.fill(0)
+  assert.deepEqual(parsed.skipped,{})
+  const plan=preview(parsed,[])
+  assert.equal(plan.items.length,3)
+  const [login,note,document]=plan.items
+  assert.equal(login.login.password,'synthetic-only')
+  assert.equal(login.fields.filter(f=>f.name==='Files / Receipt' && f.type===1).length,2)
+  assert.deepEqual(attachmentsFor(login).map(f=>Buffer.from(f.bytes).toString()),['aaa','bbb'])
+  assert.equal(attachmentsFor(note)[0].bytes.length,0)
+  assert.equal(documentFor(document).name,'main')
+  assert.equal(attachmentsFor(document)[0].name,'proof.bin')
+  assert.deepEqual(attachmentsFor(structuredClone(login)),[])
+  assert.doesNotMatch(JSON.stringify(plan),/aaa|bbb|unrelated/)
+})
+test('missing, mismatched, shared and ambiguous attachments skip the whole item without stealing another file',async()=>{
+  const bad=[
+    withFiles([fileField('a'),fileField('missing')]),
+    withFiles([fileField('b','wrong')]),
+    withFiles([fileField('c','proof.bin',{decryptedSize:9})]),
+    withFiles([fileField('d')]),doc('d','proof.bin',1),
+    withFiles([fileField('e'),fileField('e')]),
+    withFiles([fileField('f')]),
+    withFiles([{value:{...fileField('g').value,concealed:'nested'}}]),
+    withFiles([fileField('h','proof.bin',{unknown:'ignore'})]),
+    withFiles([fileField('i','proof.bin',{decryptedSize:null})]),
+  ]
+  const passkey=withFiles([fileField('j')])
+  passkey.details.passkeys=[{}]
+  const parsed=await parseOnePux(zip([attrs,data([...bad,passkey,item('003',{notesPlain:'safe'})]),
+    ...[...'abcdefghij'].map(id=>['files/'+id+'___proof.bin','x']),['files/f___ambiguous','z']]))
+  assert.deepEqual(parsed.skipped,{attachments:bad.length,passkeys:1})
+  assert.equal(parsed.items.length,1)
+  assert.equal(parsed.items[0].notes,'safe')
+})
+test('attached login migration is atomic, reconciles a lost reply, and distinguishes same-name payloads',async t=>{
+  const {fixture}=await import('./local.mjs')
+  const {Vault}=await import('../ui/client.js')
+  const {compareDocuments,migrate}=await import('../ui/tools.js')
+  const {attachmentsFor}=await import('../ui/import-documents.js')
+  const {db,server,env}=fixture()
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  const v=new Vault('http://127.0.0.1:'+server.address().port)
+  t.after(async()=>{await v.lock();server.close();db.close()})
+  const email='files@example.test',password=crypto.randomUUID()
+  await v.setup(email,password,env.SETUP)
+  await v.unlock(email,password)
+  const build=async(a='AAA',b='BBB')=>{
+    const parsed=await parseOnePux(zip([attrs,data([item('003',{notesPlain:'first'}),withFiles([fileField('a'),fileField('b')])]),
+      ['files/b___proof.bin',b],['files/a___proof.bin',a]]))
+    const rows=await v.list()
+    return compareDocuments(v,preview(parsed,rows),rows)
+  }
+  const plan=await build()
+  assert.equal(plan.attached,2)
+  assert.equal(plan.attachedBytes,6)
+  assert.equal(plan.documents,0)
+  const request=v.request.bind(v)
+  v.request=async(path,...args)=>{
+    if (path==='/v1/attachment-sets') throw Error('legacy')
+    return request(path,...args)
+  }
+  await assert.rejects(migrate(v,plan),/升级服务端/)
+  assert.equal((await v.list()).length,0)
+  v.request=request
+  const bad=await build()
+  attachmentsFor(bad.items[1])[0].bytes.fill(0)
+  await assert.rejects(migrate(v,bad),/重新预览/)
+  await assert.rejects(migrate(v,structuredClone(plan)),/重新预览/)
+  assert.equal((await v.list()).length,0)
+  const save=v.saveWithFiles.bind(v)
+  v.saveWithFiles=async(...args)=>{await save(...args);throw Error('lost reply')}
+  await assert.rejects(migrate(v,plan),/已确认导入 1 条/)
+  v.saveWithFiles=save
+  assert.equal((await build('BBB','AAA')).duplicates,2)
+  assert.equal(await migrate(v,await build('AAA','AAA')),1)
+  assert.equal((await build('AAA','AAA')).duplicates,2)
+  const all=await v.list()
+  assert.equal(all.length,3)
+  assert.equal(all.filter(i=>i.attachments.length===2).length,2)
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM files').all()),/proof[.]bin/)
+  const stale=await build('AAA','CCC')
+  await v.lock()
+  await v.unlock(email,password)
+  await assert.rejects(migrate(v,stale),/重新预览/)
+})

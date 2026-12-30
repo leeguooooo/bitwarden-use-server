@@ -1,5 +1,7 @@
 // Values are Simplified Chinese, English and Japanese, in that order.
 export const messages = {
+  importFilesUpgrade: ['导入附件前请升级服务端和数据库，然后重新预览','Update the server and database, then preview the attachment import again.','サーバーとデータベースを更新して添付ファイルのインポートを再確認してください。'],
+  previewAgainImport: ['导入预览已失效，请重新预览','Preview the import again.','インポートを再確認してください。'],
   upgradeForFiles: ['恢复附件前请先升级服务端和数据库，再重新预览备份','Update the server and database before restoring attachments, then preview the backup again.','添付ファイルの復元前にサーバーとデータベースを更新し、再度バックアップを確認してください。'],
   chooseFillField: ['选择要填入的字段','Choose a field to fill','入力する項目を選択'],
   fillOneField: ['只填入「{label}」？','Fill only “{label}”?','「{label}」だけを入力しますか？'],
@@ -386,6 +388,7 @@ export const messages = {
   migrationSubmit: ["确认导入", "Import now", "インポートする"],
   migrationNone: ["没有新条目可以导入。", "No new items to import.", "追加できる項目はありません。"],
   migrationRead: ["请选择可读取的导出文件", "Choose a readable export file.", "読み取り可能なファイルを選んでください。"],
+  migrationAttached: ['含条目附件 {count} 个，共 {bytes} 字节。确认后加密上传。','Attached files · {count} ({bytes} bytes). Confirm to upload encrypted files.','添付ファイル {count} 件、合計 {bytes} バイト。確認後に暗号化して送信します。'],
   migrationDocs: ['含独立文档 {count} 个，共 {bytes} 字节。确认后向服务端上传加密附件。', 'Includes {count} documents ({bytes} bytes). Confirm to upload encrypted files.', '文書 {count} 件、合計 {bytes} バイト。確認後に暗号化した添付ファイルを送信します。'],
   migrationSize: ["导出文件过大", "File too large. Use JSON or CSV up to 20 MB, or 1PUX up to 32 MiB.", "ファイルが大きすぎます。JSON・CSV は 20 MB、1PUX は 32 MiB までです。"],
   migrationPux: ["无法读取 1PUX，请检查文件完整性并使用版本 3", "Check that the 1PUX file is intact and uses version 3.", "1PUX ファイルの破損がないか、バージョン 3 かを確認してください。"],

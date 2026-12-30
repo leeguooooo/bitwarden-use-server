@@ -1520,7 +1520,7 @@ $('file').onchange = guard(async () => {
     const reasons = Object.entries(plan.reasons)
       .map(([key, n]) => (labels[key] || key) + ' ' + n)
       .join(locale === 'en' ? ', ' : '、')
-    $('explain').textContent = [reasons, plan.documents ? t('migrationDocs', { count:plan.documents, bytes:plan.documentBytes }) : '', plan.mappedFolders ? t('migrationMapped', {count: plan.mappedFolders}) : '', t('migrationLocal')].filter(Boolean).join(' · ')
+    $('explain').textContent = [reasons, plan.attached ? t('migrationAttached',{count:plan.attached,bytes:plan.attachedBytes}) : '', plan.documents ? t('migrationDocs', { count:plan.documents, bytes:plan.documentBytes }) : '', plan.mappedFolders ? t('migrationMapped', {count: plan.mappedFolders}) : '', t('migrationLocal')].filter(Boolean).join(' · ')
   }
   if ($('migration').open) $('migration').close()
   ask('', '', async () => {

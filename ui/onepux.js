@@ -1,6 +1,6 @@
 // 1Password's unencrypted export v3: https://support.1password.com/1pux-format/
 // No extraction to disk. Validate all ZIP entries, including unimported files.
-import { attachDocument } from './import-documents.js'
+import { attachDocument, attachFiles } from './import-documents.js'
 import { structure, structuredField } from './fields.js'
 
 // Only headings generated here can be elided for comparison with older imports.
@@ -224,6 +224,9 @@ const cardIds = new Map(
   Object.entries({ cardholder: 'cardholderName', ccnum: 'number', cvv: 'code', type: 'brand' }),
 )
 
+// Only placeholders produced by the checked file resolver are labels.
+// A filename must never become a login, card number, URI or identity field.
+const fileLabels=new WeakMap()
 function convert(item, vaultName) {
   if (!record(item)) invalid()
   detect(item)
@@ -323,6 +326,10 @@ function convert(item, vaultName) {
     for (const f of array(section.fields)) {
       if (!record(f) || !record(f.value)) invalid()
       const name = [prefix, string(f.title || f.id || 'Field')].filter(Boolean).join(' / ')
+      if (fileLabels.has(f)) {
+        field(name,fileLabels.get(f),true)
+        continue
+      }
       const keys = Object.keys(f.value)
       if (keys.length !== 1) unsupported()
       const k = keys[0],
@@ -421,7 +428,7 @@ function convert(item, vaultName) {
   return result
 }
 
-// Only a top-level 006 document may consume one file. No path decoding,
+// Documents and explicit section files share an ID namespace. No path decoding,
 // normalization, fuzzy name lookup or extracting files to the filesystem.
 function documentEntry(meta, files) {
   if (!record(meta) || Object.keys(meta).length !== 3) throw 'attachments'
@@ -437,6 +444,39 @@ function documentEntry(meta, files) {
   if (!entry || entry.name !== 'files/' + documentId + '___' + fileName || entry.size !== decryptedSize)
     throw 'attachments'
   return entry
+}
+
+function* sectionFiles(item) {
+  if (!Array.isArray(item?.details?.sections)) return
+  for (const section of item.details.sections) {
+    if (!Array.isArray(section?.fields)) continue
+    for (const field of section.fields)
+      if (record(field?.value) && Object.hasOwn(field.value,'file')) yield field
+  }
+}
+function resolveItem(item,vaultName,files) {
+  const refs=[]
+  const standalone=item?.categoryUuid==='006'
+  if (standalone) {
+    if (!record(item.details)) throw 'attachments'
+    const {documentAttributes,...details}=item.details
+    const entry=documentEntry(documentAttributes,files)
+    refs.push({entry,name:documentAttributes.fileName,main:true})
+    item={...item,details}
+  }
+  for (const field of sectionFiles(item)) {
+    const meta=field.value.file
+    if (Object.keys(field.value).length!==1 || !record(meta) ||
+        !Object.hasOwn(meta,'fileName') || !Object.hasOwn(meta,'documentId')) throw 'attachments'
+    // Some section files omit the size. The checked ZIP directory and
+    // decompressed length still have to agree before the item can be used.
+    const entry=documentEntry(Object.hasOwn(meta,'decryptedSize')?meta:
+      {...meta,decryptedSize:files.get(meta.documentId)?.size},files)
+    refs.push({entry,name:meta.fileName})
+    field.value={}
+    fileLabels.set(field,meta.fileName)
+  }
+  return {result:convert(item,vaultName),refs}
 }
 
 export async function parseOnePux(bytes) {
@@ -465,27 +505,24 @@ export async function parseOnePux(bytes) {
         for (const item of vault.items) {
           check(records.length < 10000)
           records.push([item, vault.attrs?.name])
-          const id = item?.details?.documentAttributes?.documentId
-          if (item?.categoryUuid !== '006' || typeof id !== 'string') continue
-          if (seen.has(id)) files.delete(id)
-          seen.add(id)
+          const ids=[item?.details?.documentAttributes?.documentId]
+          for (const field of sectionFiles(item)) ids.push(field.value.file?.documentId)
+          for (const id of ids) {
+            if (typeof id!=='string') continue
+            if (seen.has(id)) files.delete(id)
+            seen.add(id)
+          }
         }
       }
     }
-    const items = [], skipped = {}, pending = new Map()
+    const items = [], skipped = {}, pending = new Map(), groups=[]
     for (const [item, vaultName] of records) {
       try {
-        if (item?.categoryUuid !== '006') {
-          items.push(convert(item, vaultName))
-          continue
+        const {result,refs}=resolveItem(item,vaultName,files)
+        if (refs.length) {
+          for (const ref of refs) pending.set(ref.entry,ref)
+          groups.push({result,refs})
         }
-        if (!record(item.details)) throw 'attachments'
-        const { documentAttributes, ...details } = item.details
-        const entry = documentEntry(documentAttributes, files)
-        // Remove only the verified document metadata. Ordinary attachment and
-        // passkey checks still apply to every other part of this same item.
-        const result = convert({ ...item, details }, vaultName)
-        pending.set(entry, { result, name: documentAttributes.fileName })
         items.push(result)
       } catch (reason) {
         if (!['passkeys', 'attachments', 'unsupported', 'invalid'].includes(reason)) throw reason
@@ -497,7 +534,12 @@ export async function parseOnePux(bytes) {
       const target = pending.get(entry)
       // Even unselected entries must pass stream length and CRC validation.
       const content = await unpack(entry, !!target)
-      if (target) attachDocument(target.result, target.name, content)
+      if (target) target.bytes=content
+    }
+    for (const {result,refs} of groups) {
+      if (refs[0].main) attachDocument(result,refs[0].name,refs[0].bytes)
+      const rest=refs.filter(ref=>!ref.main)
+      if (rest.length) attachFiles(result,rest)
     }
     return { source: '1Password 1PUX', items, skipped }
   } catch {
