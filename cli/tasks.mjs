@@ -201,3 +201,46 @@ export async function taskCommand(args, vault, {home,principal,ask,t,lang,approv
   }
   console.log(t('taskApproved',first))
 }
+
+// The requester never needs the owner's local profile or master password.
+// Ask for the expected destination separately and before reading the link.
+export function validMemberTaskArgs(args) {
+  return Array.isArray(args) && ((args.length===1 && args[0]==='inbox') ||
+    (args.length===2 && args[0]==='request' && uuid(args[1])))
+}
+export async function memberTaskCommand(args,{ask,t}) {
+  if (!validMemberTaskArgs(args)) throw new CliError(t('invalid'))
+  const {parseMemberLink,memberTasks,requestMemberTask}=await import('../ui/team-client.js')
+  let origin,credentials,tasks,rows
+  try {
+    origin=await ask(t('taskServer'),true)
+    const url=new URL(origin)
+    check(url.origin===origin && (url.protocol==='https:' ||
+      (url.protocol==='http:' && url.hostname==='127.0.0.1')))
+    const link=await ask(t('taskLink'),true)
+    const prefix=origin+'/team'
+    check(link.startsWith(prefix+'#v1.'))
+    credentials=parseMemberLink(link.slice(prefix.length))
+    check(credentials)
+    tasks=await memberTasks(origin,credentials)
+    rows=checkedTasks({orgId:credentials.orgId,tasks})
+  } catch { throw new CliError(t('taskListError')) }
+  if (args[0]==='inbox') {
+    if (!rows.length) console.log(t('taskEmpty'))
+    for (const row of rows) console.log(taskLine(t,row))
+    return
+  }
+  const index=rows.findIndex(row=>row.id===args[1])
+  const target=rows[index]
+  if (!target || target.state!=='ready' || target.expiresAt<=Date.now()) throw new CliError(t('taskDenied'))
+  console.error(taskLine(t,target))
+  if (await ask(t('taskRequestConfirm'),true)!=='request') throw new CliError(t('cancel'))
+  if (target.expiresAt<=Date.now()) throw new CliError(t('taskDenied'))
+  try {
+    await requestMemberTask(origin,credentials,tasks[index])
+  } catch (error) {
+    if ([400,401,403,404,409,428,429].includes(error?.status)) throw new CliError(t('taskDenied'))
+    throw new CliError(t('taskWriteUnknown'))
+  }
+  console.log(t('taskSubmitted',target.id))
+}

@@ -90,8 +90,19 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
   const panel = element('dialog', null, { id: 'vaultTools' })
   document.body.append(panel)
   let generation = 0
+  function detachFeedback() {
+    // say() moves the shared live region into the foreground dialog. Preserve
+    // it across dynamic panel replacements so errors cannot interrupt lock.
+    const output = panel.querySelector('#message')
+    if (output) {
+      output.hidden = true
+      output.textContent = ''
+      document.body.append(output)
+    }
+  }
   function clear() {
     generation++
+    detachFeedback()
     panel.close()
     panel.replaceChildren()
   }
@@ -112,6 +123,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const main = element('div', null, { className: 'toolBody' })
     const header = element('div', null, { className: 'bar' })
     header.append(element('h2', title), button(labels.close, clear))
+    detachFeedback()
     panel.replaceChildren(header, main)
     if (!panel.open) panel.showModal()
     return { main, v, live }

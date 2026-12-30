@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
-import { taskCommand, validTaskArgs } from './tasks.mjs'
+import { taskCommand, validTaskArgs, validMemberTaskArgs, memberTaskCommand } from './tasks.mjs'
 import { teamCommand, validTeamArgs, teamHelp } from './team.mjs'
 import { linkArgs, linkCommand } from './links.mjs'
 import { versionCommand, versionArgs } from './versions.mjs'
@@ -156,6 +156,7 @@ function help() {
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
   console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log(teamHelp(lang))
+  console.log('  task inbox | task request <TASK_ID>')
   console.log('  task list | task grant <RESOURCE_ID> <MEMBER_ID> <ACTION> <MINUTES>')
   console.log('  task bind <TASK_ID> -- <PROGRAM> [args...]')
   console.log('  task cancel <TASK_ID> | task approve <TASK_ID>')
@@ -207,6 +208,7 @@ function readExport(path) {
 async function main() {
   if (['help', '--help', '-h'].includes(cmd)) return help()
   if (cmd === 'recovery') return console.log(await recoveryCommand(args, { profile, ask, t }))
+  if (cmd === 'task' && validMemberTaskArgs(args)) return memberTaskCommand(args,{ask,t})
   if (cmd === 'generate') return console.log(generateCommand(args, t))
   const noArgs = [
     'setup',

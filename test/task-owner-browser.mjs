@@ -100,7 +100,9 @@ try {
   await tools.locator('[name=action]').fill('invalid action')
   await click('Review grant')
   assert.equal(await tools.locator('.ownerTaskSummary').count(),0)
+  await page.locator('#message').filter({hasText:'Check the action name'}).waitFor()
   await review()
+  assert.equal(await page.locator('#message').count(),1)
   await tools.getByRole('button',{name:'Confirm grant'}).evaluate(button=>button.click())
   assert.equal(writes,0)
   await click('One-time tasks')
@@ -164,13 +166,17 @@ try {
   await page.locator('#auth').waitFor()
   release()
   await (await response).finished()
+  stage='cleared panel and status after lock'
+  assert.equal(await page.locator('#message').count(),1)
   assert.equal(await tools.textContent(),'')
   const html=await page.content()
   assert.ok(![secret,requester.memberId,action].some(value=>html.includes(value)))
+  stage='no unexpected reads, execution or page errors'
   assert.equal(errors,0)
   console.log('Owner tasks: scoped grants, member eligibility, cancellation, stale state and lost response passed')
-} catch {
-  console.error('Owner task browser regression failed at',stage)
+} catch (error) {
+  console.error('Owner task browser regression failed at',stage,
+    error?.stack?.match(/task-owner-browser[.]mjs:(\d+)/)?.[1] || '-')
   process.exitCode=1
 } finally {
   release?.()

@@ -24,7 +24,7 @@ try {
       resource=await team.put({vaultId:'dispatch',environment:'qa',
         fields:[['SELECTED_FIELD',message.value],['SECOND_FIELD',message.other]],memberIds:[]})
       await v.lock()
-      console.log(JSON.stringify({origin,email,member:invite.id,resource:resource.id}))
+      console.log(JSON.stringify({origin,email,link:invite.link,member:invite.id,resource:resource.id}))
       continue
     }
     assert.ok(credentials)

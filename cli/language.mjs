@@ -144,6 +144,10 @@ const messages = {
     'Write failed. Check the recipient for partial plaintext before retrying.',
     '出力に失敗しました。再試行の前に、受け取り先に平文の一部が残っていないか確認してください。',
   ],
+  taskServer: ['独立核对并输入服务根地址（不含末尾斜杠）','Expected server origin without a trailing slash','確認済みのサーバーのアドレス（末尾のスラッシュなし）'],
+  taskLink: ['输入成员邀请链接（隐藏输入，不保存）','Member invitation link (hidden, never saved)','招待リンクを入力（非表示、保存しません）'],
+  taskRequestConfirm: ['申请一次操作，仍需所有者在本机批准。输入 request 确认','Type request to submit once. The owner still needs to approve locally.','所有者による端末での承認が必要です。申請するには request と入力'],
+  taskSubmitted: ['申请已提交，等待所有者批准 {0}','Request submitted. Awaiting owner approval {0}','申請しました。所有者の承認待ちです {0}'],
   taskNames: [
     '输入要交给程序的变量名，逗号分隔。仅有一个变量时可留空。名称仅保存在本机，请勿输入值。',
     'Variable names, comma-separated. Leave blank only for a single variable. Names are saved locally. Never enter values.',
