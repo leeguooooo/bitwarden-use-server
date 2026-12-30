@@ -63,3 +63,27 @@ test('AutoFill source has no silent completion or shared preference path', () =>
   assert.match(client, /willPerformHTTPRedirection[\s\S]*completionHandler\(nil\)/)
   assert.match(client, /timingsafe_bcmp[\s\S]*CCCrypt\(kCCDecrypt/)
 })
+
+test('device passkeys are opt-in, preserve passwords and never enable automatic registration', () => {
+  const standard = withProvider(project)
+  assert.doesNotMatch(standard, /Passkeys\.m|ProvidesPasskeys|NSFaceIDUsageDescription/)
+  const enabled = withProvider(project, true)
+  assert.match(enabled, /NSExtensionPrincipalClass: KTPasskeyProvider/)
+  assert.match(enabled, /ProvidesPasswords: true/)
+  assert.match(enabled, /ProvidesPasskeys: true/)
+  assert.match(enabled, /LocalAuthentication\.framework/)
+  assert.equal(enabled.match(/NSFaceIDUsageDescription:/g)?.length, 2)
+  assert.doesNotMatch(
+    enabled,
+    /SupportsConditionalPasskeyRegistration|application-groups|keychain-access-groups/,
+  )
+  const source = readFileSync(new URL('../src-tauri/ios-provider/Passkeys.m', import.meta.url), 'utf8')
+  assert.match(source, /kSecAttrTokenIDSecureEnclave/)
+  assert.match(source, /kSecAccessControlPrivateKeyUsage \| kSecAccessControlUserPresence/)
+  assert.match(source, /LAPolicyDeviceOwnerAuthentication/)
+  assert.match(source, /ASExtensionErrorCodeMatchedExcludedCredential/)
+  assert.match(source, /ASExtensionErrorCodeUserInteractionRequired/)
+  assert.doesNotMatch(source, /NSURLSession|NSUserDefaults|UIPasteboard|WKWebView|NSLog|SecKeyCreateWithData/)
+  const exported = source.match(/SecKeyCopyExternalRepresentation\([^)]*\)/g)
+  assert.deepEqual(exported, ['SecKeyCopyExternalRepresentation(publicKey,NULL)'])
+})

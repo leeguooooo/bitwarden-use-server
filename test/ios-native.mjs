@@ -1,4 +1,5 @@
 // macOS only. No device, keychain, server or signing credentials are involved.
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -26,6 +27,8 @@ execFileSync(
     '-isysroot',
     sdk,
     join(src, 'Provider.m'),
+    join(src, 'Passkeys.m'),
+    join(src, 'PasskeyData.m'),
     join(src, 'Vault.m'),
   ],
   { stdio: 'inherit' },
@@ -39,10 +42,33 @@ try {
     input,
     `
 #import "Vault.m"
+#import "PasskeyData.m"
 #include <assert.h>
 int main(void) {
  @autoreleasepool {
     NSDictionary *input=json([[NSFileHandle fileHandleWithStandardInput] readDataToEndOfFile]);
+    // Synthetic byte-layout fixtures only. No Security, LAContext, OS requests or private keys.
+    NSString *rp=@"login.example.org";
+    for(NSString *bad in @[@"https://login.example.org",@"example.org:443",@"127.0.0.1",
+                            @"LOGIN.example.org",@"login.example.org.",@"xn--bad.example",@"localhost"])
+        assert(!KTValidRP(bad));
+    assert(KTValidRP(rp));
+    NSData *cred=[NSMutableData dataWithLength:32];
+    NSData *hash=[[NSData alloc] initWithBase64EncodedString:input[@"hash"] options:0];
+    NSData *point=[[NSData alloc] initWithBase64EncodedString:input[@"point"] options:0];
+    assert(![KTApplicationTag(rp,cred) isEqual:KTApplicationTag(@"elsewhere.example",cred)]);
+    assert(KTAllowedCredential(@[],cred));
+    assert(KTAllowedCredential(@[cred],cred));
+    assert(!KTAllowedCredential(nil,cred));
+    assert(!KTAllowedCredential(@[hash],cred));
+    assert(!KTValidHandle([NSData data]));
+    assert(!KTValidHandle([NSMutableData dataWithLength:65]));
+    assert(!KTValidName(@"line\\nline"));
+    assert(!KTSignedMessage(rp,[NSData data]));
+    assert(!KTNoneAttestation(rp,cred,hash));
+    assert(!KTNoneAttestation(rp,[NSData data],point));
+    assert([[KTSignedMessage(rp,hash) base64EncodedStringWithOptions:0] isEqual:input[@"assertion"]]);
+    assert([[KTNoneAttestation(rp,cred,point) base64EncodedStringWithOptions:0] isEqual:input[@"attestation"]]);
     NSString *site=@"https://login.example.org";
     NSString *url=[site stringByAppendingString:@"/sign-in"];
     assert([KTOrigin(@"https://LOGIN.example.org:443/",YES) isEqual:site]);
@@ -135,7 +161,29 @@ int main(void) {
   )
   item.key = await seal(owner, itemKey)
   const fixture = { email, password, user, secret, item, proof: hash, wrapped: await seal(wrap, owner) }
+  const rpHash = createHash('sha256').update('login.example.org').digest()
+  const clientHash = Buffer.alloc(32, 0x71),
+    x = Buffer.alloc(32, 0x12),
+    y = Buffer.alloc(32, 0x34)
+  const hex = (value) => Buffer.from(value, 'hex')
+  const b64 = (...parts) => Buffer.concat(parts).toString('base64')
+  fixture.hash = b64(clientHash)
+  fixture.point = b64(hex('04'), x, y)
+  fixture.assertion = b64(rpHash, hex('0500000000'), clientHash)
+  fixture.attestation = b64(
+    hex('a363666d74646e6f6e656761747453746d74a068617574684461746158a4'),
+    rpHash,
+    hex('4500000000'),
+    Buffer.alloc(16),
+    hex('0020'),
+    Buffer.alloc(32),
+    hex('a5010203262001215820'),
+    x,
+    hex('225820'),
+    y,
+  )
   execFileSync(bin, [], { input: JSON.stringify(fixture) })
+  console.log('Synthetic WebAuthn ES256 layout, RP scoping and credential allow-list checks passed')
   console.log(
     'iOS SDK syntax, strict origin checks and WebCrypto → CommonCrypto synthetic login round-trip passed',
   )

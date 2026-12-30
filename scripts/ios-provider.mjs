@@ -10,7 +10,9 @@ const identifier = 'com.leeguooooo.bwupreview'
 const point = 'com.apple.authentication-services-credential-provider-ui'
 const properties = '      properties:\n        ' + capability + ': true'
 
-export function withProvider(template) {
+const devicePasskeys = process.env.KEYTOMO_IOS_PASSKEYS === '1'
+const faceReason = 'Verify the device owner to create or use a device-only KeyTomo passkey.'
+export function withProvider(template, passkeys = false) {
   function only(pattern) {
     const matches = [...template.matchAll(pattern)]
     if (matches.length !== 1) throw Error('Unsupported or already modified Tauri project: ' + pattern)
@@ -25,6 +27,11 @@ export function withProvider(template) {
   )[0]
   const dependencies = only(/^    dependencies:$/gm)[0]
   if (template.includes(product)) throw Error('AutoFill already configured')
+  if (passkeys) {
+    const marker = only(/^        CFBundleShortVersionString: .*$/gm)[0]
+    if (template.includes('NSFaceIDUsageDescription')) throw Error('Unexpected Face ID usage declaration')
+    template = template.replace(marker, marker + '\n        NSFaceIDUsageDescription: ' + faceReason)
+  }
   return (
     template
       .trimEnd()
@@ -37,10 +44,16 @@ export function withProvider(template) {
     deploymentTarget: "16.0"
     sources:
       - path: ${product}/Provider.m
-      - path: ${product}/Vault.m
+      - path: ${product}/Vault.m${
+        passkeys
+          ? `
+      - path: ${product}/Passkeys.m
+      - path: ${product}/PasskeyData.m`
+          : ''
+      }
     dependencies:
       - sdk: AuthenticationServices.framework
-      - sdk: Security.framework
+      - sdk: Security.framework${passkeys ? '\n      - sdk: LocalAuthentication.framework' : ''}
       - sdk: UIKit.framework
     settings:
       base:
@@ -56,14 +69,21 @@ ${properties}
     info:
       path: ${product}/Info.plist
       properties:
-        CFBundleDisplayName: KeyTomo
+        CFBundleDisplayName: KeyTomo${passkeys ? '\n        NSFaceIDUsageDescription: ' + faceReason : ''}
         CFBundleShortVersionString: "${short}"
         CFBundleVersion: "${build}"
         NSExtension:
           NSExtensionPointIdentifier: ${point}
-          NSExtensionPrincipalClass: KTCredentialProvider
+          NSExtensionPrincipalClass: ${passkeys ? 'KTPasskeyProvider' : 'KTCredentialProvider'}
           NSExtensionAttributes:
-            ASCredentialProviderExtensionShowsConfigurationUI: true
+            ASCredentialProviderExtensionShowsConfigurationUI: true${
+              passkeys
+                ? `
+            ASCredentialProviderExtensionCapabilities:
+              ProvidesPasswords: true
+              ProvidesPasskeys: true`
+                : ''
+            }
 `
   )
 }
@@ -76,10 +96,11 @@ function configure() {
   const root = resolve('src-tauri/gen/apple'),
     path = join(root, 'project.yml')
   const target = join(root, product)
-  const spec = withProvider(readFileSync(path, 'utf8'))
+  const spec = withProvider(readFileSync(path, 'utf8'), devicePasskeys)
   mkdirSync(target)
-  for (const file of ['Provider.m', 'Vault.m', 'Vault.h'])
-    copyFileSync(resolve('src-tauri/ios-provider', file), join(target, file))
+  const files = ['Provider.m', 'Provider.h', 'Vault.m', 'Vault.h']
+  if (devicePasskeys) files.push('PasskeyData.m', 'PasskeyData.h', 'Passkeys.m')
+  for (const file of files) copyFileSync(resolve('src-tauri/ios-provider', file), join(target, file))
   writeFileSync(path, spec)
   execFileSync('xcodegen', ['generate', '--spec', 'project.yml'], { cwd: root, stdio: 'inherit' })
   for (const subpath of [
@@ -99,7 +120,15 @@ function verify(app) {
     !existsSync(join(bundle, product)) ||
     plist(info, 'CFBundleIdentifier') !== identifier + '.autofill' ||
     plist(info, 'NSExtension:NSExtensionPointIdentifier') !== point ||
-    plist(info, 'NSExtension:NSExtensionPrincipalClass') !== 'KTCredentialProvider' ||
+    plist(info, 'NSExtension:NSExtensionPrincipalClass') !==
+      (devicePasskeys ? 'KTPasskeyProvider' : 'KTCredentialProvider') ||
+    (devicePasskeys &&
+      (plist(
+        info,
+        'NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesPasskeys',
+      ) !== 'true' ||
+        !plist(info, 'NSFaceIDUsageDescription') ||
+        !plist(parent, 'NSFaceIDUsageDescription'))) ||
     plist(info, 'NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionShowsConfigurationUI') !==
       'true' ||
     ['CFBundleVersion', 'CFBundleShortVersionString'].some((k) => plist(info, k) !== plist(parent, k))
