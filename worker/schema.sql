@@ -460,3 +460,60 @@ CREATE TABLE IF NOT EXISTS team_task_starts (
  task_id TEXT PRIMARY KEY NOT NULL REFERENCES team_tasks(id) ON DELETE CASCADE,
  started_at INTEGER NOT NULL
 );
+
+-- A scheduled grant authorizes only one encrypted projection of one version.
+-- It confers no personal session and no member read envelope.
+CREATE TABLE IF NOT EXISTS team_machines (
+ id TEXT PRIMARY KEY NOT NULL,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ member_id TEXT NOT NULL, resource_id TEXT NOT NULL, version TEXT NOT NULL,
+ vault_id TEXT NOT NULL, environment TEXT NOT NULL, action TEXT NOT NULL,
+ created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+ run_limit INTEGER NOT NULL CHECK(run_limit BETWEEN 1 AND 100),
+ token_hash TEXT NOT NULL UNIQUE, envelope TEXT,
+ previous_id TEXT UNIQUE, revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS machines_owner ON team_machines(owner_id,created_at);
+CREATE INDEX IF NOT EXISTS machines_member ON team_machines(owner_id,member_id);
+CREATE TABLE IF NOT EXISTS team_machine_runs (
+ id TEXT PRIMARY KEY NOT NULL,
+ machine_id TEXT NOT NULL REFERENCES team_machines(id) ON DELETE CASCADE,
+ claimed_at INTEGER NOT NULL, started_at INTEGER, finished_at INTEGER,
+ result TEXT CHECK(result IN ('stopped','succeeded','failed')),
+ CHECK((finished_at IS NULL)=(result IS NULL))
+);
+CREATE INDEX IF NOT EXISTS machine_runs_parent ON team_machine_runs(machine_id,claimed_at);
+CREATE TRIGGER IF NOT EXISTS machines_rotate AFTER INSERT ON team_machines WHEN NEW.previous_id IS NOT NULL BEGIN
+ UPDATE team_machines SET revoked_at=NEW.created_at,envelope=NULL
+ WHERE id=NEW.previous_id AND owner_id=NEW.owner_id AND revoked_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS machines_reset AFTER UPDATE OF stamp ON owner WHEN NEW.stamp<>OLD.stamp BEGIN
+ UPDATE team_machines SET revoked_at=unixepoch()*1000,envelope=NULL
+ WHERE owner_id=NEW.id AND revoked_at IS NULL;
+END;
+CREATE VIEW IF NOT EXISTS team_machine_live AS
+ SELECT g.id FROM team_machines g
+ JOIN team_active_members m ON m.owner_id=g.owner_id AND m.id=g.member_id
+ JOIN team_resources r ON r.owner_id=g.owner_id AND r.id=g.resource_id AND r.version=g.version
+   AND r.vault_id=g.vault_id AND r.environment=g.environment
+ WHERE g.revoked_at IS NULL AND g.envelope IS NOT NULL
+   AND g.expires_at>CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER)
+   AND NOT EXISTS(SELECT 1 FROM json_each(r.envelopes) e WHERE json_extract(e.value,'$.memberId')=g.member_id);
+CREATE VIEW IF NOT EXISTS team_machine_history AS
+ SELECT r.*,CASE
+  WHEN r.result IS NOT NULL THEN r.result
+  WHEN r.claimed_at+60000<=CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER) THEN 'unknown'
+  WHEN r.started_at IS NOT NULL THEN 'started'
+  ELSE 'claimed' END AS state
+ FROM team_machine_runs r;
+CREATE VIEW IF NOT EXISTS team_machine_status AS
+ SELECT g.*,(SELECT count(*) FROM team_machine_runs WHERE machine_id=g.id) AS used,
+ CASE
+  WHEN g.revoked_at IS NOT NULL THEN 'revoked'
+  WHEN g.expires_at<=CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER) THEN 'expired'
+  WHEN NOT EXISTS(SELECT 1 FROM team_machine_live WHERE id=g.id) THEN 'invalid'
+  WHEN EXISTS(SELECT 1 FROM team_machine_history WHERE machine_id=g.id AND state='unknown') THEN 'unknown'
+  WHEN EXISTS(SELECT 1 FROM team_machine_runs WHERE machine_id=g.id AND result IS NULL) THEN 'running'
+  WHEN (SELECT count(*) FROM team_machine_runs WHERE machine_id=g.id)>=g.run_limit THEN 'exhausted'
+  ELSE 'active' END AS state
+ FROM team_machines g;

@@ -10,7 +10,7 @@ const root='/v1/team/tasks/'
 const pinned=['orgId','memberId','resourceId','version','vaultId','environment','action']
 const keys=['origin','email','taskId',...pinned,'executable','argv','sha256','fields']
 const requireValue=ok=>{if (!ok) throw Error()}
-const validNames = fields => Array.isArray(fields) && fields.length<=64 &&
+export const validNames = fields => Array.isArray(fields) && fields.length<=64 &&
   fields.every(k=>typeof k==='string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(k) &&
     !['__proto__','prototype','constructor'].includes(k)) && new Set(fields).size===fields.length
 function filename(home,task) {
@@ -84,7 +84,7 @@ async function consent(rule,task,ask,t,lang) {
   finally { clearTimeout(timer) }
 }
 
-async function resourceFor(team,task) {
+export async function resourceFor(team,task) {
   const state=await team.overview({history:false})
   requireValue(state.orgId===task.orgId)
   const member=state.members.find(row=>row.id===task.memberId)
@@ -96,7 +96,7 @@ async function resourceFor(team,task) {
     resource.environment===task.environment && !resource.memberIds.includes(task.memberId))
   return resource
 }
-function selected(fields,rule) {
+export function selected(fields,rule) {
   const output=Object.create(null)
   const names=rule.fields.length ? rule.fields : fields.length===1 ? [fields[0][0]] : []
   requireValue(names.length && validNames(names))

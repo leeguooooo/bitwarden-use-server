@@ -73,6 +73,62 @@ function canRequest(snapshot,resource,member) {
     !snapshot.groups.some(g=>g.resourceIds.includes(resource.id) && g.memberIds.includes(member.id))
 }
 
+const machinePath='/v1/team/machines'
+const machineStates=()=>({
+  active:tr('Active','有效','有効'),
+  revoked:tr('Revoked','已撤销','無効化済み'),
+  expired:tr('Expired','已过期','期限切れ'),
+  invalid:tr('No longer valid','已失效','無効'),
+  exhausted:tr('No runs left','次数已用完','残り回数なし'),
+  running:tr('Run in progress','执行中','実行中'),
+  unknown:tr('Outcome unknown','结果未知','結果不明'),
+})
+const runStates=()=>({
+  claimed:tr('Claimed','已接手','引き受け済み'),
+  started:tr('Start authorized','已允许启动','起動を許可'),
+  stopped:tr('Not started','未启动','未起動'),
+  succeeded:tr('Succeeded','已成功','成功'),
+  failed:tr('Failed','已失败','失敗'),
+  unknown:tr('Outcome unknown','结果未知','結果不明'),
+})
+function exactMachineShape(value,keys) {
+  return value && typeof value==='object' && !Array.isArray(value) &&
+    Object.keys(value).length===keys.length && keys.every(k=>Object.hasOwn(value,k))
+}
+function machineList(result,orgId) {
+  requireTask(exactMachineShape(result,['orgId','grants']) && taskId(orgId) && result.orgId===orgId &&
+    Array.isArray(result.grants) && result.grants.length<=200)
+  const seen=new Set(), states=machineStates()
+  for(const row of result.grants) {
+    requireTask(exactMachineShape(row,['id','memberId','resourceId','version','vaultId','environment','action',
+      'createdAt','expiresAt','limit','used','state']) &&
+      taskId(row.id) && !seen.has(row.id) && taskId(row.memberId) && taskId(row.resourceId) &&
+      taskId(row.version) && scope(row.vaultId) && scope(row.environment) && operation(row.action) &&
+      timestamp(row.createdAt) && timestamp(row.expiresAt) && row.expiresAt>row.createdAt &&
+      row.expiresAt-row.createdAt<=43200*60000 && Number.isInteger(row.limit) && row.limit>=1 && row.limit<=100 &&
+      Number.isInteger(row.used) && row.used>=0 && row.used<=row.limit &&
+      typeof row.state==='string' && Object.hasOwn(states,row.state))
+    seen.add(row.id)
+  }
+  return result.grants
+}
+function machineRuns(result,orgId,id) {
+  requireTask(exactMachineShape(result,['orgId','id','runs']) && result.orgId===orgId && result.id===id &&
+    Array.isArray(result.runs) && result.runs.length<=100)
+  const seen=new Set(), states=runStates()
+  for(const row of result.runs) {
+    requireTask(exactMachineShape(row,['id','claimedAt','startedAt','finishedAt','state']) &&
+      taskId(row.id) && !seen.has(row.id) && typeof row.state==='string' && Object.hasOwn(states,row.state) &&
+      timestamp(row.claimedAt) && (row.startedAt===null || (timestamp(row.startedAt) && row.startedAt>=row.claimedAt)) &&
+      (row.finishedAt===null || (timestamp(row.finishedAt) && row.finishedAt>=(row.startedAt ?? row.claimedAt))) &&
+      (row.finishedAt!==null)===['succeeded','failed','stopped'].includes(row.state))
+    if (row.state==='claimed') requireTask(row.startedAt===null)
+    if (['started','succeeded','failed'].includes(row.state)) requireTask(row.startedAt!==null)
+    seen.add(row.id)
+  }
+  return result.runs
+}
+
 export function setupTeam({element:el, view, button, field, submit, say, clear, ask, getVault}) {
   const staff = () => tr('Member','成员','メンバー')
   const guest = () => tr('Guest','访客','ゲスト')
@@ -379,6 +435,157 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     }
   }
 
+  const machinesTitle=()=>tr('Scheduled tasks','定时任务','定期タスク')
+  const machineRefresh=()=>tr('Refresh grants','刷新授权','許可を更新')
+  const revokeMachine=()=>tr('Revoke grant','撤销授权','許可を取り消す')
+  const machineHistory=()=>tr('Run history','执行历史','実行履歴')
+  const uncertainRun=()=>tr(
+    'Check the target service before running again. A missing result does not mean the job failed.',
+    '未收到结果不代表执行失败。再次运行前，请先核对目标服务。',
+    '結果が届かなくても失敗とは限りません。再実行する前に対象サービスを確認してください。')
+  const machineError=error=>error?.httpStatus===404
+    ? tr('Scheduled tasks are unavailable on this server.','当前服务不支持定时任务或记录已不可用。','このサーバーでは定期タスクまたは履歴を利用できません。')
+    : tr('Cannot verify this list. Refresh to check again.','无法核对记录，请刷新。','履歴を確認できません。更新してください。')
+  const when=value=>new Date(value).toLocaleString(locale)
+  function machineButton(label,live,action,style) {
+    return button(label,event=>{
+      if (event.isTrusted && live()) return action()
+    },style)
+  }
+  function machineCard(grant,people) {
+    const card=el('section',null,{className:'machineCard'})
+    const person=people.get(grant.memberId)
+    const identity=id=>(people.get(id)?.label || tr('Unavailable','不可用','利用不可'))+' · '+id
+    const status=grant.state==='active' && grant.expiresAt<=Date.now()?'expired':grant.state
+    card.append(el('strong',machineStates()[status],{className:'machineState'}),
+      el('h3',grant.action,{className:'machineName'}),
+      el('strong',grant.vaultId+' / '+grant.environment),
+      el('small',staff()+' · '+identity(grant.memberId)))
+    if (person?.kind==='guest')
+      card.append(el('small',tr('Sponsor','担保人','保証人')+' · '+identity(person.sponsorId)))
+    card.append(el('small',tr('Runs remaining','剩余次数','残り回数')+' · '+(grant.limit-grant.used)+' / '+grant.limit),
+      el('small',tr('Expires','到期时间','有効期限')+' · '+when(grant.expiresAt)),
+      el('small',tr('Grant ID','授权编号','許可ID')+' · '+grant.id))
+    if (grant.state==='unknown') card.append(el('p',uncertainRun(),{className:'machineWarning'}))
+    const binding=el('details')
+    binding.append(el('summary',tr('Variable and version','变量和版本','変数とバージョン')),
+      el('small',tr('Variable','变量','変数')+' · '+grant.resourceId),
+      el('small',tr('Version','版本','バージョン')+' · '+grant.version),
+      el('small',tr('Created','创建时间','作成日時')+' · '+when(grant.createdAt)))
+    card.append(binding)
+    return card
+  }
+  async function showRuns(team,orgId,grant,people) {
+    const {v,main,live}=view(machineHistory())
+    const status=el('p',tr('Loading history…','正在加载历史…','履歴を読み込み中…'),{role:'status'})
+    main.append(machineButton(machinesTitle(),live,()=>machineManager(team)),
+      machineButton(tr('Refresh history','刷新历史','履歴を更新'),live,()=>showRuns(team,orgId,grant,people)),
+      status)
+    let runs
+    try {
+      const result=await v.request(machinePath+'/'+grant.id+'/runs')
+      if (!live()) return
+      runs=machineRuns(result,orgId,grant.id)
+    } catch (error) {
+      if (live()) status.textContent=machineError(error)
+      return
+    }
+    status.textContent=runs.length ? tr('Up to 100 runs','最多显示 100 条执行记录','最大100件の実行履歴') :
+      tr('No recorded runs','暂无执行记录','実行記録はありません')
+    // Display the immutable grant identity, not the previous screen’s remaining count.
+    main.append(el('strong',grant.action+' · '+grant.vaultId+' / '+grant.environment),
+      el('small',tr('Grant ID','授权编号','許可ID')+' · '+grant.id),
+      el('small',(people.get(grant.memberId)?.label || staff())+' · '+grant.memberId))
+    const states=runStates()
+    for(const run of runs) {
+      const row=el('section',null,{className:'machineCard'})
+      row.append(el('strong',states[run.state],{className:'machineState'}),
+        el('small',tr('Run ID','执行编号','実行ID')+' · '+run.id))
+      for (const [key,name] of [
+        ['claimedAt',tr('Claimed','接手时间','引き受け日時')],
+        ['startedAt',tr('Start authorized','允许启动时间','起動許可日時')],
+        ['finishedAt',tr('Finished','结束时间','終了日時')],
+      ]) if (run[key]!==null) row.append(el('small',name+' · '+when(run[key])))
+      if (run.state==='unknown') row.append(el('p',uncertainRun(),{className:'machineWarning'}))
+      main.append(row)
+    }
+  }
+  function reviewMachine(team,grant,people) {
+    const title=tr('Confirm revocation','确认撤销','取り消しを確定')
+    const {v,main,live}=view(title)
+    const status=el('p',null,{role:'status'})
+    const back=machineButton(machinesTitle(),live,()=>machineManager(team))
+    let sent=false
+    const confirm=machineButton(title,live,async()=>{
+      if (sent || pending.has(v)) return
+      sent=true
+      pending.add(v)
+      confirm.hidden=true
+      back.disabled=true
+      status.textContent=working()
+      try {
+        const result=await v.request(machinePath+'/'+grant.id+'/revoke','POST',undefined,{'if-match':grant.version})
+        requireTask(exactMachineShape(result,['ok']) && result.ok===true)
+      } catch (error) {
+        if (live()) {
+          status.textContent=error?.httpStatus===409 ? changed() :
+            tr('Revocation unconfirmed. Refresh and check the grant ID. Do not submit again.',
+              '撤销结果未确认。请刷新并核对授权编号，勿重复提交。',
+              '取り消し結果は未確認です。再送せず、更新して許可IDを確認してください。')
+          back.textContent=machineRefresh()
+        }
+        return
+      } finally {
+        pending.delete(v)
+        if (live()) back.disabled=false
+      }
+      if (live()) await machineManager(team,tr('Grant revoked','已撤销授权','許可を取り消しました'))
+    },'danger')
+    main.append(machineCard(grant,people),el('p',tr(
+      'Revoke this grant? Future runs will be blocked. A program that already started may keep running.',
+      '撤销这项授权后，后续任务将无法启动。已经启动的程序可能继续运行。',
+      'この許可を取り消しますか？今後の起動は拒否されます。すでに起動した処理は続く場合があります。')),
+      status,back,confirm)
+    back.focus()
+  }
+  async function machineManager(team,notice='') {
+    const {v,main,live}=view(machinesTitle())
+    const status=el('p',notice,{role:'status'})
+    main.append(machineButton(machineRefresh(),live,()=>machineManager(team)),
+      machineButton(cancel(),live,home),status)
+    if (pending.has(v)) { status.textContent=working(); return }
+    let rows,snapshot
+    try {
+      const response=await v.request(machinePath)
+      if (!live()) return
+      snapshot=await team.overview({history:false})
+      if (!live()) return
+      taskSnapshot(snapshot)
+      requireTask(snapshot.members.every(m=>m.kind==='employee' ? m.sponsorId===null :
+        m.kind==='guest' && taskId(m.sponsorId)))
+      rows=machineList(response,snapshot.orgId)
+    } catch (error) {
+      if (live()) status.textContent=machineError(error)
+      return
+    }
+    main.append(el('p',tr(
+      'Use machine issue or machine rotate in the CLI on a trusted computer. This page only shows status and history and can revoke grants. It never starts a program.',
+      '请在可信机器上使用命令行 machine issue 签发或 machine rotate 换发凭据。网页仅支持查询和撤销，不能启动程序。',
+      '信頼できる端末のCLIで machine issue により発行し、machine rotate で更新します。この画面では状態と履歴の確認、許可の取り消しのみ行えます。プログラムは起動しません。'
+    ),{className:'machineGuide'}))
+    main.append(el('h3',tr('Recent grants (up to 200)','最近授权（最多 200 条）','最近の許可（最大200件）')))
+    if (!rows.length) main.append(el('p',tr('No scheduled tasks','暂无定时任务','定期タスクはありません')))
+    const people=new Map(snapshot.members.map(person=>[person.id,person]))
+    for(const grant of rows) {
+      const card=machineCard(grant,people)
+      card.append(machineButton(machineHistory(),live,()=>showRuns(team,snapshot.orgId,grant,people)))
+      if (grant.state!=='revoked') card.append(machineButton(revokeMachine(),live,()=>{
+        if (!pending.has(v)) reviewMachine(team,grant,people)
+      },'danger'))
+      main.append(card)
+    }
+  }
+
   async function home() {
     const {v,main,live}=view(teamTitle())
     const team=await v.team()
@@ -397,6 +604,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
     toolbar.append(button(manageTasks(),event=>{
       if (event.isTrusted && live()) return taskManager(team)
     }))
+    toolbar.append(machineButton(machinesTitle(),live,()=>machineManager(team)))
     main.append(toolbar, el('h3',tr('Variables','环境变量','環境変数')+' · '+resources.length))
     for (const r of resources) {
       const card=el('div',null,{className:'teamResource'})
@@ -571,6 +779,23 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
       }
       if (usage.some(row=>row.active.length))
         activity.append(button(manageTasks(),event=>{ if (event.isTrusted && live()) return taskManager(team) }))
+    }
+    let scheduled
+    try { scheduled=await team.machineReview(selected.id,subjects) } catch { /* Older server */ }
+    if (!live()) return
+    activity.append(el('h3',machinesTitle()))
+    if (!scheduled) activity.append(el('p',tr('Scheduled history unavailable. Check separately.',
+      '定时授权记录不可用，请另行核对。','定期許可の履歴を取得できません。別途確認してください。')))
+    else {
+      activity.append(el('p',tr('Claims / possible machine deliveries / unknown. Review rotation after delivery. Human access is unproven.',
+        '领取 / 机器可能取值 / 结果未知。交付后请核对换密，不代表成员本人看过。',
+        '受付 / マシンへの配信可能性 / 結果不明。配信後は更新を検討。本人の閲覧は未確認です。')))
+      for (const job of scheduled) {
+        const box=el('div',null,{className:'shelfRow'})
+        box.append(el('strong',[memberName(affected.get(job.memberId)),job.vaultId,job.environment,machineStates()[job.state]].join(' · ')),
+          el('small',[job.resourceId,job.version,job.id].join(' · ')),el('small',[job.used,job.released,job.uncertain].join(' / ')))
+        activity.append(box)
+      }
     }
     main.append(activity)
     const actual=events.filter(e=>affected.has(e.memberId)).sort((a,b)=>a.at-b.at)

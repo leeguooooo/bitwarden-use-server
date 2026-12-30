@@ -87,6 +87,21 @@ with tempfile.TemporaryDirectory() as temp:
         drive(['inbox'],[],b'Succeeded')
         drive(['review',data['member']],[],b'1 / 1 / 1 / 0',command_name='team')
         drive(action,[],b'Task not authorized',False)
+        issued=drive(['issue',data['resource'],data['member'],'nightly','10','1','--',helper,
+                      '-Exq','^[{]"[A-Z_]+":"synthetic-[a-f0-9]+"[}]$'],
+                     [(b'Variable names','SELECTED_FIELD'),(prompt,lambda match:match[1].decode())],
+                     b'Issued scheduled grant',command_name='machine')
+        grant=re.search(rb'Issued scheduled grant ([a-f0-9-]{36})',issued)[1].decode()
+        command=[env_bin] if (env_bin:=os.environ.get('TEST_KEYTOMO')) else ['node','cli/bwu.mjs']
+        for expected in (True,False):
+            run=subprocess.run([*command,'--lang','en','machine','run',grant],env=env,
+                               stdin=subprocess.DEVNULL,capture_output=True,timeout=12)
+            output=run.stdout+run.stderr
+            assert (run.returncode==0)==expected and (b'Program ran once' in output)==expected
+            for hidden in [master,value,other,'SELECTED_FIELD','SECOND_FIELD','Master password']:
+                assert hidden.encode() not in output
+        drive(['history',grant],[],b'Succeeded',command_name='machine')
+        print('Machine consent, noninteractive delivery, usage limit and receipt verified')
         print('Real terminal grant, local binding, cancellation, single delivery and no member read verified')
     finally:
         server.stdin.close()

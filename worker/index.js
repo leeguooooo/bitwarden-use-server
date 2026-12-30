@@ -1,4 +1,5 @@
 export { VaultEvents } from './notifications.js'
+import { ownerMachines, machineOperation } from './machines.js'
 import { memberTasksRoute, ownerTasksRoute } from './tasks.js'
 import { ownerTeam, memberTeam, teamEvents, teamChanges } from './teams.js'
 import { sharesRoute, claimShare } from './shares.js'
@@ -122,6 +123,15 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return {}
   }
+  if (p.startsWith('/v1/machine/')) {
+    if (m!=='POST' || searchParams.size || req.headers.has('origin') || req.headers.get('content-type')!=='application/json') throw 400
+    const operation=p.match(/^\/v1\/machine\/[^/]+\/(claim|start|finish)$/)?.[1]
+    if (!operation) throw 404
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({key:'machine/'+operation+'/'+(req.headers.get('cf-connecting-ip') || 'local')})).success) throw 429
+    const match=/^Machine ([a-f0-9]{64})$/.exec(req.headers.get('authorization') || '')
+    if (!match) throw 401
+    return machineOperation(db,p,match[1],req.headers.get('if-match'),JSON.parse(await body(req,512)))
+  }
   if (p === '/v1/member' || p.startsWith('/v1/member/')) {
     if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({
       key: 'team/' + (req.headers.get('cf-connecting-ip') || 'local'),
@@ -180,6 +190,12 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       if (error===401) throw 403
       throw error
     }
+  }
+  if (p==='/v1/team/machines' || p.startsWith('/v1/team/machines/')) {
+    if (searchParams.size) throw 400
+    const data=await body(req,102400)
+    if (m==='GET' && data) throw 400
+    return ownerMachines(db,u,m,p,req.headers.get('if-match'),data ? JSON.parse(data) : undefined)
   }
   if (p==='/v1/team/tasks' || p.startsWith('/v1/team/tasks/')) {
     if (searchParams.size) throw 400

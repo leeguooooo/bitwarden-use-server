@@ -1976,3 +1976,14 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .ownerTaskSummary strong { font-family: ui-monospace, monospace; }
 .ownerTaskState { padding: 4px 9px; font-size: 13px; border-radius: 8px; color: var(--violet); background: var(--mist); }
 .ownerTaskTimes { display: block; color: var(--dim); white-space: pre-line; }
+
+.machineGuide { padding: 12px 14px; border-radius: 12px; background: var(--mist); }
+.machineCard { padding: 16px 0; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
+.machineCard h3 { margin: 8px 0; font-size: 16px; }
+.machineCard small { display: block; margin-top: 5px; color: var(--dim); }
+.machineCard .machineWarning { font-weight: 600; color: #923237; }
+.machineCard .machineName { font-family: ui-monospace, monospace; }
+.machineCard .machineState { display: inline-block; padding: 3px 8px; font-size: 13px; border-radius: 8px; color: var(--violet); background: var(--mist); }
+.machineCard details { margin-block: 10px; }
+.machineCard summary { color: var(--violet); cursor: pointer; padding-block: 6px; }
+#vaultTools .machineCard button { max-width: 100%; white-space: normal; }

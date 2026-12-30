@@ -352,6 +352,31 @@ export function teamClient(vault,getKey) {
     return rows
   }
   return {
+    async machineReview(memberId,people) {
+      const ids=new Set(people.map(p=>p.id))
+      check(snapshot && isId(memberId) && ids.has(memberId))
+      const rows=[]
+      let after='',remaining
+      do {
+        const out=await request('/machines/review/'+memberId+(after?'/'+after:''))
+        check(out.orgId===snapshot.orgId && out.memberId===memberId &&
+          Number.isSafeInteger(out.remaining) && out.remaining>=0 &&
+          (remaining===undefined || remaining===out.remaining) &&
+          Array.isArray(out.data) && out.data.length===Math.min(100,out.remaining))
+        for (const row of out.data) {
+          check(Object.keys(row).length===10 && ids.has(row.memberId) && isId(row.id) && row.id>after &&
+            isId(row.resourceId) && isId(row.version) &&
+            [row.vaultId,row.environment].every(s=>typeof s==='string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(s)) &&
+            ['active','revoked','invalid','expired','exhausted','running','unknown'].includes(row.state) &&
+            [row.used,row.released,row.uncertain].every(n=>Number.isSafeInteger(n) && n>=0 && n<=100) &&
+            row.used>=row.released && row.used>=row.uncertain)
+          rows.push(row)
+          after=row.id
+        }
+        remaining=out.remaining-out.data.length
+      } while (remaining)
+      return rows
+    },
     async taskReview(memberId,people) {
       check(isId(memberId) && snapshot && Array.isArray(people))
       const ids=new Set(people.map(m=>m.id))

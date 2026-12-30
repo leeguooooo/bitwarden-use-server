@@ -4,6 +4,10 @@ import { CliError } from './language.mjs'
 
 const messages = {
   taskUnknownHistory: ['Task history unavailable. Check separately.', '任务记录不可用，请另行核对。', 'タスク履歴を取得できません。別途確認してください。'],
+  machineEvidence: ['Scheduled grants · claims / possible machine deliveries / unknown. Check rotation after delivery. Human access is unproven.',
+    '定时授权 · 领取 / 机器可能取值 / 结果未知。交付后请核对换密，不代表成员本人看过。',
+    '定期許可 · 受付 / マシンへの配信可能性 / 結果不明。配信後は更新を検討。本人の閲覧は未確認です。'],
+  machineUnavailable: ['Scheduled history unavailable. Check separately.','定时授权记录不可用，请另行核对。','定期許可の履歴を取得できません。別途確認してください。'],
   taskEvidence: ['A task does not show that the member saw a secret. Verify uncertain outcomes at the destination.',
     '任务记录不能证明成员看过明文。结果未知时请到目标系统核对。','タスク履歴からメンバーの平文閲覧は判断できません。結果不明の場合は実行先で確認してください。'],
   taskCounts: ['Tasks · grants / requests / starts authorized / uncertain', '任务 · 授权 / 申请 / 允许启动 / 结果未知', 'タスク · 許可 / 申請 / 起動許可 / 結果不明'],
@@ -277,7 +281,7 @@ function auditPage({orgId, data, through, next}, cursor, changes) {
   return {orgId, through, next, data:rows}
 }
 
-function review(member, snapshot, t, taskSummary) {
+function review(member, snapshot, t, taskSummary, machines) {
   const {members, resources, events, changes} = snapshot
   const people = [member, ...members.filter(m => m.kind === 'guest' && m.sponsorId === member.id)]
   const history = new Map(people.map(m => [m.id, {membership:[], items:new Map()}]))
@@ -316,10 +320,14 @@ function review(member, snapshot, t, taskSummary) {
   }
   console.log(t('evidence'))
   console.log(t('distinguish'))
+  console.log(t(machines ? 'machineEvidence' : 'machineUnavailable'))
   console.log(t(taskSummary ? 'taskEvidence' : 'taskUnknownHistory'))
   for (const m of people) {
     const {membership, items} = history.get(m.id)
     console.log(m === member ? memberName(m,members,t) : t('sponsored') + ' · ' + memberName(m,members,t))
+    for (const job of machines || []) if (job.memberId===m.id)
+      console.log(job.vaultId,job.environment,job.resourceId,job.version,job.id,
+        [job.used,job.released,job.uncertain].join(' / '))
     const usage = taskSummary?.find(row=>row.memberId===m.id)
     if (usage) {
       console.log(t('taskCounts'),[usage.granted,usage.requested,usage.dispatched,usage.uncertain].join(' / '))
@@ -521,7 +529,10 @@ export async function teamCommand(args, vault, { ask, lang }) {
         try { tasks=await team.taskReview(first,members.filter(m=>m.id===first || m.sponsorId===first)) }
         catch { /* Old servers must not appear to have zero activity. */ }
       }
-      review(member,snapshot,t,tasks)
+      let machines
+      try { machines=await team.machineReview(first,members.filter(m=>m.id===first || m.sponsorId===first)) }
+      catch { /* Report unavailable history explicitly. */ }
+      review(member,snapshot,t,tasks,machines)
       if (verb === 'review') return
       if (!member.active) fail('missing')
       console.error(t('revoke'),member.id)

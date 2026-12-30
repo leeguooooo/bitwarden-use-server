@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { generateCommand, generateHelp } from './generate.mjs'
 import { taskCommand, validTaskArgs, validMemberTaskArgs, memberTaskCommand } from './tasks.mjs'
+import { machineCommand, machineProfile, validMachineArgs } from './machines.mjs'
 import { teamCommand, validTeamArgs, teamHelp } from './team.mjs'
 import { linkArgs, linkCommand } from './links.mjs'
 import { versionCommand, versionArgs } from './versions.mjs'
@@ -161,6 +162,10 @@ function help() {
   console.log('  task bind <TASK_ID> -- <PROGRAM> [args...]')
   console.log('  task cancel <TASK_ID> | task approve <TASK_ID>')
   console.log(t('taskHelp'))
+  console.log('  machine list | machine history <ID> | machine revoke <ID> | machine run <ID>')
+  console.log('  machine issue <RESOURCE_ID> <MEMBER_ID> <ACTION> <MINUTES> <LIMIT> -- <PROGRAM> [args...]')
+  console.log('  machine rotate <ID> <MINUTES> <LIMIT> -- <PROGRAM> [args...]')
+  console.log(t('machineHelp'))
   console.log('  team-preview  ' + t('teamPreview'))
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  read kt://<UUID>/{username|password|notes|field/<NAME>} [--reveal]')
@@ -231,6 +236,7 @@ async function main() {
     (cmd === 'review' && args.length===1 && args[0]==='--options') ||
     (cmd === 'team' && validTeamArgs(args)) ||
     (cmd === 'task' && validTaskArgs(args)) ||
+    (cmd === 'machine' && validMachineArgs(args)) ||
     (cmd === 'links' && linkArgs(args)) ||
     (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
@@ -255,14 +261,19 @@ async function main() {
     return
   }
   let config
-  try {
-    config = JSON.parse(readFileSync(profile, 'utf8'))
-  } catch {
-    throw new CliError(t('setupFirst'))
+  if (cmd === 'machine') {
+    config = machineProfile(home,t)
+    if (args[0] === 'run') return machineCommand(args,null,{home,principal:config,t,lang})
+  } else {
+    try {
+      config = JSON.parse(readFileSync(profile, 'utf8'))
+    } catch {
+      throw new CliError(t('setupFirst'))
+    }
   }
   if (cmd === 'server') return serverCommand(args[0], config.origin, { lang, ask, deploy })
   vault = new Vault(config.origin)
-  console.error(safe(config.email) + ' · ' + vault.origin)
+  if (cmd !== 'machine') console.error(safe(config.email) + ' · ' + vault.origin)
   let pass = await ask(t('master'), true)
   await login(vault, config.email, pass, ask, t)
   if (['security', 'change-password', 'revoke-sessions', 'reset-access'].includes(cmd)) {
@@ -271,6 +282,7 @@ async function main() {
   }
   pass = null
   if (cmd === 'read' || cmd === 'inject') return referenceCommand(cmd, args, vault, { ask, t })
+  if (cmd === 'machine') return machineCommand(args,vault,{home,principal:config,ask,t,lang})
   if (cmd === 'task') return taskCommand(args, vault, {
     home, principal:{origin:vault.origin,email:config.email}, ask, t, lang,
   })

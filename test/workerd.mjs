@@ -158,6 +158,28 @@ try {
   console.log('Worker team access, encrypted grant, delivery and revocation OK')
   const resetInvite = await team.invite({label:'Reset test'})
   const testItem = await team.put({vaultId:'app',environment:'staging',fields,memberIds:[]})
+  const machineId=crypto.randomUUID()
+  const tokenBytes=crypto.getRandomValues(new Uint8Array(32))
+  const machineToken=Buffer.from(tokenBytes).toString('hex')
+  const machineRoot='/v1/team/machines'
+  const tokenHash=Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(machineToken))).toString('base64url')
+  const envelope=Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64url')
+  await v.request(machineRoot,'POST',{id:machineId,memberId:resetInvite.id,resourceId:testItem.id,
+    version:testItem.version,action:'nightly',expiresAt:Date.now()+120000,limit:2,tokenHash,envelope,previousId:null})
+  const machineCall=(verb,runId,state)=>fetch(host+'/v1/machine/'+machineId+'/'+verb,{
+    method:'POST',headers:{authorization:'Machine '+machineToken,'if-match':testItem.version,
+      'content-type':'application/json'},body:JSON.stringify({runId,state})})
+  const machineIds=[crypto.randomUUID(),crypto.randomUUID()]
+  const claims=await Promise.all(machineIds.map(id=>machineCall('claim',id)))
+  assert.deepEqual(claims.map(r=>r.status).sort(),[200,409])
+  const winner=claims.findIndex(r=>r.ok)
+  assert.deepEqual(await claims[winner].json(),{ok:true})
+  const receipt=await (await machineCall('start',machineIds[winner])).json()
+  assert.equal(receipt.runId,machineIds[winner])
+  assert.ok(receipt.envelope===envelope)
+  assert.equal((await machineCall('start',receipt.runId)).status,409)
+  assert.equal((await machineCall('finish',receipt.runId,'succeeded')).status,200)
+  assert.equal((await v.request(machineRoot+'/'+machineId+'/runs')).runs[0].state,'succeeded')
   const {memberTasks,requestMemberTask}=await import('../ui/team-client.js')
   const resetLink = parseMemberLink(new URL(resetInvite.link).hash)
   const taskId=crypto.randomUUID(), staleId=crypto.randomUUID()
@@ -185,6 +207,9 @@ try {
   assert.equal(taskReview.requested,2)
   assert.deepEqual(taskReview.active.map(row=>row.id),[staleId])
   const assigned = await team.putGroup({label:'Readers',memberIds:[resetInvite.id],resourceIds:[testItem.id,sharedItem.id]})
+  assert.equal((await machineCall('claim',crypto.randomUUID())).status,409)
+  assert.equal((await v.request(machineRoot)).grants.find(g=>g.id===machineId).state,'invalid')
+  console.log('Worker machine grant, single debit, receipt and membership change OK')
   const granted = await team.overview()
   assert.equal(granted.groups[0].id,assigned.id)
   assert.equal(granted.resources.filter(r=>r.memberIds.includes(resetInvite.id)).length,2)
