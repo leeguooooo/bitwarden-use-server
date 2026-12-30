@@ -585,3 +585,19 @@ test('real team-client accepts the original group object, rewraps inherited acce
     assert.ok(!JSON.stringify([state,body]).includes(secret))
   } finally { ownerKey.fill(0) }
 })
+
+test('review separates machine releases from empty link history in all locales',async t=>{
+  const {api,run,logs,snapshot}=setup(t)
+  snapshot.events=[]
+  const machine=id()
+  api.machineReview=async()=>[{id:machine,memberId:guest,vaultId:'demo',environment:'test',
+    resourceId:record,version,state:'revoked',used:3,released:2,uncertain:1}]
+  for (const [lang,status,heading] of [['en','Revoked','Member link deliveries'],
+    ['zh','已撤销','成员链接交付记录'],['ja','取り消し済み','メンバーリンクへの配信']]) {
+    logs.length=0
+    await run(['review',employee],[],lang)
+    const index=logs.findIndex(row=>row.includes(machine))
+    assert.ok(index>=0 && logs[index].includes(status) && logs[index].includes('3 / 2 / 1'))
+    assert.ok(logs.lastIndexOf(heading)>index)
+  }
+})

@@ -1,6 +1,7 @@
 import tty from 'node:tty'
 import { parseMemberLink } from '../ui/team-client.js'
-import { CliError } from './language.mjs'
+import { machineState } from './machines.mjs'
+import { CliError, translator } from './language.mjs'
 
 const messages = {
   taskUnknownHistory: ['Task history unavailable. Check separately.', '任务记录不可用，请另行核对。', 'タスク履歴を取得できません。別途確認してください。'],
@@ -65,6 +66,7 @@ const messages = {
   rotate: ['Review rotation at source', '待核对来源系统轮换', '発行元での更新を確認'],
   deleted: ['Resource removed', '资源已删除', '削除済みリソース'],
   receipt: ['Ciphertext delivered', '已交付密文', '暗号文を配信'],
+  linkHistory: ['Member link deliveries','成员链接交付记录','メンバーリンクへの配信'],
   noReceipt: ['No recorded delivery', '未查到交付记录', '配信記録なし'],
   sponsored: ['Sponsored guest', '担保访客', '保証対象のゲスト'],
   invited: ['Member invited', '已邀请成员', 'メンバーを招待'],
@@ -281,7 +283,7 @@ function auditPage({orgId, data, through, next}, cursor, changes) {
   return {orgId, through, next, data:rows}
 }
 
-function review(member, snapshot, t, taskSummary, machines) {
+function review(member, snapshot, t, taskSummary, machines, lang) {
   const {members, resources, events, changes} = snapshot
   const people = [member, ...members.filter(m => m.kind === 'guest' && m.sponsorId === member.id)]
   const history = new Map(people.map(m => [m.id, {membership:[], items:new Map()}]))
@@ -326,7 +328,7 @@ function review(member, snapshot, t, taskSummary, machines) {
     const {membership, items} = history.get(m.id)
     console.log(m === member ? memberName(m,members,t) : t('sponsored') + ' · ' + memberName(m,members,t))
     for (const job of machines || []) if (job.memberId===m.id)
-      console.log(job.vaultId,job.environment,job.resourceId,job.version,job.id,
+      console.log(machineState(job.state,translator(lang)),job.vaultId,job.environment,job.resourceId,job.version,job.id,
         [job.used,job.released,job.uncertain].join(' / '))
     const usage = taskSummary?.find(row=>row.memberId===m.id)
     if (usage) {
@@ -346,6 +348,7 @@ function review(member, snapshot, t, taskSummary, machines) {
       const label = row.kind === 'baseline' ? 'observedMember' : row.kind === 'invite' ? 'invited' : 'revoked'
       console.log(t(label), timestamp(row.at))
     }
+    console.log(t('linkHistory'))
     if (!items.size) console.log(t('noReceipt'))
     for (const [id, {assigned, grants, receipts}] of items) {
       const r = lookup.get(id)
@@ -532,7 +535,7 @@ export async function teamCommand(args, vault, { ask, lang }) {
       let machines
       try { machines=await team.machineReview(first,members.filter(m=>m.id===first || m.sponsorId===first)) }
       catch { /* Report unavailable history explicitly. */ }
-      review(member,snapshot,t,tasks,machines)
+      review(member,snapshot,t,tasks,machines,lang)
       if (verb === 'review') return
       if (!member.active) fail('missing')
       console.error(t('revoke'),member.id)

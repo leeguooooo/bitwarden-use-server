@@ -225,3 +225,44 @@ test('sponsor review includes revoked guest machines separately from human reads
   assert.equal(row.released,1)
   assert.equal(row.uncertain,0)
 })
+
+test('machine credentials cannot read owner metadata or use a stale launch permit',{skip:!posix},async ctx=>{
+  const f=await setup(ctx),id=await f.issue()
+  const {token,version}=f.file(id)
+  const authorization='Machine '+token
+  const denied=await fetch(f.origin+root,{headers:{authorization}})
+  assert.ok([400,401,403].includes(denied.status))
+  const runId=randomUUID()
+  const post=(verb,headers={},body={runId})=>fetch(f.origin+'/v1/machine/'+id+'/'+verb,{
+    method:'POST',headers:{authorization,'content-type':'application/json','if-match':version,...headers},
+    body:JSON.stringify(body)})
+  assert.equal((await post('claim',{'if-match':randomUUID()})).status,409)
+  assert.equal((await post('claim',{origin:f.origin})).status,400)
+  assert.deepEqual(await (await post('claim')).json(),{ok:true})
+  f.db.prepare('UPDATE team_machine_runs SET claimed_at=claimed_at-21000 WHERE id=?').run(runId)
+  const response=await post('start')
+  assert.equal(response.status,409)
+  assert.ok(!(await response.text()).includes('envelope'))
+  assert.equal((await post('finish',{},{runId,state:'succeeded'})).status,409)
+  assert.equal((await post('finish',{},{runId,state:'stopped'})).status,200)
+  assert.equal((await post('start')).status,409)
+  assert.equal((await f.history(id))[0].startedAt,null)
+})
+
+test('offboarding review retains closed grants beyond the 200-entry dashboard',{skip:!posix},async ctx=>{
+  const f=await setup(ctx),id=await f.issue()
+  await f.run(id)
+  await f.revoke(id)
+  const copy=f.db.prepare(`INSERT INTO team_machines
+    (id,owner_id,member_id,resource_id,version,vault_id,environment,action,created_at,expires_at,
+      run_limit,token_hash,revoked_at)
+    SELECT ?,owner_id,member_id,resource_id,version,vault_id,environment,action,created_at+1,
+      expires_at,run_limit,?,revoked_at FROM team_machines WHERE id=?`)
+  for(let i=0;i<201;i++) copy.run(randomUUID(),randomUUID(),id)
+  assert.equal((await f.list()).length,200)
+  assert.equal(await f.find(id),undefined)
+  const {members}=await f.team.overview()
+  const grants=await f.team.machineReview(f.sponsor.id,members)
+  assert.equal(grants.length,202)
+  assert.equal(grants.find(row=>row.id===id).released,1)
+})

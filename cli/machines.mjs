@@ -80,6 +80,10 @@ const grantStates = {
   active:'machineActive', revoked:'machineRevoked', expired:'machineExpired', invalid:'machineInvalid',
   exhausted:'machineExhausted', running:'machineRunning', unknown:'machineUncertain',
 }
+export function machineState(state,t) {
+  check(Object.hasOwn(grantStates,state))
+  return t(grantStates[state])
+}
 const runStates = {
   claimed:'machineClaimed', started:'machineStarted', stopped:'machineNotStarted',
   succeeded:'machineSucceeded', failed:'machineFailure', unknown:'machineUncertain',
@@ -121,7 +125,7 @@ function runs(result,id) {
 
 function summary(row,t) {
   return [
-    t('machineId',row.id), t(grantStates[row.state]),
+    t('machineId',row.id), machineState(row.state,t),
     t('taskScope',row.orgId,row.vaultId,row.environment,row.resourceId,row.version,row.memberId,row.action),
     t('machineCount',row.used,row.limit), t('taskWindow',utc(row.createdAt),utc(row.expiresAt)),
   ].join(' · ')
