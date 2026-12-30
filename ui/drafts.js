@@ -12,7 +12,7 @@ const supported = item => item && item.id && item.revisionDate && item.key &&
   !item.reprompt && item.edit !== false && item.viewPassword !== false
 
 export function canDraft(item) { return !!supported(item) }
-function part(item,k) {
+function part(k) {
   if (k === 'login') return ['login','passwordHistory']
   return [k]
 }
@@ -24,14 +24,14 @@ function normalize(value) {
     .filter(([,v])=>v!=null))
 }
 function same(a,b,k) {
-  return part(a,k).every(key=>JSON.stringify(normalize(a[key])) === JSON.stringify(normalize(b[key])))
+  return part(k).every(key=>JSON.stringify(normalize(a[key])) === JSON.stringify(normalize(b[key])))
 }
 function makeDraft(base,item) {
   if (!supported(base) || !supported(item) || base.id !== item.id || base.type !== item.type ||
       base.key !== item.key || base.revisionDate !== item.revisionDate) throw conflict()
   const fields = keys.filter(k=>k!=='passwordHistory' && !same(base,item,k))
   if (!fields.length) throw Error('没有需要保存的草稿更改')
-  const values = row => Object.fromEntries(fields.flatMap(k=>part(row,k)).map(k=>[k,row[k] ?? null]))
+  const values = row => Object.fromEntries(fields.flatMap(k=>part(k)).map(k=>[k,row[k] ?? null]))
   return {id:base.id, type:base.type, key:base.key, name:item.name, version:crypto.randomUUID(),
     at:Date.now(), fields, before:values(base), after:values(item)}
 }
@@ -45,6 +45,11 @@ function reconcile(draft,current) {
   if (blocked.length) return {status:'conflict',blocked}
   return {status:changed.length ? 'ready' : 'applied'}
 }
+async function serialize(commit) {
+  if (typeof window !== 'undefined' && globalThis.navigator?.locks?.request)
+    return navigator.locks.request('kt:draft-write', async () => commit())
+  return commit()
+}
 export function localDrafts(vault, session) {
   const unique = (items,id) => {
     const rows = items.filter(i=>i.id===id)
@@ -54,9 +59,9 @@ export function localDrafts(vault, session) {
     const {storage,key,cache} = session()
     const id = draftId(cache)
     const body = storage.getItem(id)
-    if (body && !key) throw unavailable()
+    if (body !== null && !key) throw unavailable()
     let rows
-    try { rows = body ? (await decryptSnapshot(key,id,body)).items : [] }
+    try { rows = body !== null ? (await decryptSnapshot(key,id,body)).items : [] }
     catch { throw unavailable() }
     function check() {
       session()
@@ -68,14 +73,13 @@ export function localDrafts(vault, session) {
       const data = items.length ? await encryptSnapshot(key,id,items,new Date().toISOString()) : null
       const commit = () => {
         check()
-        if (!storage.getItem(cache)) throw conflict()
+        if (items.length && !storage.getItem(cache)) throw conflict()
         try {
           if (data) storage.setItem(id,data)
           else storage.removeItem(id)
         } catch { throw unavailable() }
       }
-      if (typeof window !== 'undefined' && globalThis.navigator?.locks?.request) await navigator.locks.request('kt:draft-write',commit)
-      else commit()
+      await serialize(commit)
     }
     return {rows,write,check}
   }
@@ -85,6 +89,25 @@ export function localDrafts(vault, session) {
     await write(rows.filter(r=>r.id!==id))
   }
   return {
+    // A failed read must never cause an implicit wipe. The confirmation is
+    // bound to one exact unreadable ciphertext and its unlocked session.
+    async recovery() {
+      const {storage,key,cache} = session()
+      if (!key || vault.offline) return null
+      const id = draftId(cache), body = storage.getItem(id)
+      if (body === null) return null
+      try {
+        await decryptSnapshot(key,id,body)
+        return null
+      } catch {
+        session()
+        return () => serialize(() => {
+          session()
+          if (body !== storage.getItem(id)) throw conflict()
+          storage.removeItem(id)
+        })
+      }
+    },
     async list(items) {
       const {rows} = await read()
       return rows.map(d=>({id:d.id,version:d.version,at:d.at,name:d.name,fields:d.fields,

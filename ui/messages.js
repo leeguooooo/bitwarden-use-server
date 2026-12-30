@@ -205,6 +205,8 @@ export const messages = {
   draftComplete: ['线上已一致，移除本机草稿','Already saved online. Clear local draft','保存済みの下書きを消去'],
   draftApply: ['合并到在线条目','Merge into online item','オンラインの項目に統合'],
   draftDiscard: ['丢弃本机草稿','Discard local draft','下書きを破棄'],
+  draftWipe: ['删除无法读取的本机草稿？','Delete unreadable local drafts?','読み込めない下書きを削除しますか？'],
+  draftWipeHint: ['本机记录已损坏或主密码已更改。确认后将永久删除当前账号在此设备上的全部草稿。取消可保留密文。','The data is damaged or the master password changed. This permanently removes all drafts for this account on this device. Cancel to keep the encrypted data.','データ破損またはマスターパスワード変更の可能性があります。この端末の現在のアカウントの下書きをすべて削除します。暗号文を残すにはキャンセルしてください。'],
   draftBusy: ['请先处理或丢弃本机草稿','Review or discard your local drafts first.','先に下書きを確認または破棄してください。'],
   draftUnchanged: ['没有需要保存的草稿更改','No changes to save.','保存する変更がありません。'],
   draftStale: ['草稿或服务器条目已变化，请重新核对','Draft or server item changed. Review again.','下書きまたはサーバーの内容が変更されました。再度確認してください。'],

@@ -453,28 +453,30 @@ async function refresh() {
   }
   render()
 }
-let draftSummary = [], editingDraft, draftRead = 0
+let draftSummary = [], editingDraft, draftRead = 0, draftProblem = false
 function clearDraftView() {
   draftRead++
   $('draftRows').replaceChildren()
   $('draftReview').hidden = true
   $('draftReview').textContent = ''
   draftSummary = []
+  draftProblem = false
   editingDraft = undefined
 }
 async function loadDrafts(v) {
   const read = ++draftRead
-  let summary
+  let summary, failed = false
   try {
     summary = v.hasDrafts?.() ? await v.drafts().list(items) : []
   } catch {
-    if (read === draftRead && vault === v) say(t('draftUnavailable'))
+    failed = true
     summary = []
   }
   if (read !== draftRead || vault !== v) return
   draftSummary = summary
-  $('draftReview').hidden = !summary.length
-  $('draftReview').textContent = t('draftCount',{count:summary.length})
+  draftProblem = failed
+  $('draftReview').hidden = !failed && !summary.length
+  $('draftReview').textContent = failed ? t('draftTitle') : t('draftCount',{count:summary.length})
 }
 $('draftDialog').onclose = () => $('draftRows').replaceChildren()
 $('draftClose').onclick = () => $('draftDialog').close()
@@ -484,6 +486,15 @@ $('draftReview').onclick = guard(async () => {
   await refresh()
   if (v !== vault || !$('preferences').open) return
   $('preferences').close()
+  if (draftProblem) {
+    const remove = await v.drafts().recovery()
+    if (v !== vault) return
+    if (!remove) return say(t('draftUnavailable'))
+    return ask(t('draftWipe'),t('draftWipeHint'), async()=>{
+      await remove()
+      if (v===vault) await refresh()
+    })
+  }
   if (!draftSummary.length) return
   const active = () => vault === v && $('draftDialog').open
   for (const draft of draftSummary) {
@@ -535,6 +546,7 @@ function renderStatus(v) {
     : v.cacheError
       ? errorText({ message: v.cacheError })
       : ''
+  if (draftProblem) $('network').textContent = t('draftUnavailable')
   if (draftSummary.length) $('network').textContent = [$('network').textContent,
     t('draftPending',{count:draftSummary.length})].filter(Boolean).join(' · ')
   $('network').hidden = !$('network').textContent
@@ -904,7 +916,7 @@ function show(item, selected = true) {
   }
   if (report.reused.has(item.id)) box.append(el('p', t('reuseWarning')))
   if (vault.offline) {
-    if (canDraft(item)) {
+    if (!draftProblem && canDraft(item)) {
       const draft = draftSummary.find(row => row.id===item.id)
       if (!draft || draft.status==='ready') {
         const editDraft = button(t(draft ? 'draftContinue' : 'draftEdit'), async () => {
