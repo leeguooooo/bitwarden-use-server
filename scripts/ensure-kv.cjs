@@ -11,7 +11,7 @@ const { execSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONFIG = path.resolve(__dirname, '..', 'wrangler.kv.toml');
+const CONFIG = path.resolve(__dirname, '..', 'wrangler.toml');
 const BINDING = 'ATTACHMENTS_KV';
 
 const wrangler = (args) =>
@@ -30,9 +30,7 @@ function expectedTitle(toml) {
 
 function resolveId(title) {
   const list = JSON.parse(wrangler('kv namespace list'));
-  const hit =
-    list.find((namespace) => namespace.title === title) ||
-    list.find((namespace) => typeof namespace.title === 'string' && namespace.title.endsWith('attachments-kv'));
+  const hit = list.find((namespace) => namespace.title === title);
   if (hit) {
     console.log(`[ensure-kv] reusing existing namespace "${hit.title}" (${hit.id})`);
     return hit.id;
@@ -48,7 +46,7 @@ function resolveId(title) {
 function main() {
   let toml = fs.readFileSync(CONFIG, 'utf8');
   if (bindingBlockHasId(toml)) {
-    console.log(`[ensure-kv] ${BINDING} already pinned in wrangler.kv.toml; nothing to do`);
+    console.log(`[ensure-kv] ${BINDING} already pinned in wrangler.toml; nothing to do`);
     return;
   }
 
@@ -58,7 +56,7 @@ function main() {
     `$1\nid = "${id}"`
   );
   fs.writeFileSync(CONFIG, toml);
-  console.log('[ensure-kv] pinned id into wrangler.kv.toml for this build');
+  console.log('[ensure-kv] pinned id into wrangler.toml for this build');
 }
 
 main();
