@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## 开发分支 1PUX 条目附件 · 2026-12-31
+
+[提交 0f07c57](https://github.com/leeguooooo/bitwarden-use-server/tree/0f07c57d5484ab7e8696e5d99fb597bd787cbdcc) 在隔离的远端 macOS 目录运行 369 项 Node 测试，全部通过，无跳过。解析器使用独立 ZIP 测试构造器，CLI 与 Chromium 使用 Python zipfile 生成的合成 1PUX v3 文件。
+
+- 验证登录和笔记附件、文档带额外文件、同名不同内容、空文件、跨条目重复引用、缺失文件、错误长度、通行密钥和未引用图标。另验证预览被修改、锁定重登、旧服务端和提交成功后丢失响应。
+- 网页预览分别统计附件和文档，确认后从目标库下载并核对合成登录项的附件。CLI 验证 Apple CSV 和 1PUX 导入、重复预览与加密备份跨库恢复。扩展构建、模拟弹窗、浏览器安全与语言切换回归通过。
+- 未读取真实密码库，未使用真实客户端生成的导出样本。不能据此推断所有导出变体兼容。限制见[迁移说明](../MIGRATION.md)。
+
 ## 开发分支多附件恢复和复制 · 2026-12-31
 
 [提交 6fa2a1c](https://github.com/leeguooooo/bitwarden-use-server/tree/6fa2a1cbfaaea7a31dd4e12235f484dbb14e199b) 在远端 macOS、Node 26.12.0 隔离目录通过 366 项单元测试，无跳过。使用合成数据，未升级生产服务。
