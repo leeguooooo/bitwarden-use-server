@@ -42,7 +42,7 @@ int32_t keytuft_device_key(int32_t operation, unsigned char output[32]) {
         if (operation == 0) return removeKey();
         LAContext *context = [LAContext new];
         context.localizedFallbackTitle = @"";
-        context.localizedReason = @"验证 Touch ID 以解锁 Keytuft 当前会话";
+        context.localizedReason = @"验证 Touch ID 以解锁 KeyTomo 当前会话";
         context.touchIDAuthenticationAllowableReuseDuration = 0;
         if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:NULL] ||
             context.biometryType != LABiometryTypeTouchID) return errSecNotAvailable;

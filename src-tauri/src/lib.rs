@@ -31,7 +31,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Keytuft native shell failed to start");
+        .expect("KeyTomo native shell failed to start");
 }
 
 #[cfg(test)]

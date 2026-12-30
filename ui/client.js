@@ -183,7 +183,7 @@ export class Vault {
           password: hash,
           deviceIdentifier: crypto.randomUUID(),
           deviceType: '8',
-          deviceName: 'Keytuft',
+          deviceName: 'KeyTomo',
         }),
       )
       key = await open(wrap, data.Key)

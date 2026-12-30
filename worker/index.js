@@ -24,7 +24,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       object: 'config',
       version: '2026.11.0',
       gitHash: '',
-      server: { name: 'Keytuft', url: origin },
+      server: { name: 'KeyTomo', url: origin },
       environment: {
         vault: origin,
         api: origin + '/api',

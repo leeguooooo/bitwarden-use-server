@@ -60,7 +60,7 @@ function deploy() {
 }
 async function setup() {
   console.error(
-    '开发预览，仅用于测试。\n1  连接已有 Keytuft 服务\n2  在个人 Cloudflare 账户创建\n3  配置现有 Bitwarden 或 Vaultwarden（使用已安装的 bwu）',
+    '开发预览，仅用于测试。\n1  连接已有一串（KeyTomo）服务\n2  在个人 Cloudflare 账户创建\n3  配置现有 Bitwarden 或 Vaultwarden（使用已安装的 bwu）',
   )
   const mode = await ask('选择 1 / 2 / 3')
   if (!['1', '2', '3'].includes(mode)) throw Error('已取消')
@@ -135,7 +135,7 @@ async function main() {
     ].includes(cmd)
   ) {
     console.log(
-      './bin/bwu setup | login | unlock | sync | list | search <文字> | get <名称或 ID> [--reveal] | code <名称或 ID> | review | add | import <JSON> [--map-folders] | backup <文件> | restore <文件> | remove <ID> | generate | logout\n每次操作单独解锁，退出即锁定。',
+      './bin/keytomo setup | login | unlock | sync | list | search <文字> | get <名称或 ID> [--reveal] | code <名称或 ID> | review | add | import <JSON> [--map-folders] | backup <文件> | restore <文件> | remove <ID> | generate | logout\n每次操作单独解锁，退出即锁定。',
     )
     return
   }
@@ -143,7 +143,7 @@ async function main() {
   try {
     config = JSON.parse(readFileSync(profile, 'utf8'))
   } catch {
-    throw Error('请先运行 ./bin/bwu setup')
+    throw Error('请先运行 ./bin/keytomo setup')
   }
   vault = new Vault(config.origin)
   console.error(safe(config.email) + ' · ' + vault.origin)

@@ -1,4 +1,4 @@
-# Keytuft 原生客户端
+# KeyTomo 原生客户端
 
 macOS、iOS 和 Android 共用一个 Tauri 2 工程。窗口加载打包时的 `ui/`，用户填写的 HTTPS 域名只提供 API。三端使用独立的预览应用标识 `com.leeguooooo.bwupreview`。将来切换正式标识时需要重新配置连接。
 

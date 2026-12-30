@@ -1,5 +1,5 @@
 // Cache only the public application shell. Never cache API responses, redirects or user data.
-const version = 'keytuft-shell-v2'
+const version = 'keytomo-shell-v1'
 const files = [
   '/',
   '/style.css',
@@ -7,6 +7,7 @@ const files = [
   '/dusk.svg',
   '/icons.js',
   '/app.js',
+  '/brand.js',
   '/tools.js',
   '/client.js',
   '/crypto.js',
@@ -28,7 +29,8 @@ self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys())
-        if (name.startsWith('keytuft-shell-') && name !== version) await caches.delete(name)
+        if ((name.startsWith('keytuft-shell-') || name.startsWith('keytomo-shell-')) && name !== version)
+          await caches.delete(name)
       await self.clients.claim()
     })(),
   ),

@@ -1,14 +1,16 @@
 <p align="center"><img src="ui/mark.svg" width="80" alt=""></p>
 
-# Keytuft
+# KeyTomo
+
+一串 · キートモ
 
 [简体中文](README.md) · [Deployment](CLOUD.md) · [Compatibility tests](docs/verification.md) · [Security](SECURITY.md)
 
 A self-hosted password manager for one person. Use the web vault, a browser extension or the CLI against the same encrypted records. Selected Bitwarden clients can connect directly to your server.
 
-**Developer preview. Use synthetic data only.** Keytuft has not had an independent security audit. Keep your original vault and backups.
+**Developer preview. Use synthetic data only.** KeyTomo has not had an independent security audit. Keep your original vault and backups.
 
-![Keytuft showing fictional accounts](docs/vault.png)
+![KeyTomo showing fictional accounts](docs/vault.png)
 
 [Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
 
@@ -17,33 +19,33 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 Use Node.js 24.2 or later. No npm dependencies or cloud account are needed for this demo.
 
 ```sh
-git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytuft
-cd keytuft
+git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytomo
+cd keytomo
 npm run dev
 ```
 
 Open the URL printed in your terminal. Enter a test email, a test master password of at least 14 characters and the one-time setup code. The server listens on loopback and stores records in memory. Stopping the process clears the vault. The current interface is in Simplified Chinese.
 
-Open another terminal in the same directory and run `./bin/keytuft setup`. Choose 1 to connect to this server. Choose 2 to deploy to a Cloudflare account you control with Wrangler. Choose 3 to configure an isolated profile for an existing installation of bitwarden-use. Option 3 leaves your data on the original service.
+Open another terminal in the same directory and run `./bin/keytomo setup`. The previous `./bin/keytuft` and `./bin/bwu` commands still work. Choose 1 to connect to this server. Choose 2 to deploy to a Cloudflare account you control with Wrangler. Choose 3 to configure an isolated profile for an existing installation of bitwarden-use. Option 3 leaves your data on the original service.
 
 ## Work with your vault
 
 ```sh
-./bin/keytuft add
-./bin/keytuft search example
-./bin/keytuft get Example
-./bin/keytuft review
-./bin/keytuft backup ./backup.json
+./bin/keytomo add
+./bin/keytomo search example
+./bin/keytomo get Example
+./bin/keytomo review
+./bin/keytomo backup ./backup.json
 ```
 
 Each command prompts for the master password. The CLI masks passwords unless you pass `--reveal`. The command `code` prints the current one-time password for a login with a TOTP secret.
 
-- **Browser**. Run `npm run extension` and load the unpacked dist/extension directory. Choose an account explicitly. Keytuft checks the exact HTTPS origin and the active document before filling and does not submit the form.
-- **Bitwarden**. Create the owner account in Keytuft first. Select [self-hosted](https://bitwarden.com/help/change-client-environment/) and paste the HTTPS root URL. The official CLI and Chrome extension have been tested with personal logins. See the verification record for boundaries.
-- **Migration**. Preview an unencrypted personal Bitwarden export with `./bin/keytuft import ./sample.json`. Add `--map-folders` to preserve folder paths as encrypted custom fields. Keep plaintext exports out of source control and cloud storage.
-- **Recovery**. Use a separate backup password. After initializing a destination vault, run `./bin/keytuft restore ./backup.json`. Review the counts before confirming. The client checks that restored records can be read back. The backup excludes server configuration, sessions and attachments.
+- **Browser**. Run `npm run extension` and load the unpacked dist/extension directory. Choose an account explicitly. KeyTomo checks the exact HTTPS origin and the active document before filling and does not submit the form.
+- **Bitwarden**. Create the owner account in KeyTomo first. Select [self-hosted](https://bitwarden.com/help/change-client-environment/) and paste the HTTPS root URL. The official CLI and Chrome extension have been tested with personal logins. See the verification record for boundaries.
+- **Migration**. Preview an unencrypted personal Bitwarden export with `./bin/keytomo import ./sample.json`. Add `--map-folders` to preserve folder paths as encrypted custom fields. Keep plaintext exports out of source control and cloud storage.
+- **Recovery**. Use a separate backup password. After initializing a destination vault, run `./bin/keytomo restore ./backup.json`. Review the counts before confirming. The client checks that restored records can be read back. The backup excludes server configuration, sessions and attachments.
 - **Offline**. Enable an encrypted read-only snapshot on a trusted device. Check the snapshot date before using it. Sign in online to make changes.
 
-Keytuft does not currently provide organization sharing, attachments, native folders, passkey autofill, account recovery, master-password changes or a second factor for its own login. The macOS and iOS builds are development artifacts. There is no signed release.
+KeyTomo does not currently provide organization sharing, attachments, native folders, passkey autofill, account recovery, master-password changes or a second factor for its own login. The macOS and iOS builds are development artifacts. There is no signed release.
 
-Keytuft is an independent project and is not affiliated with Bitwarden.
+KeyTomo is an independent project and is not affiliated with Bitwarden.

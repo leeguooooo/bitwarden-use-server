@@ -26,7 +26,7 @@ try {
     file,
     JSON.stringify({
       ...config,
-      name: 'keytuft-local',
+      name: 'keytomo-local',
       d1_databases: [{ binding: 'DB', database_id: crypto.randomUUID(), database_name: 'test-db' }],
       ratelimits: [{ name: 'AUTH_LIMIT', namespace_id: '4201', simple: { limit: 15, period: 60 } }],
     }),
@@ -63,7 +63,7 @@ try {
   }
   const v = new Vault(host)
   assert.equal((await v.request('/v1/info')).registration, true)
-  assert.match(await (await fetch(host)).text(), /Keytuft/)
+  assert.match(await (await fetch(host)).text(), /KeyTomo/)
   const pass = crypto.randomUUID(),
     email = 'test@example.org'
   await v.setup(email, pass, setup)

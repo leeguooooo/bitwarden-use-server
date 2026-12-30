@@ -1,3 +1,4 @@
+import { brandName, brandTitle } from './brand.js'
 import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
 let codeTimer
@@ -10,6 +11,12 @@ let paused,
 import { Vault } from './client.js'
 import { password, search, matches, preview, migrate } from './tools.js'
 const $ = (id) => document.getElementById(id)
+const brand = brandName(navigator.language)
+document.title = brandTitle(navigator.language)
+for (const name of document.querySelectorAll('.brand-name')) {
+  name.textContent = brand
+  if (brand !== 'KeyTomo') name.append(el('span', 'KeyTomo', 'wordmark'))
+}
 const extension = location.protocol === 'chrome-extension:'
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 function menu(open) {
@@ -689,7 +696,7 @@ $('archiveForm').onsubmit = guard(async () => {
     if (v !== vault || !$('archive').open) return
     const link = el('a')
     link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-    link.download = 'keytuft-' + new Date().toISOString().slice(0, 10) + '.json'
+    link.download = 'keytomo-' + new Date().toISOString().slice(0, 10) + '.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
     $('archive').close()

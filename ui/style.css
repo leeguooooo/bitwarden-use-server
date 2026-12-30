@@ -947,3 +947,21 @@ output {
     transition: none;
   }
 }
+
+.brand-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.wordmark {
+  font-size: 14px;
+  letter-spacing: -0.4px;
+  opacity: 0.8;
+  font-weight: 550;
+}
+@media (max-width: 390px) {
+  aside .wordmark {
+    display: none;
+  }
+}

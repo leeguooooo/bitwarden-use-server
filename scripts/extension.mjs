@@ -1,3 +1,4 @@
+import { brandName } from '../ui/brand.js'
 import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs'
 const path = 'dist/extension/'
 mkdirSync(path, { recursive: true })
@@ -8,6 +9,7 @@ for (const f of [
   'index.html',
   'style.css',
   'app.js',
+  'brand.js',
   'client.js',
   'review.js',
   'totp.js',
@@ -22,12 +24,20 @@ for (const f of [
   'icons.js',
 ])
   copyFileSync('ui/' + f, path + f)
+for (const locale of ['en', 'zh_CN', 'zh_TW', 'ja']) {
+  const dir = path + '_locales/' + locale
+  mkdirSync(dir, { recursive: true })
+  const label = brandName(locale)
+  const message = label === 'KeyTomo' ? 'KeyTomo · Preview' : label + ' · KeyTomo Preview'
+  writeFileSync(dir + '/messages.json', JSON.stringify({ appName: { message } }, null, 2))
+}
 writeFileSync(
   path + 'manifest.json',
   JSON.stringify(
     {
       manifest_version: 3,
-      name: 'Keytuft · Preview',
+      name: '__MSG_appName__',
+      default_locale: 'en',
       icons: { 32: 'icons/32x32.png', 128: 'icons/128x128.png' },
       version: '0.1.0',
       minimum_chrome_version: '106',

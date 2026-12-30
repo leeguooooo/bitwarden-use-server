@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>Keytuft · 私人密码库</title>
+    <title>KeyTomo · Password Manager</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="mark.svg" />
   </head>
   <body>
     <main>
       <form id="auth" class="sheet" autocomplete="off">
-        <div class="brand"><img src="mark.svg" alt="" />Keytuft</div>
+        <div class="brand"><img src="mark.svg" alt="" /><span class="brand-name">KeyTomo</span></div>
         <h1 id="title">解锁密码库</h1>
         <p>请使用测试数据。主密码只在本机处理。</p>
         <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev" /></label>
@@ -28,7 +28,7 @@
       </form>
       <section id="vault" hidden>
         <aside>
-          <div class="brand"><img src="mark.svg" alt="" />Keytuft</div>
+          <div class="brand"><img src="mark.svg" alt="" /><span class="brand-name">KeyTomo</span></div>
           <div class="filters" aria-label="筛选">
             <h3>个人密码库</h3>
             <button data-filter="all" data-icon="grid" aria-pressed="true">全部条目</button>

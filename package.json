@@ -1,11 +1,12 @@
 {
-  "name": "keytuft",
+  "name": "keytomo",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "bin": {
+    "keytomo": "cli/bwu.mjs",
     "keytuft": "cli/bwu.mjs",
     "bwu-next": "cli/bwu.mjs"
   },
