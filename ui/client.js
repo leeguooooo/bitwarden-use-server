@@ -1,3 +1,4 @@
+import { personalStorage, decryptAttachments } from './storage.js'
 import { cacheId, cacheKey, decryptSnapshot, encryptSnapshot, deviceStorage } from './offline.js'
 import { identity, registration, random, seal, open, transform } from './crypto.js'
 export function endpoint(url) {
@@ -84,6 +85,13 @@ export class Vault {
     this.#storage = storage
     Object.defineProperty(this, 'origin', { value: endpoint(url), enumerable: true })
   }
+  storage() {
+    const generation = this.#generation
+    return personalStorage(this, () => {
+      if (generation !== this.#generation || !this.#key || this.offline) throw Error('已锁定')
+      return this.#key
+    })
+  }
   async request(path, method = 'GET', body, headers = {}) {
     if (this.offline) throw Error('离线模式只读')
     if (this.#token) headers.authorization = 'Bearer ' + this.#token
@@ -101,6 +109,15 @@ export class Vault {
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(30000),
     })
+    if (!res.ok && res.status === 400 && path === '/identity/connect/token') {
+      const error = await res.json().catch(() => null)
+      if (error?.TwoFactorProviders?.some((p) => String(p) === '0')) {
+        throw Object.assign(Error('需要动态验证码或恢复码'), { code: 'MFA_REQUIRED' })
+      }
+    }
+    if (!res.ok && path.startsWith('/v1/security/') && res.status === 401) {
+      throw Error('请检查当前主密码和验证码，或重新登录')
+    }
     if (!res.ok)
       throw Error(
         {
@@ -116,6 +133,74 @@ export class Vault {
   }
   async setup(email, pass, code) {
     return this.request('/v1/setup', 'POST', await registration(email, pass), { 'x-setup': code })
+  }
+  security() {
+    return this.request('/v1/security')
+  }
+  async beginTotp() {
+    if (!this.#key || !this.#token || !this.#email) throw Error('请先在线登录')
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+    const secret = Array.from(random(32), (v) => alphabet[v & 31]).join('')
+    const recoveryCodes = Array.from({ length: 8 }, () =>
+      Array.from(random(16), (v) => v.toString(16).padStart(2, '0')).join(''),
+    )
+    const label = encodeURIComponent(this.#email)
+    return {
+      secret,
+      recoveryCodes,
+      uri: 'otpauth://totp/KeyTomo:' + label + '?secret=' + secret + '&issuer=KeyTomo',
+    }
+  }
+  enableTotp(pass, enrollment, code) {
+    return this.#change('enable', pass, {
+      secret: enrollment.secret,
+      recoveryCodes: enrollment.recoveryCodes,
+      code,
+    })
+  }
+  disableTotp(pass, code = '') {
+    return this.#change('disable', pass, { code })
+  }
+  revokeSessions(pass, code = '') {
+    return this.#change('revoke', pass, { code })
+  }
+  async changePassword(pass, newPass, code = '') {
+    if (typeof newPass !== 'string' || newPass.trim().length < 14) throw Error('新主密码至少 14 个字符')
+    if (pass === newPass) throw Error('新旧主密码不能相同')
+    return this.#change('password', pass, { code }, newPass)
+  }
+  async #change(action, pass, params, newPass) {
+    if (!this.#token || !this.#key || !this.#email || this.offline) throw Error('请先在线登录')
+    const generation = this.#generation
+    const email = this.#email
+    const current = await identity(email, pass)
+    current.wrap.fill(0)
+    if (generation !== this.#generation) throw Error('已锁定')
+    if (newPass) {
+      const next = await identity(email, newPass)
+      try {
+        if (generation !== this.#generation) throw Error('已锁定')
+        params.key = await seal(next.wrap, this.#key)
+        params.newHash = next.hash
+      } finally {
+        next.wrap.fill(0)
+      }
+    }
+    if (generation !== this.#generation) throw Error('已锁定')
+    await this.request('/v1/security/' + action, 'POST', { currentHash: current.hash, ...params })
+    // The server has already ended every session, including this one.
+    if (generation === this.#generation) {
+      this.#token = null
+      this.lock()
+    }
+    if (action === 'password' && this.#storage) {
+      try {
+        await this.disableOffline(email)
+      } catch {
+        return { locked: true, clearOfflineManually: true }
+      }
+    }
+    return { locked: true }
   }
   async hasOffline(email) {
     try {
@@ -162,7 +247,7 @@ export class Vault {
       wrap.fill(0)
     }
   }
-  async unlock(email, pass) {
+  async unlock(email, pass, code = '') {
     this.lock()
     const generation = this.#generation
     const { hash, wrap } = await identity(email, pass)
@@ -181,6 +266,7 @@ export class Vault {
           scope: 'api offline_access',
           username: email,
           password: hash,
+          ...(code ? { twoFactorProvider: '0', twoFactorToken: code.trim() } : {}),
           deviceIdentifier: crypto.randomUUID(),
           deviceType: '8',
           deviceName: 'KeyTomo',
@@ -238,7 +324,7 @@ export class Vault {
     for (const item of data) {
       if (generation !== this.#generation) throw Error('已锁定')
       const key = item.key ? await open(this.#key, item.key) : this.#key
-      items.push(await transform(key, item, true))
+      items.push(await decryptAttachments(key, await transform(key, item, true)))
     }
     if (generation !== this.#generation) throw Error('已锁定')
     if (id && this.#storage && read === this.#generationOfRead) {
@@ -290,6 +376,7 @@ export class Vault {
     }
     const body = await transform(key, editable, false)
     body.key = item.key || (await seal(this.#key, key))
+    body.folderId = item.folderId ?? null
     return item.id
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })
       : this.request('/v1/items', 'POST', body)
