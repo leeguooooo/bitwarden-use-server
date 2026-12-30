@@ -87,7 +87,7 @@ keytomo attachment remove ITEM_ID FILE_ID
 
 ## Import passwords
 
-Choose Import items in the web vault or run `keytomo import ./sample.csv --preview` after setup. KeyTomo recognizes Apple Passwords, Chrome, Edge and Firefox CSV files, 1Password CSV and unencrypted 1PUX v3 archives, and unencrypted personal Bitwarden JSON. Review counts and skip reasons before removing `--preview` and typing `import`. Items containing attachments or passkeys are skipped. Keep the original vault. Protect plaintext exports and remove them after verification. See [migration limits](MIGRATION.md).
+Choose Import items in the web vault or run `keytomo import ./sample.csv --preview` after setup. KeyTomo recognizes Apple Passwords, Chrome, Edge and Firefox CSV files, 1Password CSV and unencrypted 1PUX v3 archives, and unencrypted personal Bitwarden JSON. Review counts and skip reasons before removing `--preview` and typing `import`. The development branch imports 1PUX documents and explicitly referenced section files up to 1 MiB each. Passkeys and unverifiable attachments cause the entire item to be skipped. Keep the original vault. Protect plaintext exports and remove them after verification. See [migration limits](MIGRATION.md).
 
 ## Work with your vault
 

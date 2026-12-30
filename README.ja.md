@@ -86,7 +86,7 @@ sh install.sh "$version"
 
 ## パスワードの移行
 
-Web の「インポート」または設定後の `keytomo import ./sample.csv --preview` で件数とスキップ理由を確認できます。Apple パスワード、Chrome、Edge、Firefox の CSV、1Password の CSV と未暗号化の 1PUX v3、Bitwarden の個人用 JSON に対応しています。添付ファイルやパスキーを含む項目はスキップされます。書き込むには `--preview` を外し、内容を確認して `import` と入力します。元の保管庫は残し、確認後は平文ファイルを安全に削除してください。
+Web の「インポート」または設定後の `keytomo import ./sample.csv --preview` で件数とスキップ理由を確認できます。Apple パスワード、Chrome、Edge、Firefox の CSV、1Password の CSV と未暗号化の 1PUX v3、Bitwarden の個人用 JSON に対応しています。開発版では 1PUX 文書とセクションから参照される添付ファイルを各 1 MiB まで取り込めます。パスキーや検証できない添付ファイルがある場合は項目全体をスキップします。書き込むには `--preview` を外し、内容を確認して `import` と入力します。元の保管庫は残し、確認後は平文ファイルを安全に削除してください。
 
 ## Bitwarden との接続と移行
 

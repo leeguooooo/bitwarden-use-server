@@ -106,6 +106,8 @@ npm run dev
 
 ## 迁移与恢复
 
+开发分支可把 1PUX 独立文档和有明确引用的条目附件一起迁入，每个文件最多 1 MiB。通行密钥和无法核验的附件会导致整条跳过。
+
 网页和 CLI 可以识别 Apple 密码 CSV、1Password 1PUX v3 或 CSV、Chrome / Edge / Firefox CSV，以及 Bitwarden 个人库明文 JSON。打开「导入条目」后，先核对新增、重复和跳过原因。原文件留在本机，仅确认后才会写入加密条目。保留原库，核验后清理明文文件。详见[迁移中心](MIGRATION.md)。
 
 ```sh
