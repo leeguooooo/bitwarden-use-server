@@ -6,6 +6,7 @@ import { totp } from './totp.js'
 let codeTimer
 import { listTemplates, templateFields, buildTemplate } from './templates.js'
 import { fieldEditor } from './field-editor.js'
+import { profileList, rememberProfile } from './profiles.js'
 import { siteEditor } from './sites.js'
 let customEditor, templateId, sites
 function clearCustomEditor() {
@@ -83,6 +84,35 @@ function saved(key) {
 $('server').value = web ? location.origin : saved('endpoint')
 $('server').readOnly = web
 $('email').value = saved('email')
+function bookmarks() {
+  try { return web ? [] : profileList(localStorage) } catch { return [] }
+}
+function renderProfiles() {
+  const choices = bookmarks()
+  const picker = $('profileSelect')
+  picker.replaceChildren(new Option(t('selectProfile'), ''))
+  for (const [i, row] of choices.entries()) picker.add(new Option(row.origin + ' · ' + row.email, String(i)))
+  $('profilePicker').hidden = !choices.length
+  picker.onchange = () => {
+    const row = choices[picker.value]
+    picker.value = ''
+    if (!row || $('auth').hidden || $('submit').disabled) return
+    lock()
+    creating = false
+    $('server').value = row.origin
+    $('email').value = row.email
+    renderMode()
+    $('pass').focus()
+  }
+}
+renderProfiles()
+$('pinProfile').onclick = guard(() => {
+  if (!vault || web || vault.offline || !vault.origin.startsWith('https://')) return
+  const pinned = bookmarks().some(row => row.origin === vault.origin && row.email === account)
+  rememberProfile(localStorage, vault.origin, account, !pinned)
+  renderProfiles()
+  return renderSettings()
+})
 let vault,
   items = [],
   current,
@@ -945,6 +975,9 @@ async function renderSettings() {
     enabled = await v.hasOffline?.(account)
   if (v !== vault) return
   $('description').textContent = account + ' · ' + v.origin
+  $('pinProfile').hidden = web || v.offline || !v.origin.startsWith('https://')
+  const pinned = bookmarks().some(row => row.origin === v.origin && row.email === account)
+  $('pinProfile').textContent = t(pinned ? 'unpinProfile' : 'pinProfile')
   $('cache').textContent = enabled ? t('clearCache') : t('enableCache')
   $('touch').hidden = !Vault.touchSupported?.() || v.offline || v.touchEnabled?.()
   $('export').hidden = (!web && !extension) || !!v.offline
@@ -954,6 +987,7 @@ $('settings').onclick = guard(renderSettings)
 for (const picker of document.querySelectorAll('[data-language]')) {
   picker.onchange = guard(async () => {
     setLocale(picker.value)
+    renderProfiles()
     applyLanguage()
     extras.languageChanged?.()
     if ($('folderFilter').options.length) {
@@ -1069,6 +1103,10 @@ $('archiveForm').onsubmit = guard(async () => {
 
 function afterDeletion(v) {
   if (v !== vault) return
+  if (!web && v.origin.startsWith('https://')) {
+    try { rememberProfile(localStorage, v.origin, account, false) } catch {}
+    renderProfiles()
+  }
   if (saved('endpoint') === v.origin && saved('email') === account) {
     try {
       localStorage.removeItem('email')

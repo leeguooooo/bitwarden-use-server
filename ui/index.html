@@ -24,6 +24,10 @@
         <h1 id="title"><span data-i18n="unlockVault">解锁密码库</span></h1>
         <p><span data-i18n="preview">请确认服务器可信。主密码只在本机处理。</span></p>
         <label
+          id="profilePicker" hidden><span data-i18n="savedProfiles"></span>
+          <select id="profileSelect"></select>
+        </label>
+        <label
           ><span data-i18n="server">服务器</span
           ><input id="server" type="url" required placeholder="https://…workers.dev"
         /></label>
@@ -352,6 +356,7 @@
     <dialog id="preferences">
       <h2><span data-i18n="manage">管理密码库</span></h2>
       <p id="description"></p>
+      <button id="pinProfile" hidden></button>
       <label class="language"
         ><span data-i18n="language">语言</span>
         <select id="settingsLanguage" data-language>

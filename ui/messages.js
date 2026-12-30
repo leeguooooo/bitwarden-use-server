@@ -2,6 +2,10 @@
 export const messages = {
   keepPrevious: ['本次更改时加密保留原密码', 'Keep the old password encrypted for this change', '今回の変更前のパスワードを暗号化して残す'],
   duplicateUnverified: ['副本未能核验，请先同步并检查条目和附件，再决定是否重试。', 'Copy not verified. Sync and check items and attachments before retrying.', '複製を確認できません。再試行の前に同期し、項目と添付ファイルを確認してください。'],
+  savedProfiles: ['已保存的登录地址', 'Saved sign-ins', '保存したログイン先'],
+  selectProfile: ['选择服务器和邮箱', 'Choose a server and email', 'サーバーとメールを選択'],
+  pinProfile: ['在登录列表保存地址和邮箱', 'Save server and email to sign-in list', 'ログイン一覧にサーバーとメールを保存'],
+  unpinProfile: ['从登录列表移除（保留离线副本）', 'Remove from list and keep offline copy', '一覧から削除（オフラインコピーは保持）'],
   addSite: ['添加网址', 'Add website', 'URL を追加'],
   siteMatch: ['网址匹配方式', 'Website matching', 'URL の照合方法'],
   siteOrigin: ['同一来源', 'Same origin', '同じオリジン'],
