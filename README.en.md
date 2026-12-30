@@ -14,6 +14,8 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 [Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
 
+**iPhone internal beta**  Open TestFlight with the invited account and accept the KeyTomo invitation to install 0.2.0 (1). Use your own KeyTomo HTTPS server and synthetic data only. The unsigned IPA on GitHub is for developers.
+
 ## Install the preview CLI
 
 Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access to this private repository. The checksum comes from the same release as the installer. It does not independently authenticate the publisher.

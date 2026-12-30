@@ -25,6 +25,12 @@
 
 [官方 CLI 2026.11.2 分项测试](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52726707241/job/163185718355) 使用独立 HOME 和本机 HTTPS 测试库。确认双方创建和解密文件夹，官方 CLI 读取并修改笔记、银行卡、身份条目及其文件夹，KeyTomo 读回核对。编辑带附件的登录项后，KeyTomo 下载的二进制内容仍与原文逐字节一致。官方 CLI 仅验证了附件名，下载受 Premium 限制。该次运行中的 D1 测试因测试变量重名而未启动，完整回归结果见本版发布页。
 
+## iPhone TestFlight 0.2.0（1）
+
+内部测试版由 v0.2.0-ios.1 的 ARM64 包生成。分发前将宿主和扩展的构建号统一为 1，使用不透明的 1024 像素图标重新编译资源目录，分别核对分发签名、应用标识、自动填充权限与 TestFlight 权限。Apple 校验通过，构建处理完成并进入内部测试。已验证测试组关联、邀请状态和中英日三语测试说明。未开放外部测试，未提交 App Store 审核。未确认真机安装、系统填充和通行密钥交互。
+
+[后续独立构建检查](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52744733338) 在 3d54c8d 验证了编译后的图标不含透明通道，宿主与凭据扩展的目标平台均为 iphoneos。
+
 ## iPhone 未签名构建
 
 [真机架构构建](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52737292948/job/163221486110) 在 f0d22f4 生成未签名 IPA。解包后，KeyTomo.app 与 KeyTomoAutoFill.appex 均通过 ARM64 和 iphoneos 检查。此作业为 check-only，没有上传 IPA。

@@ -13,6 +13,8 @@
 
 [ロック解除](docs/auth.png) · [スマートフォンの一覧](docs/mobile.png) · [項目の詳細](docs/detail.png)
 
+**iPhone 内部テスト**　招待されたアカウントで TestFlight を開き、KeyTomo の招待を承認して 0.2.0（1）をインストールしてください。自分の KeyTomo HTTPS サーバーとテストデータのみを使用してください。GitHub の未署名 IPA は開発者向けです。
+
 ## 手元で試す
 
 Node.js 24.2 以上があれば、Cloudflare や Bitwarden のアカウントがなくても試せます。この非公開リポジトリへの読み取り権限が必要です。

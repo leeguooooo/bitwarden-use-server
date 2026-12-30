@@ -25,6 +25,8 @@ keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
 
+**iPhone 内部测试**　收到邀请后，在 iPhone 上用受邀账号打开 TestFlight，接受 KeyTomo 邀请并安装 0.2.0（1）。首次使用请连接自己的 KeyTomo HTTPS 测试服务器，只用合成账号。GitHub 上的未签名 IPA 仅供开发者使用。
+
 ## 五分钟试用
 
 需要 Node.js 24.2 或更高版本。基础功能不需要安装 npm 依赖，也不需要注册 Cloudflare 或 Bitwarden。
