@@ -58,7 +58,7 @@ for (const button of document.querySelectorAll('[data-privacy]')) {
 }
 $('closePrivacy').onclick = () => $('privacy').close()
 $('copyPrivacy').onclick = guard(() => navigator.clipboard.writeText($('privacyAddress').textContent))
-const extension = location.protocol === 'chrome-extension:' || location.protocol === 'moz-extension:'
+const extension = ['chrome-extension:', 'moz-extension:', 'safari-web-extension:'].includes(location.protocol)
 const extensionApi = extension ? (globalThis.browser || globalThis.chrome) : null
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
 function menu(open) {

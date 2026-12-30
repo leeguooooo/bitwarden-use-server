@@ -1,8 +1,9 @@
 import { brandName } from '../ui/brand.js'
 import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs'
 const firefox = process.argv[2] === '--firefox'
-if (process.argv.length !== (firefox ? 3 : 2)) throw Error('Expected --firefox or no arguments')
-const path = firefox ? 'dist/firefox/' : 'dist/extension/'
+const safari = process.argv[2] === '--safari'
+if (process.argv.length !== (firefox || safari ? 3 : 2)) throw Error('Expected --firefox, --safari or no arguments')
+const path = safari ? 'dist/safari/' : firefox ? 'dist/firefox/' : 'dist/extension/'
 mkdirSync(path, { recursive: true })
 mkdirSync(path + 'icons/', { recursive: true })
 for (const f of [
@@ -83,14 +84,14 @@ writeFileSync(
             },
           },
         },
-      } : { minimum_chrome_version: '106' }),
+      } : safari ? {} : { minimum_chrome_version: '106' }),
       content_security_policy: {
         extension_pages:
           "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https: http://localhost:* http://127.0.0.1:*",
       },
       action: { default_popup: 'index.html', default_title: '__MSG_appName__' },
       permissions: ['activeTab', 'scripting'],
-      commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+U' } } },
+      ...(!safari && { commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+U' } } } }),
     },
     null,
     2,

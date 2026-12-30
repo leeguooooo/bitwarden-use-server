@@ -6,19 +6,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-test('Firefox and Chromium packages share code but separate target metadata and permissions', t => {
+test('Safari, Firefox and Chromium packages share code but separate target metadata and permissions', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'keytomo-ext-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   symlinkSync(fileURLToPath(new URL('../ui/',import.meta.url)),join(cwd,'ui'),'dir')
   const script = fileURLToPath(new URL('../scripts/extension.mjs',import.meta.url))
-  for (const args of [[], ['--firefox']]) execFileSync(process.execPath,[script,...args],{cwd})
+  for (const args of [[], ['--firefox'], ['--safari']]) execFileSync(process.execPath,[script,...args],{cwd})
   const read = (dir,file) => readFileSync(join(cwd,'dist',dir,file),'utf8')
   const firefox = JSON.parse(read('firefox','manifest.json'))
   const chrome = JSON.parse(read('extension','manifest.json'))
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version,'153.0')
   assert.equal(firefox.minimum_chrome_version,undefined)
   assert.equal(chrome.browser_specific_settings,undefined)
-  for (const m of [firefox,chrome]) {
+  const safari = JSON.parse(read('safari','manifest.json'))
+  assert.equal(safari.browser_specific_settings,undefined)
+  assert.equal(safari.minimum_chrome_version,undefined)
+  assert.equal(safari.commands,undefined)
+  assert.match(read('safari','app.js'),/safari-web-extension:/)
+  for (const m of [firefox,chrome,safari]) {
     assert.deepEqual(m.permissions,['activeTab','scripting'])
     assert.equal(m.host_permissions,undefined)
     assert.equal(m.content_scripts,undefined)
@@ -27,5 +32,6 @@ test('Firefox and Chromium packages share code but separate target metadata and 
   }
   for (const file of readdirSync(join(cwd,'dist','extension')).filter(f => f.endsWith('.js'))) {
     assert.equal(read('extension',file),read('firefox',file))
+    assert.equal(read('extension',file),read('safari',file))
   }
 })
