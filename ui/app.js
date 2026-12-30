@@ -2,6 +2,7 @@ import {Vault} from './client.js'
 import {password,search,matches,preview,migrate} from './tools.js'
 const $=id=>document.getElementById(id)
 const extension=location.protocol==='chrome-extension:'
+let activeTab
 if(extension)document.documentElement.classList.add('popup')
 const web=['https:','http:'].includes(location.protocol)&&location.hostname!=='tauri.localhost'
 $('server').value=localStorage.getItem('endpoint')||(web?location.origin:'')
@@ -52,7 +53,7 @@ $('no').onclick=()=>$('confirm').close()
 function resetTimer(){clearTimeout(timer);if(vault)timer=setTimeout(lock,120000)}
 function lock(){
   vault?.lock()
-  vault=current=editing=page=null
+  vault=current=editing=page=activeTab=null
   items=[]
   for(const id of ['rows','detail','prompt','explain'])$(id).replaceChildren()
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close()
@@ -103,6 +104,7 @@ async function refresh(){
   if(extension){
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true})
     if(v!==vault)return
+    activeTab=tab
     page=tab?.url
   }
   render()
@@ -110,8 +112,11 @@ async function refresh(){
 $('refresh').onclick=guard(refresh)
 $('query').oninput=()=>render()
 function render(){
-  const results=search(items,$('query').value,page)
-  $('count').textContent=results.length+' 条记录'
+  const query=$('query').value
+  const results=search(items,query,page)
+  $('count').textContent=extension
+    ? '本站 '+results.filter(i=>matches(i,page)).length+' · 共 '+results.length+' 条'
+    : results.length+' 条记录'
   const rows=$('rows')
   rows.replaceChildren()
   if(!results.length)rows.append(el('p',items.length?'没有匹配项':'从新建或导入开始'))
@@ -126,31 +131,12 @@ function render(){
   }
   show(results[0],false)
 }
-async function fill(item){
-  const v=vault
-  const [tab]=await chrome.tabs.query({active:true,currentWindow:true})
-  if(v!==vault||!matches(item,tab.url)||tab.url!==page)throw Error('当前页面已变更')
-  const [{result}]=await chrome.scripting.executeScript({target:{tabId:tab.id},args:[page,item.login.username,item.login.password],
-    func:(expected,user,secret)=>{
-      if(location.href!==expected||self!==top)return false
-      const visible=i=>!i.disabled&&!i.readOnly&&i.getClientRects().length&&getComputedStyle(i).visibility==='visible'
-      const fields=[...document.querySelectorAll('input[type=password]')].filter(i=>visible(i)&&i.autocomplete!=='new-password')
-      if(fields.length!==1)return false
-      const pwd=fields[0],form=pwd.form
-      if(form&&new URL(form.action).origin!==location.origin)return false
-      const inputs=[...(form||document).querySelectorAll('input')].filter(i=>visible(i)&&['text','email'].includes(i.type))
-      const login=inputs.find(i=>i.autocomplete==='username')||(inputs.length===1?inputs[0]:null)
-      const set=(i,value)=>{
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,value)
-        for(const type of ['input','change'])i.dispatchEvent(new Event(type,{bubbles:true}))
-      }
-      if(login&&user)set(login,user)
-      if(location.href!==expected||!pwd.isConnected)return false
-      set(pwd,secret)
-      return true
-    }})
-  if(result)window.close()
-  else throw Error('未找到唯一的登录表单')
+async function fill(event,item){
+  const v=vault,tab=activeTab
+  if(!event?.isTrusted||!v||!extension)return
+  const {fillLogin}=await import('./extension.js')
+  await fillLogin(chrome,tab,item,()=>v===vault&&item===current&&tab===activeTab&&!document.hidden)
+  window.close()
 }
 function show(item,selected=true){
   const box=$('detail')
@@ -160,7 +146,11 @@ function show(item,selected=true){
   if(!item)return
   for(const row of $('rows').children)row.classList.toggle('active',row.dataset.id===item.id)
   box.append(button('‹ 返回',()=>show(item,false),'back'),el('h2',item.name))
-  if(matches(item,page)&&item.login?.password)box.append(button('填入 '+new URL(page).hostname,()=>fill(item),'primary'))
+  if(extension&&matches(item,page)&&item.login?.password){
+    const target=el('p',new URL(page).origin)
+    target.dir='ltr'
+    box.append(target,button('填入此账号',event=>fill(event,item),'primary'))
+  }
   function field(label,value,hidden=false){
     if(!value)return
     const block=el('div',null,'field'),val=el('div',hidden?'••••••••••':value)

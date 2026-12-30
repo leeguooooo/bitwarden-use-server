@@ -4,13 +4,22 @@ export function password(){
   return [...random(24)].map(v=>alphabet[v&63]).join('')
 }
 export function matches(item,url){
-  try{
-    const page=new URL(url)
-    return page.protocol==='https:' && !item.reprompt && (item.login?.uris||[]).some(({uri,match})=>{
-      try{return match!==5 && new URL(uri).origin===page.origin && (match!==3||page.href===uri) && (match!==2||page.href.startsWith(uri)) && match!==4}
-      catch{return false}
-    })
-  }catch{return false}
+  if(!url || item?.type!==1 || item.reprompt || !Array.isArray(item.login?.uris))return false
+  let page
+  try{page=new URL(url)}catch{return false}
+  if(page.protocol!=='https:'||page.username||page.password)return false
+  return item.login.uris.some(rule=>{
+    if(typeof rule?.uri!=='string')return false
+    let saved
+    try{saved=new URL(rule.uri)}catch{return false}
+    if(saved.protocol!=='https:'||saved.username||saved.password||saved.origin!==page.origin)return false
+    switch(rule.match){
+      case null: case undefined: case 0: case 1: return true
+      case 2: return page.href.startsWith(saved.href)
+      case 3: return page.href===saved.href
+      default: return false // Regex, Never and future policies require manual selection.
+    }
+  })
 }
 export function search(items,query,website){
   const words=query.toLowerCase().split(/\s+/)
