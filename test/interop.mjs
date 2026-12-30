@@ -144,7 +144,7 @@ try {
         '";; BYE*) exit;; esac; echo OK; done\n',
       { mode: 0o700 },
     )
-    for (const [k, val] of Object.entries({ base_url: host, email, pinentry: pin, sync_interval: '0' }))
+    for (const [k, val] of Object.entries({ base_url: host, email, pinentry: pin, sync_interval: '0', unlock_with_keychain: 'false' }))
       await bwu('config', 'set', k, val)
     await bwu('login')
     await bwu('sync')

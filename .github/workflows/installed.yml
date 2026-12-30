@@ -11,7 +11,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, android, edge, provider, fill]
+        options: [all, apple, android, edge, provider, fill, legacy]
         default: all
 permissions:
   contents: read
@@ -159,3 +159,47 @@ jobs:
           "$CHROME_BIN" --version
           node test/extension-installed.mjs
           node test/extension-browser.mjs
+  legacy:
+    if: inputs.platform == 'legacy' || inputs.platform == 'all'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Download published server and check its digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern 'keytomo-server.tar.gz*'
+          shasum -a 256 -c keytomo-server.tar.gz.sha256
+          tar -xzf keytomo-server.tar.gz
+          test "$(head -1 keytomo/RELEASE)" = "$VERSION"
+          cp test/legacy-profile.py test/interop.mjs keytomo/test/
+      - name: Verify signed bitwarden-use and official Bitwarden CLI releases
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fqLsS --retry 2 -o legacy.tar.gz https://github.com/leeguooooo/bitwarden-use/releases/download/v0.12.9/bitwarden-use-darwin-arm64.tar.gz
+          echo '97ccc719b3c260112b20d88bdbf4b6c331974fc9f4a38e0da6df14aff1bf67af  legacy.tar.gz' | shasum -a 256 -c -
+          mkdir legacy
+          tar -xzf legacy.tar.gz -C legacy --strip-components=1
+          for exe in bitwarden-use bitwarden-use-agent; do
+            codesign -v --strict "legacy/$exe"
+            codesign -dvv "legacy/$exe" 2>&1 | grep -Fx 'TeamIdentifier=6ZPXG4KVVS'
+          done
+          ln -s bitwarden-use legacy/bwu
+          curl -fqLsS --retry 2 -o bw.zip https://github.com/bitwarden/clients/releases/download/cli-v2026.11.2/bw-oss-macos-arm64-2026.11.2.zip
+          echo '477495a420fe11d8b04dae4738410488d32e4722d7b65eb5040a98e8dcd5f8e0  bw.zip' | shasum -a 256 -c -
+          unzip -q bw.zip -d official
+      - name: Exercise region setup and three-way edits with synthetic profiles
+        run: |
+          cd keytomo
+          openssl_dir=$(brew --prefix openssl@3)
+          export PATH="$RUNNER_TEMP/legacy:$openssl_dir/bin:$PATH"
+          python3 test/legacy-profile.py
+          BW_BIN="$RUNNER_TEMP/official/bw" node test/interop.mjs --bw --bwu
