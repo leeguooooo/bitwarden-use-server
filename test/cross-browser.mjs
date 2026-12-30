@@ -140,12 +140,19 @@ try {
   stage = 'open a fresh page with the origin stopped'
   await disconnect()
   offline = true
-  await context.setOffline(true)
+  stage = 'browser network emulation'
+  if (process.env.MODE !== 'origin-stopped') await context.setOffline(true)
+  stage = 'create fresh tab'
   const cold = await context.newPage()
   cold.on('pageerror', () => pageErrors++)
+  stage = 'close previous tab'
   await online.close()
-  await cold.goto(origin)
+  stage = 'navigate to stopped origin'
+  const navigation = await cold.goto(origin)
+  assert.ok(navigation?.ok())
+  stage = 'wait for offline sign-in'
   await cold.locator('#offline').waitFor()
+  stage = 'verify initial locked state'
   await checkLocked(cold)
 
   stage = 'reject incorrect offline password'
@@ -186,7 +193,13 @@ try {
   assert.equal(exposed, false)
   console.log(engine, 'online login, encrypted save, offline reopen, wrong password, lock and removal passed')
 } catch (error) {
-  console.error(engine, 'failed at', stage, error?.name === 'TimeoutError' ? '(timeout)' : '(check failed)')
+  const reason = ['TimeoutError','AssertionError'].includes(error?.name) ? error.name
+    : ['Internet connection appears to be offline','Could not connect','Load failed','Connection refused',
+       'ERR_INTERNET_DISCONNECTED','NetworkError','NS_ERROR_OFFLINE','Target page','not supported',
+       'WebKit encountered an internal error','Service Worker','cancelled','interrupted']
+      .find(label => error?.message?.toLowerCase().includes(label.toLowerCase())) || 'other'
+  const site = error?.stack?.match(/cross-browser[.]mjs:(\d+)/)?.[1] || '-'
+  console.error(engine, 'failed at', stage, reason, 'line', site)
   process.exitCode = 1
 } finally {
   try {

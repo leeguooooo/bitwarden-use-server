@@ -1,6 +1,11 @@
 name: KeyTomo Web cross-browser acceptance
 on:
   workflow_dispatch:
+    inputs:
+      webkit_only:
+        type: boolean
+        default: false
+        description: Compare WebKit offline simulation with server shutdown alone
 permissions:
   contents: read
 
@@ -11,8 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(inputs.webkit_only && '["webkit"]' || '["chromium","firefox","webkit"]') }}
+        mode: [offline]
+        include:
+          - browser: webkit
+            mode: origin-stopped
     env:
+      MODE: ${{ matrix.mode }}
       ENGINE: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
