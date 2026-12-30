@@ -1,0 +1,9 @@
+.local/
+.dev.vars*
+.wrangler/
+node_modules/
+dist/
+target/
+native/gen/
+*.log
+.env*

@@ -1,0 +1,59 @@
+import {fixture} from './local.mjs'
+import {Vault} from '../ui/client.js'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import https from 'node:https'
+import {join} from 'node:path'
+import assert from 'node:assert/strict'
+const {server,env,db}=fixture()
+await new Promise(r=>server.listen(0,'127.0.0.1',r))
+const host='http://127.0.0.1:'+server.address().port
+const dir=mkdtempSync('/tmp/bw-')
+const pass='test-only-generated-'+crypto.randomUUID(),email='test@example.org'
+const child={PATH:process.env.PATH,HOME:dir,BITWARDENCLI_APPDATA_DIR:dir,BW_TEST_PASS:pass,RBW_PROFILE:crypto.randomUUID().slice(0,8),NO_PROXY:'127.0.0.1',LANG:'en_US.UTF-8'}
+const run=async(file,...args)=>{
+  try{return (await promisify(execFile)(file,args,{env:child,timeout:20000})).stdout.trim()}
+  catch(e){throw Error(e.stderr?.replaceAll(pass,'***').slice(-550)||'failed '+args[0])}
+}
+const bw=(...args)=>run(process.env.BW_BIN||'.local/bw',...args)
+const bwu=(...args)=>run('bwu',...args)
+let tls
+const v=new Vault(host)
+try{
+  await v.setup(email,pass,env.SETUP)
+  await v.unlock(email,pass)
+  await v.save({type:1,name:'Sample',login:{username:'tester',password:'synthetic-only',uris:[{uri:'https://example.org',match:null}]}})
+  assert.equal((await v.list())[0].login.password,'synthetic-only')
+  if(process.argv.includes('--bw')){
+    const pem=join(dir,'ca.pem')
+    await run('openssl','req','-x509','-nodes','-newkey','rsa:2048','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',join(dir,'key'),'-out',pem)
+    child.NODE_EXTRA_CA_CERTS=pem
+    tls=https.createServer({key:readFileSync(join(dir,'key')),cert:readFileSync(pem)},server.listeners('request')[0])
+    await new Promise(r=>tls.listen(0,'127.0.0.1',r))
+    await bw('config','server','https://127.0.0.1:'+tls.address().port)
+    child.BW_SESSION=await bw('login',email,'--passwordenv','BW_TEST_PASS','--raw')
+    await bw('sync')
+    assert.equal(await bw('get','password','Sample'),'synthetic-only')
+    const item={type:1,name:'Official',login:{username:'other',password:'other-test',uris:[]}}
+    await bw('create','item',Buffer.from(JSON.stringify(item)).toString('base64'))
+    assert.equal((await v.list()).find(i=>i.name==='Official')?.login.password,'other-test')
+    console.log('bw bidirectional OK')
+  }
+  if(process.argv.includes('--bwu')){
+    const pin=join(dir,'pin')
+    writeFileSync(pin,'#!/bin/sh\necho OK\nwhile read -r line; do case "$line" in GETPIN*) echo "D '+pass+'";; BYE*) exit;; esac; echo OK; done\n',{mode:0o700})
+    for(const [k,val] of Object.entries({base_url:host,email,pinentry:pin,sync_interval:'0'}))await bwu('config','set',k,val)
+    await bwu('login')
+    await bwu('sync')
+    assert.equal(await bwu('get','Sample','--reveal'),'synthetic-only')
+    await bwu('set','Sample','--username','changed','--yes')
+    assert.equal((await v.list()).find(i=>i.name==='Sample').login.username,'changed')
+    console.log('bwu bidirectional OK')
+  }
+}finally{
+  if(process.argv.includes('--bwu'))await bwu('stop-agent').catch(()=>{})
+  await v.lock()
+  tls?.close();server.close();db.close()
+  rmSync(dir,{recursive:true,force:true})
+}

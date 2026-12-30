@@ -1,0 +1,43 @@
+const cipher = row => ({...JSON.parse(row.body),id:row.id,creationDate:row.created,revisionDate:row.updated,
+  object:'cipherDetails',organizationId:null,folderId:null,collectionIds:[],edit:true,viewPassword:true,
+  organizationUseTotp:false,attachments:[],deletedDate:null})
+export async function list(db){
+  return (await db('SELECT * FROM entries ORDER BY created,id').all()).results.map(cipher)
+}
+function validate(b,user){
+  if(b.encryptedFor && b.encryptedFor!==user.id) throw 403
+  if(b.organizationId || b.folderId || b.attachments?.length || b.collectionIds?.length || b.reprompt ||
+    ![1,2,3,4,5].includes(b.type) || !b.name) throw 422
+  function check(x,k){
+    if(x==null) return
+    if(['type','match','linkedId'].includes(k) && Number.isInteger(x))return
+    if(['autofillOnPageLoad','discoverable'].includes(k) && typeof x==='boolean')return
+    if(['lastUsedDate','lastUsed','lastModifiedDate','passwordRevisionDate','creationDate'].includes(k)&&
+      typeof x==='string' && /^\d{4}-\d\d-\d\dT[\d:.+-]+Z?$/.test(x))return
+    if(typeof x==='object'){for(const [key,v] of Object.entries(x)) check(v,key);return}
+    if(typeof x!=='string'||!/^2\.[a-zA-Z0-9+/]{22}==\|[a-zA-Z0-9+/]+=*\|[a-zA-Z0-9+/]{43}=$/.test(x))throw 422
+  }
+  const item={type:b.type,favorite:!!b.favorite,reprompt:0}
+  for(const k of ['name','notes','login','card','identity','sshKey','secureNote','key','fields','passwordHistory']){
+    check(b[k],k)
+    item[k]=b[k]??null
+  }
+  return item
+}
+export async function entries(db,user,method,id,b,version){
+  const old=id && await db('SELECT * FROM entries WHERE id=?',id).first()
+  if(id&&!old)throw 404
+  if(method==='GET')return old?cipher(old):{data:await list(db),object:'list',continuationToken:null}
+  if(old && version && version!==old.updated)throw 409
+  if(old && method==='DELETE'){
+    if(!(await db('DELETE FROM entries WHERE id=? AND updated=?',id,old.updated).run()).meta.changes)throw 409
+    return {}
+  }
+  if((old && method!=='PUT')||(!old && method!=='POST'))throw 405
+  const item=validate(b,user)
+  const updated=new Date(Math.max(Date.now(),old?Date.parse(old.updated)+1:0)).toISOString()
+  const row={id:id||crypto.randomUUID(),body:JSON.stringify(item),created:old?.created||updated,updated}
+  if(!old)await db('INSERT INTO entries VALUES(?,?,?,?)',row.id,row.body,updated,updated).run()
+  else if(!(await db('UPDATE entries SET body=?,updated=? WHERE id=? AND updated=?',row.body,updated,id,old.updated).run()).meta.changes)throw 409
+  return cipher(row)
+}

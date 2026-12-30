@@ -1,0 +1,68 @@
+import {register,login,profile,kdf,digest} from './auth.js'
+import {list,entries} from './entries.js'
+async function body(req){
+  const reader=req.body?.getReader()
+  if(!reader)return ''
+  const decode=new TextDecoder()
+  let size=0,text=''
+  for(;;){
+    const {done,value}=await reader.read()
+    if(done)return text+decode.decode()
+    if((size+=value.length)>262144)throw 413
+    text+=decode.decode(value,{stream:true})
+  }
+}
+async function route(req,env,{origin,pathname:p}){
+  const db=(sql,...args)=>args.length?env.DB.prepare(sql).bind(...args):env.DB.prepare(sql)
+  const m=req.method
+  if(p==='/api/config')return {object:'config',version:'2026.11.0',gitHash:'',server:{name:'BWU',url:origin},
+    environment:{vault:origin,api:origin+'/api',identity:origin+'/identity',notifications:origin+'/notifications',icons:origin+'/icons'},featureStates:{}}
+  if(p==='/v1/info')return {protocol:1,registration:!(await db('SELECT id FROM owner').first()),kdf}
+  if(['/identity/accounts/prelogin','/identity/accounts/prelogin/password','/api/accounts/prelogin'].includes(p))return {...kdf,kdfSettings:{kdfType:0,iterations:600000,memory:null,parallelism:null},salt:null}
+  if(!env.PEPPER||env.PEPPER.length<40)throw 503
+  if(m==='POST' && ['/v1/setup','/identity/connect/token'].includes(p)){
+    if(env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({key:req.headers.get('cf-connecting-ip')||'local'})).success)throw 429
+    const data=await body(req)
+    if(p==='/v1/setup')return register(db,env.PEPPER,JSON.parse(data),req.headers.get('x-setup'),env.SETUP)
+    return login(db,env.PEPPER,await db('SELECT * FROM owner').first(),new URLSearchParams(data),origin)
+  }
+  const auth=req.headers.get('authorization')||''
+  if(!auth.startsWith('Bearer '))throw 401
+  const access=await digest(auth.slice(7))
+  const u=await db('SELECT owner.* FROM owner JOIN sessions ON sessions.access=? AND sessions.expires>?',access,Math.floor(Date.now()/1000)).first()
+  if(!u)throw 401
+  if(p==='/v1/logout'&&m==='POST'){await db('DELETE FROM sessions WHERE access=?',access).run();return {}}
+  if(p==='/api/accounts/key-management/user-key-id'&&m==='POST'){
+    const {userKeyId}=JSON.parse(await body(req))
+    if(typeof userKeyId!=='string'||userKeyId.length!==32)throw 400
+    if(!(await db('UPDATE owner SET key_id=? WHERE key_id IS NULL OR key_id=?',userKeyId,userKeyId).run()).meta.changes)throw 409
+    return {}
+  }
+  if(p==='/api/accounts/profile')return profile(u)
+  if(p==='/api/accounts/revision-date')return Date.parse(u.updated)
+  if(p==='/api/sync')return {object:'sync',profile:profile(u),folders:[],collections:[],policies:[],sends:[],
+    domains:{equivalentDomains:[],globalEquivalentDomains:[],object:'domains'},ciphers:await list(db),userDecryptionOptions:profile(u).userDecryptionOptions}
+  if(p==='/api/folders')return {data:[],object:'list',continuationToken:null}
+  if(p==='/api/ciphers/create'&&m==='POST')return entries(db,u,m,null,JSON.parse(await body(req)).cipher)
+  const match=p.match(/^\/(api\/ciphers|v1\/items)(?:\/([a-f0-9-]{36}))?$/)
+  if(match){
+    const b=['POST','PUT'].includes(m)?JSON.parse(await body(req)):{}
+    const version=req.headers.get('if-match')||b.lastKnownRevisionDate
+    if(match[1]==='v1/items' && ['PUT','DELETE'].includes(m)&&!version)throw 428
+    return entries(db,u,m,match[2],b,version)
+  }
+  throw 404
+}
+export default {async fetch(req,env){
+  const url=new URL(req.url)
+  const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
+    'access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, PUT, DELETE, OPTIONS',
+    'access-control-allow-headers':'* , Authorization','access-control-expose-headers':'Retry-After'}
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
+  try{return Response.json(await route(req,env,url),{headers})}
+  catch(error){
+    const status=error instanceof SyntaxError?400:Number.isInteger(error)?error:500
+    const invalid=status===401&&url.pathname==='/identity/connect/token'
+    return Response.json(invalid?{error:'invalid_grant',error_description:'Login failed',ErrorModel:{Message:'Login failed'}}:{error:status},{status:invalid?400:status,headers})
+  }
+}}
