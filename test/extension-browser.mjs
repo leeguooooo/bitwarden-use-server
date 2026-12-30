@@ -77,6 +77,7 @@ try {
     }
   }, url)
   await popup.goto('https://popup.test/index.html')
+  await popup.fill('#server', 'https://vault.test')
   await popup.fill('#email', 'test@example.test')
   await popup.fill('#pass', 'synthetic')
   await popup.click('#submit')

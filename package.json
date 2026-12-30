@@ -1,17 +1,19 @@
 {
-  "name": "bwu-next",
+  "name": "keytuft",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "bin": {
+    "keytuft": "cli/bwu.mjs",
     "bwu-next": "cli/bwu.mjs"
   },
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "dev": "node test/local.mjs",
     "extension": "node scripts/extension.mjs",
-    "deploy": "node scripts/deploy.mjs"
+    "deploy": "node scripts/deploy.mjs",
+    "tauri": "npx --yes @tauri-apps/cli@2.13.1"
   }
 }

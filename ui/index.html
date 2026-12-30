@@ -3,20 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <title>BWU · 私人密码库</title>
+    <title>Keytuft · 私人密码库</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="mark.svg" />
   </head>
   <body>
     <header>
-      <img src="mark.svg" width="32" height="32" alt="" /><strong>BWU</strong><small>个人密码库</small
+      <img src="mark.svg" width="32" height="32" alt="" /><strong>Keytuft</strong
+      ><small>个人密码库 · 预览</small><button id="settings" hidden>管理</button
       ><button id="lock" hidden>锁定</button>
     </header>
     <main>
       <form id="auth" class="sheet" autocomplete="off">
-        <small>BWU &nbsp; / &nbsp; PREVIEW</small>
+        <img class="avatar" src="mark.svg" alt="" width="58" height="58" />
         <h1 id="title">解锁密码库</h1>
-        <p>开发预览 · 请只使用测试数据</p>
+        <p>请使用测试数据。主密码只在本机处理。</p>
         <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev" /></label>
         <label>邮箱<input id="email" type="email" required autocomplete="username" /></label>
         <label>主密码<input id="pass" type="password" required autocomplete="current-password" /></label>
@@ -26,6 +27,8 @@
           <p>请保存主密码。丢失后无法从服务器找回。</p>
         </div>
         <button class="primary" id="submit">解锁</button>
+        <button id="offline" type="submit" hidden>离线查看</button>
+        <button id="resume" type="button" hidden>使用 Touch ID 解锁</button>
         <button type="button" id="mode">创建新密码库</button>
       </form>
       <section id="vault" hidden>
@@ -41,12 +44,53 @@
           <small id="count"></small><button id="connect">连接设备</button><button id="refresh">同步</button
           ><button id="import">导入</button><input id="file" type="file" accept=".json" hidden />
         </div>
+        <div class="filters" aria-label="筛选">
+          <button data-filter="all" aria-pressed="true">全部</button>
+          <button data-filter="favorite">收藏</button>
+          <button data-filter="reused">重复密码</button>
+          <button data-filter="short">少于 12 位</button>
+        </div>
+        <p id="network" hidden></p>
         <div class="split">
           <nav id="rows"></nav>
           <article id="detail"></article>
         </div>
       </section>
     </main>
+    <dialog id="preferences">
+      <h2>管理密码库</h2>
+      <p id="description"></p>
+      <button id="cache">开启离线查看</button>
+      <button id="touch" hidden>启用 Touch ID</button>
+      <button id="export">创建加密备份</button>
+      <button id="restore">从加密备份恢复</button>
+      <p>备份只包含密码库条目。请将备份密码与文件分开保管。</p>
+      <button id="dismiss">返回</button>
+    </dialog>
+    <dialog id="archive">
+      <form id="archiveForm" autocomplete="off">
+        <h2 id="archiveTitle"></h2>
+        <label id="selectBackup"
+          >备份文件<input id="archiveFile" type="file" accept=".json,application/json"
+        /></label>
+        <label
+          >独立备份密码<input
+            id="archivePass"
+            type="password"
+            autocomplete="new-password"
+            required
+            minlength="14"
+            placeholder="至少 14 个字符"
+        /></label>
+        <label id="verifyBackup"
+          >确认备份密码<input id="archiveAgain" type="password" autocomplete="new-password"
+        /></label>
+        <div class="bar">
+          <button type="button" id="archiveCancel">取消</button
+          ><button id="archiveSubmit" class="primary">下载备份</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="editor">
       <form id="edit">
         <h2>登录信息</h2>
@@ -60,7 +104,13 @@
             </button></span
           ></label
         >
-        <label>备注<textarea id="notes" rows="3"></textarea></label>
+        <label
+          >动态验证码密钥（可选）<input
+            type="password"
+            id="otp"
+            placeholder="Base32 或 otpauth://totp"
+            autocomplete="off" /></label
+        ><label>备注<textarea id="notes" rows="3"></textarea></label>
         <div class="bar">
           <button type="button" id="cancel">取消</button><button class="primary">保存</button>
         </div>

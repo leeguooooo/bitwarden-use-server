@@ -23,8 +23,7 @@ export async function cacheKey(wrap, id) {
 function encode(bytes) {
   // Avoid large argument lists on mobile.
   let text = ''
-  for (let i = 0; i < bytes.length; i += 8192)
-    text += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
   return btoa(text)
 }
 

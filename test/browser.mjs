@@ -14,7 +14,7 @@ try {
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => console.error(e.message))
   await page.goto(host)
-  await page.click('#mode')
+  await page.waitForSelector('#setupFields')
   await page.fill('#email', email)
   await page.fill('#pass', pass)
   await page.fill('#repeat', pass)

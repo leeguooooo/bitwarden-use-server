@@ -18,6 +18,58 @@ export class Vault {
   #key
   #token
   #generation = 0
+  #touch = null
+  #email
+  #pausedToken
+  #expires = 0
+  static touchSupported() {
+    return (
+      globalThis.__KEYTUFT_MAC__ === true &&
+      ['tauri://localhost/', 'tauri://localhost/index.html'].includes(globalThis.location?.href) &&
+      typeof globalThis.__TAURI_INTERNALS__?.invoke === 'function'
+    )
+  }
+  async enableTouch(email) {
+    if (!Vault.touchSupported() || !this.#key || !this.#token || this.#email !== email.trim().toLowerCase())
+      throw Error('请先使用主密码登录')
+    const generation = this.#generation
+    const { enable } = await import('./biometric.js')
+    if (generation !== this.#generation) throw Error('已锁定')
+    const packet = await enable(this.origin, email, this.#key)
+    if (generation !== this.#generation) throw Error('已锁定')
+    this.#touch = packet
+  }
+  touchEnabled() {
+    return !!this.#touch
+  }
+  suspend() {
+    if (!this.#touch) return this.lock()
+    this.#generation++
+    this.#cacheKey = null
+    this.#key?.fill(0)
+    this.#key = null
+    if (this.#token) this.#pausedToken = this.#token
+    this.#token = null
+  }
+  async resume(email) {
+    if (!this.#touch || !this.#pausedToken || this.#email !== email.trim().toLowerCase())
+      throw Error('请使用主密码登录')
+    if (Date.now() >= this.#expires) {
+      await this.lock()
+      throw Error('会话过期，请使用主密码登录')
+    }
+    const generation = ++this.#generation
+    const { resume } = await import('./biometric.js')
+    if (generation !== this.#generation) throw Error('已锁定')
+    const key = await resume(this.origin, email, this.#touch)
+    if (generation !== this.#generation || Date.now() >= this.#expires) {
+      key.fill(0)
+      throw Error('已锁定')
+    }
+    this.#key = key
+    this.#token = this.#pausedToken
+    this.#pausedToken = null
+  }
   #storage
   #cacheId
   #cacheKey
@@ -131,7 +183,7 @@ export class Vault {
           password: hash,
           deviceIdentifier: crypto.randomUUID(),
           deviceType: '8',
-          deviceName: 'BWU',
+          deviceName: 'Keytuft',
         }),
       )
       key = await open(wrap, data.Key)
@@ -149,9 +201,19 @@ export class Vault {
     this.#cacheId = id
     this.#key = key
     this.#token = data.access_token
+    this.#email = email.trim().toLowerCase()
+    this.#expires = Date.now() + Number(data.expires_in || 0) * 1000
   }
   lock() {
     this.#generation++
+    if (this.#touch) {
+      this.#touch = null
+      import('./biometric.js').then((m) => m.disable()).catch(() => {})
+    }
+    this.#token ??= this.#pausedToken
+    this.#pausedToken = null
+    this.#email = null
+    this.#expires = 0
     const done = this.#token ? this.request('/v1/logout', 'POST').catch(() => {}) : null
     this.#token = null
     this.#key?.fill(0)
@@ -183,7 +245,9 @@ export class Vault {
       this.cacheError = null
       try {
         const previous = this.#storage.getItem(id)
-        if (enable || previous) {
+        if (previous && !this.#cacheKey) {
+          this.cacheError = '本次仅更新在线数据，请用主密码重新解锁以更新离线快照'
+        } else if (enable || previous) {
           const at = new Date().toISOString()
           const next = await encryptSnapshot(this.#cacheKey, id, items, at)
           if (

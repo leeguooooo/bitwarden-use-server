@@ -67,8 +67,11 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     }
     return {}
   }
-  const socket = m==='GET' && p==='/notifications/hub' && req.headers.get('upgrade')?.toLowerCase()==='websocket'
-  const auth = req.headers.get('authorization') || (socket && searchParams.has('access_token') ? 'Bearer '+searchParams.get('access_token'):'')
+  const socket =
+    m === 'GET' && p === '/notifications/hub' && req.headers.get('upgrade')?.toLowerCase() === 'websocket'
+  const auth =
+    req.headers.get('authorization') ||
+    (socket && searchParams.has('access_token') ? 'Bearer ' + searchParams.get('access_token') : '')
   if (!auth.startsWith('Bearer ')) throw 401
   const access = await digest(auth.slice(7))
   const u = await db(
@@ -77,16 +80,20 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     Math.floor(Date.now() / 1000),
   ).first()
   if (!u) throw 401
-  const events=()=>env.EVENTS.get(env.EVENTS.idFromName(u.id))
-  if(socket){
-    if(!env.EVENTS)throw 404
-    return events().fetch('https://events.local/connect',{headers:{Upgrade:'websocket',access,expires:String(u.expires*1000)}})
+  const events = () => env.EVENTS.get(env.EVENTS.idFromName(u.id))
+  if (socket) {
+    if (!env.EVENTS) throw 404
+    return events().fetch('https://events.local/connect', {
+      headers: { Upgrade: 'websocket', access, expires: String(u.expires * 1000) },
+    })
   }
-  const write=async(...args)=>{
-    const result=await entries(db,u,...args)
-    if(m!=='GET' && env.EVENTS){
-      const job=Promise.resolve().then(()=>events().fetch('https://events.local/change',{method:'POST'})).catch(()=>{})
-      if(ctx)ctx.waitUntil(job)
+  const write = async (...args) => {
+    const result = await entries(db, u, ...args)
+    if (m !== 'GET' && env.EVENTS) {
+      const job = Promise.resolve()
+        .then(() => events().fetch('https://events.local/change', { method: 'POST' }))
+        .catch(() => {})
+      if (ctx) ctx.waitUntil(job)
       else await job
     }
     return result
@@ -120,8 +127,7 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       userDecryptionOptions: profile(u).userDecryptionOptions,
     }
   if (p === '/api/folders') return { data: [], object: 'list', continuationToken: null }
-  if (p === '/api/ciphers/create' && m === 'POST')
-    return write(m, null, JSON.parse(await body(req)).cipher)
+  if (p === '/api/ciphers/create' && m === 'POST') return write(m, null, JSON.parse(await body(req)).cipher)
   const match = p.match(/^\/(api\/ciphers|v1\/items)(?:\/([a-f0-9-]{36}))?$/)
   if (match) {
     const b = ['POST', 'PUT'].includes(m) ? JSON.parse(await body(req)) : {}
@@ -145,8 +151,8 @@ export default {
     }
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     try {
-      const response=await route(req,env,url,ctx)
-      return response instanceof Response?response:Response.json(response,{headers})
+      const response = await route(req, env, url, ctx)
+      return response instanceof Response ? response : Response.json(response, { headers })
     } catch (error) {
       const status = error instanceof SyntaxError ? 400 : Number.isInteger(error) ? error : 500
       const invalid = status === 401 && url.pathname === '/identity/connect/token'

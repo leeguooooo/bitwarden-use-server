@@ -7,9 +7,9 @@ const maxSize = 32 * 1024 * 1024
 const plans = new WeakMap()
 const invalid = () => Error('备份密码不正确或文件已损坏')
 const unsupported = () => Error('存在不受支持的条目，已取消整份备份或恢复')
-const object = x => x && typeof x === 'object' && !Array.isArray(x)
-const arrayOrNull = x => x == null || Array.isArray(x)
-const empty = x => x == null || (Array.isArray(x) && !x.length)
+const object = (x) => x && typeof x === 'object' && !Array.isArray(x)
+const arrayOrNull = (x) => x == null || Array.isArray(x)
+const empty = (x) => x == null || (Array.isArray(x) && !x.length)
 
 function encode(bytes) {
   if (bytes.toBase64) return bytes.toBase64()
@@ -51,22 +51,60 @@ function params(header) {
   return { name: 'AES-GCM', iv, additionalData: encoder.encode(JSON.stringify(header)), tagLength: 128 }
 }
 
-const editable = ['type', 'name', 'favorite', 'notes', 'login', 'secureNote', 'card', 'identity',
-  'sshKey', 'fields', 'passwordHistory']
-const known = new Set([...editable, 'id', 'revisionDate', 'creationDate', 'object', 'organizationId',
-  'folderId', 'collectionIds', 'attachments', 'deletedDate', 'reprompt', 'key', 'edit',
-  'viewPassword', 'organizationUseTotp'])
+const editable = [
+  'type',
+  'name',
+  'favorite',
+  'notes',
+  'login',
+  'secureNote',
+  'card',
+  'identity',
+  'sshKey',
+  'fields',
+  'passwordHistory',
+]
+const known = new Set([
+  ...editable,
+  'id',
+  'revisionDate',
+  'creationDate',
+  'object',
+  'organizationId',
+  'folderId',
+  'collectionIds',
+  'attachments',
+  'deletedDate',
+  'reprompt',
+  'key',
+  'edit',
+  'viewPassword',
+  'organizationUseTotp',
+])
 
 // Only data Vault.save can persist. Foreign IDs would select the update
 // endpoint. Wrapped item keys are scoped to the original vault.
 function portable(item) {
-  if (!object(item) || Object.keys(item).some(k => !known.has(k)) ||
-      ![1, 2, 3, 4, 5].includes(item.type) || typeof item.name !== 'string' ||
-      item.organizationId != null || item.folderId != null || item.deletedDate != null ||
-      item.reprompt || item.organizationUseTotp || item.viewPassword === false || item.edit === false ||
-      !empty(item.attachments) || !empty(item.collectionIds) || !arrayOrNull(item.fields) ||
-      !arrayOrNull(item.passwordHistory) || !arrayOrNull(item.login?.uris) ||
-      (item.favorite != null && typeof item.favorite !== 'boolean')) throw unsupported()
+  if (
+    !object(item) ||
+    Object.keys(item).some((k) => !known.has(k)) ||
+    ![1, 2, 3, 4, 5].includes(item.type) ||
+    typeof item.name !== 'string' ||
+    item.organizationId != null ||
+    item.folderId != null ||
+    item.deletedDate != null ||
+    item.reprompt ||
+    item.organizationUseTotp ||
+    item.viewPassword === false ||
+    item.edit === false ||
+    !empty(item.attachments) ||
+    !empty(item.collectionIds) ||
+    !arrayOrNull(item.fields) ||
+    !arrayOrNull(item.passwordHistory) ||
+    !arrayOrNull(item.login?.uris) ||
+    (item.favorite != null && typeof item.favorite !== 'boolean')
+  )
+    throw unsupported()
   const out = { favorite: false }
   for (const field of editable) if (item[field] != null) out[field] = item[field]
   return out
@@ -77,7 +115,12 @@ export async function createBackup(items, password) {
     throw Error('请使用至少 14 个字符的独立备份密码')
   if (!Array.isArray(items)) throw unsupported()
   const salt = crypto.getRandomValues(new Uint8Array(16))
-  const header = { format, version, salt: encode(salt), iv: encode(crypto.getRandomValues(new Uint8Array(12))) }
+  const header = {
+    format,
+    version,
+    salt: encode(salt),
+    iv: encode(crypto.getRandomValues(new Uint8Array(12))),
+  }
   const payload = { createdAt: new Date().toISOString(), items: items.map(portable) }
   const plain = encoder.encode(JSON.stringify(payload))
   try {
@@ -101,8 +144,12 @@ async function readBackup(text, password) {
     if (salt.length !== 16 || cipher.length <= 16) throw invalid()
     plain = new Uint8Array(await crypto.subtle.decrypt(params(header), await derive(password, salt), cipher))
     const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain))
-    if (typeof payload.createdAt !== 'string' || new Date(payload.createdAt).toISOString() !== payload.createdAt ||
-        !Array.isArray(payload.items)) throw invalid()
+    if (
+      typeof payload.createdAt !== 'string' ||
+      new Date(payload.createdAt).toISOString() !== payload.createdAt ||
+      !Array.isArray(payload.items)
+    )
+      throw invalid()
     return payload
   } catch {
     throw invalid()
@@ -114,10 +161,14 @@ async function readBackup(text, password) {
 function canonical(x) {
   if (Array.isArray(x)) return x.map(canonical)
   if (!object(x)) return x
-  return Object.fromEntries(Object.keys(x).sort().map(k => [k, canonical(x[k])]))
+  return Object.fromEntries(
+    Object.keys(x)
+      .sort()
+      .map((k) => [k, canonical(x[k])]),
+  )
 }
 
-const fingerprint = item => JSON.stringify(canonical(item))
+const fingerprint = (item) => JSON.stringify(canonical(item))
 
 // Subtract a multiset, so a user who stored two identical entries gets
 // two back on a fresh vault and exactly one more if one is already present.
@@ -127,7 +178,7 @@ function missing(source, current) {
     const key = fingerprint(portable(item))
     counts.set(key, (counts.get(key) || 0) + 1)
   }
-  return source.filter(item => {
+  return source.filter((item) => {
     const key = fingerprint(item)
     const count = counts.get(key) || 0
     if (count) counts.set(key, count - 1)
@@ -139,8 +190,14 @@ export async function previewBackup(text, password, current) {
   const payload = await readBackup(text, password)
   const source = payload.items.map(portable)
   const items = missing(source, current)
-  const plan = { createdAt: payload.createdAt, total: source.length, duplicates: source.length - items.length,
-    items: structuredClone(items), unsupported: 0, reasons: {} }
+  const plan = {
+    createdAt: payload.createdAt,
+    total: source.length,
+    duplicates: source.length - items.length,
+    items: structuredClone(items),
+    unsupported: 0,
+    reasons: {},
+  }
   plans.set(plan, { source, approved: fingerprint(items) })
   return plan
 }

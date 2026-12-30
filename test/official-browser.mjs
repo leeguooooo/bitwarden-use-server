@@ -64,7 +64,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const tls = https.createServer({ key, cert }, server.listeners('request')[0])
 await new Promise((resolve) => tls.listen(0, '127.0.0.1', resolve))
 const origin = 'https://127.0.0.1:' + tls.address().port
-const signal = process.env.WS_MODULE && await (await import('./local-signalr.mjs')).bridge(tls,env,origin)
+const signal = process.env.WS_MODULE && (await (await import('./local-signalr.mjs')).bridge(tls, env, origin))
 const v = new Vault('http://127.0.0.1:' + server.address().port)
 const email = 'test@example.org',
   pass = 'fixture-' + crypto.randomUUID()
@@ -90,7 +90,11 @@ try {
     try {
       await locator.first().click({ timeout: 20000 })
     } catch (e) {
-      console.error('UI state', tab.url().split('?')[0], (await tab.locator('body').innerText()).slice(0, 100))
+      console.error(
+        'UI state',
+        tab.url().split('?')[0],
+        (await tab.locator('body').innerText()).slice(0, 100),
+      )
       throw e
     }
   }
@@ -112,11 +116,14 @@ try {
   await click(/^\s*(继续|Continue)\s*$/i)
   await tab.fill('#masterPassword', pass)
   await tab.press('#masterPassword', 'Enter')
-  if(signal){
-    await tab.getByText('Local sample',{exact:true}).first().waitFor()
-    console.log('connected protocols',signal.getWebSockets().map(s=>s.data.protocol))
-    await v.save({type:1,name:'Live change',login:{username:'sync',password:'synthetic'}})
-    await tab.getByText('Live change',{exact:true}).first().waitFor({timeout:18000})
+  if (signal) {
+    await tab.getByText('Local sample', { exact: true }).first().waitFor()
+    console.log(
+      'connected protocols',
+      signal.getWebSockets().map((s) => s.data.protocol),
+    )
+    await v.save({ type: 1, name: 'Live change', login: { username: 'sync', password: 'synthetic' } })
+    await tab.getByText('Live change', { exact: true }).first().waitFor({ timeout: 18000 })
     console.log('Official browser received a live update')
   }
   await click('Local sample')
@@ -131,7 +138,7 @@ try {
   )
   await click(/^\s*(保存|Save)\s*$/i)
   assert.equal((await saved).status(), 200)
-  const [item] = await v.list()
+  const item = (await v.list()).find((i) => i.name === 'Local sample')
   assert.equal(item.login.username, 'demo-updated')
   assert.equal(item.login.password, 'synthetic')
   assert.equal(item.login.uris[0]?.uri, 'https://example.test')

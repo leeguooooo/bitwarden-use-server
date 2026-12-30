@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { totp } from '../ui/totp.js'
+import { review } from '../ui/review.js'
+import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
 import { Vault, endpoint } from '../ui/client.js'
 import { password, search, preview, migrate } from '../ui/tools.js'
 const home = join(homedir(), '.bwu-next')
@@ -57,7 +60,7 @@ function deploy() {
 }
 async function setup() {
   console.error(
-    '开发预览，仅用于测试。\n1  连接已有 BWU 服务\n2  在个人 Cloudflare 账户创建\n3  配置现有 Bitwarden 或 Vaultwarden（使用已安装的 bwu）',
+    '开发预览，仅用于测试。\n1  连接已有 Keytuft 服务\n2  在个人 Cloudflare 账户创建\n3  配置现有 Bitwarden 或 Vaultwarden（使用已安装的 bwu）',
   )
   const mode = await ask('选择 1 / 2 / 3')
   if (!['1', '2', '3'].includes(mode)) throw Error('已取消')
@@ -113,9 +116,26 @@ async function main() {
     unlinkSync(profile)
     return
   }
-  if (!['login', 'unlock', 'sync', 'list', 'ls', 'search', 'get', 'add', 'import', 'remove'].includes(cmd)) {
+  if (
+    ![
+      'login',
+      'unlock',
+      'sync',
+      'list',
+      'ls',
+      'search',
+      'get',
+      'add',
+      'code',
+      'review',
+      'backup',
+      'restore',
+      'import',
+      'remove',
+    ].includes(cmd)
+  ) {
     console.log(
-      'bwu-next setup | login | unlock | sync | list | search <文字> | get <名称或 ID> [--reveal] | add | import <JSON> [--map-folders] | remove <ID> | generate | logout\n每次操作单独解锁，退出即锁定。',
+      './bin/bwu setup | login | unlock | sync | list | search <文字> | get <名称或 ID> [--reveal] | code <名称或 ID> | review | add | import <JSON> [--map-folders] | backup <文件> | restore <文件> | remove <ID> | generate | logout\n每次操作单独解锁，退出即锁定。',
     )
     return
   }
@@ -123,7 +143,7 @@ async function main() {
   try {
     config = JSON.parse(readFileSync(profile, 'utf8'))
   } catch {
-    throw Error('请先运行 bwu-next setup')
+    throw Error('请先运行 ./bin/bwu setup')
   }
   vault = new Vault(config.origin)
   console.error(safe(config.email) + ' · ' + vault.origin)
@@ -137,9 +157,25 @@ async function main() {
     for (const i of search(items, args.join(' '))) console.log(i.id, safe(i.name), safe(i.login?.username))
     return
   }
-  if (cmd === 'get') {
+  if (cmd === 'review') {
+    const report = review(items)
+    for (const i of items) {
+      const warnings = [
+        report.reused.has(i.id) ? '重复密码' : '',
+        report.short.has(i.id) ? '少于 12 位' : '',
+      ].filter(Boolean)
+      if (warnings.length) console.log(i.id, safe(i.name), warnings.join(' · '))
+    }
+    console.log('复用', report.reused.size, '条，少于 12 位', report.short.size, '条')
+    return
+  }
+  if (cmd === 'get' || cmd === 'code') {
     const found = items.filter((i) => i.id === args[0] || i.name === args[0])
     if (found.length !== 1) throw Error('没有唯一匹配，请指定 ID')
+    if (cmd === 'code') {
+      console.log((await totp(found[0].login?.totp)).code)
+      return
+    }
     const value = found[0].login?.password
     if (!value) throw Error('该条目无登录密码')
     console.log(args.slice(1).includes('--reveal') ? value : '[redacted]')
@@ -156,6 +192,24 @@ async function main() {
       login: { username, password: value, uris: uri ? [{ uri, match: 1 }] : [] },
     })
     console.log(item.id)
+  }
+  if (cmd === 'backup') {
+    if (!args[0]) throw Error('请指定新的备份文件路径')
+    const secret = await ask('独立备份密码', true)
+    if (secret !== (await ask('确认备份密码', true))) throw Error('备份密码不一致')
+    const payload = await createBackup(items, secret)
+    writeFileSync(args[0], payload, { mode: 0o600, flag: 'wx' })
+    console.log('已备份', items.length, '条')
+    return
+  }
+  if (cmd === 'restore') {
+    if (!args[0]) throw Error('请指定加密备份文件路径')
+    const data = readFileSync(args[0], 'utf8')
+    const plan = await previewBackup(data, await ask('备份密码', true), items)
+    console.log('备份共', plan.total, '条，重复', plan.duplicates, '条，待恢复', plan.items.length, '条')
+    if (plan.items.length && (await ask('输入 restore 确认新增')) === 'restore')
+      console.log('已恢复并核验', await restoreBackup(vault, plan), '条')
+    return
   }
   if (cmd === 'import') {
     let input

@@ -1,11 +1,19 @@
 import { mkdirSync, copyFileSync, writeFileSync } from 'node:fs'
 const path = 'dist/extension/'
 mkdirSync(path, { recursive: true })
+mkdirSync(path + 'icons/', { recursive: true })
 for (const f of [
+  'icons/32x32.png',
+  'icons/128x128.png',
   'index.html',
   'style.css',
   'app.js',
   'client.js',
+  'review.js',
+  'totp.js',
+  'offline.js',
+  'backup.js',
+  'biometric.js',
   'crypto.js',
   'tools.js',
   'extension.js',
@@ -17,7 +25,8 @@ writeFileSync(
   JSON.stringify(
     {
       manifest_version: 3,
-      name: 'BWU Preview',
+      name: 'Keytuft · Preview',
+      icons: { 32: 'icons/32x32.png', 128: 'icons/128x128.png' },
       version: '0.1.0',
       minimum_chrome_version: '106',
       content_security_policy: {

@@ -285,3 +285,93 @@ html.popup {
     font-size: 11px;
   }
 }
+
+body {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top left, #e5f5ed, transparent 55%), #f6f7f2;
+}
+#lock {
+  margin-left: 0;
+}
+#auth {
+  margin: 4vh auto;
+  box-shadow: 0 18px 60px #21433c10;
+}
+.avatar {
+  margin-bottom: 6px;
+}
+.filters {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+  padding-bottom: 14px;
+}
+.filters button {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 24px;
+}
+.filters [aria-pressed='true'] {
+  color: white;
+  background: #173933;
+  border-color: #173933;
+}
+#network {
+  font-size: 13px;
+  color: #6a4513;
+  background: #fff3d8;
+  padding: 8px 14px;
+  border-radius: 10px;
+}
+#preferences button {
+  width: 100%;
+  margin-bottom: 10px;
+}
+#description {
+  font-size: 13px;
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.field small {
+  grid-column: 1/-1;
+}
+.field button {
+  padding: 6px 9px;
+}
+.row.active i {
+  background: #174f44;
+  color: #ccf3da;
+}
+.row.active {
+  background: #e2f4e9;
+}
+article h2 {
+  font-size: 26px;
+  letter-spacing: -0.5px;
+}
+@media (max-width: 520px) {
+  header small {
+    display: none;
+  }
+  .filters button {
+    padding: 6px 8px;
+  }
+  .filters {
+    gap: 4px;
+  }
+  header button {
+    padding: 7px 11px;
+  }
+  #auth {
+    margin: 8px auto;
+  }
+  .avatar {
+    display: none;
+  }
+  .sub {
+    flex-wrap: wrap;
+  }
+}

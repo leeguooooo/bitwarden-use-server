@@ -1,10 +1,19 @@
+import { totp } from './totp.js'
+let codeTimer
+import { review } from './review.js'
+import { createBackup, previewBackup, restoreBackup } from './backup.js'
+let paused,
+  filter = 'all',
+  account = '',
+  report = review([])
 import { Vault } from './client.js'
 import { password, search, matches, preview, migrate } from './tools.js'
 const $ = (id) => document.getElementById(id)
 const extension = location.protocol === 'chrome-extension:'
 let activeTab
 if (extension) document.documentElement.classList.add('popup')
-const web = ['https:', 'http:'].includes(location.protocol) && location.hostname !== 'tauri.localhost'
+const web =
+  !extension && ['https:', 'http:'].includes(location.protocol) && location.hostname !== 'tauri.localhost'
 $('server').value = web ? location.origin : localStorage.getItem('endpoint') || ''
 $('server').readOnly = web
 $('email').value = localStorage.getItem('email') || ''
@@ -70,10 +79,24 @@ function ask(title, detail, action) {
 $('no').onclick = () => $('confirm').close()
 function resetTimer() {
   clearTimeout(timer)
-  if (vault) timer = setTimeout(lock, 120000)
+  if (vault) timer = setTimeout(() => lock(true), 120000)
 }
-function lock() {
-  vault?.lock()
+function lock(automatic = false) {
+  clearTimeout(codeTimer)
+  if (automatic === true && vault?.touchEnabled?.()) {
+    vault.suspend()
+    paused = vault
+  } else {
+    vault?.lock()
+    paused?.lock()
+    paused = null
+  }
+  $('resume').hidden = !paused
+  $('description').textContent = $('network').textContent = ''
+  $('archiveForm').reset()
+  $('settings').hidden = true
+  filter = 'all'
+  report = review([])
   vault = current = editing = page = activeTab = null
   items = []
   for (const id of ['rows', 'detail', 'prompt', 'explain']) $(id).replaceChildren()
@@ -85,26 +108,70 @@ function lock() {
   $('auth').hidden = false
   $('message').hidden = true
   $('submit').disabled = false
+  offlineOption()
 }
 for (const event of ['pointerdown', 'keydown']) document.addEventListener(event, resetTimer)
 window.addEventListener('pagehide', lock)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && vault) lock()
+  if (document.hidden && vault) lock(true)
 })
 $('lock').onclick = lock
 $('mode').onclick = () => {
   creating = !creating
+  offlineOption()
   $('setupFields').hidden = !creating
   $('mode').textContent = creating ? '已有密码库' : '创建新密码库'
   $('submit').textContent = creating ? '创建并解锁' : '解锁'
   $('title').textContent = creating ? '初始化私人密码库' : '解锁密码库'
 }
-$('auth').onsubmit = guard(async () => {
+async function offlineOption() {
+  const email = $('email').value.trim(),
+    origin = $('server').value.trim()
+  $('offline').hidden = true
+  if (creating || !email || !origin) return
+  try {
+    const has = await new Vault(origin).hasOffline?.(email)
+    if (!creating && email === $('email').value.trim() && origin === $('server').value.trim())
+      $('offline').hidden = !has
+  } catch {}
+}
+for (const id of ['email', 'server']) $(id).addEventListener('input', offlineOption)
+offlineOption()
+// Never change an in-progress form when a slow status request completes.
+if (web) {
+  const lockedForm = $('auth')
+  let touched = false
+  for (const name of ['input', 'click'])
+    lockedForm.addEventListener(
+      name,
+      () => {
+        touched = true
+      },
+      { once: true },
+    )
+  new Vault(location.origin)
+    .request('/v1/info')
+    .then((info) => {
+      if (
+        info.registration === true &&
+        !creating &&
+        !touched &&
+        !vault &&
+        lockedForm.matches(':not([hidden])')
+      )
+        $('mode').click()
+    })
+    .catch(() => {})
+}
+$('auth').onsubmit = guard(async (event) => {
   const v = new Vault($('server').value.trim()),
     email = $('email').value.trim(),
     pass = $('pass').value
   if (creating && (!$('code').value || pass !== $('repeat').value))
     throw Error('检查初始化码和两次输入的主密码')
+  paused?.lock()
+  paused = null
+  $('resume').hidden = true
   vault?.lock()
   vault = v
   resetTimer()
@@ -115,20 +182,46 @@ $('auth').onsubmit = guard(async () => {
   }
   $('pass').value = $('repeat').value = $('code').value = ''
   if (v !== vault) return
-  await v.unlock(email, pass)
+  if (event.submitter === $('offline') && !creating) await v.unlockOffline(email, pass)
+  else await v.unlock(email, pass)
   if (v !== vault) return
   localStorage.setItem('endpoint', v.origin)
   localStorage.setItem('email', email)
+  account = email
+  await enter()
+})
+$('resume').onclick = guard(async () => {
+  const v = paused
+  if (!v || $('server').value.trim() !== v.origin || account !== $('email').value.trim())
+    throw Error('请使用原来的服务和邮箱')
+  await v.resume(account)
+  if (v !== paused || document.hidden) {
+    v.lock()
+    return
+  }
+  vault = v
+  paused = null
+  $('pass').value = ''
+  await enter()
+})
+async function enter() {
+  resetTimer()
   $('auth').hidden = true
-  $('lock').hidden = $('vault').hidden = false
+  $('lock').hidden = $('vault').hidden = $('settings').hidden = false
+  for (const id of ['import', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
   $('query').focus()
   await refresh()
-})
+}
 async function refresh() {
   const v = vault
   const data = await v.list()
   if (v !== vault) return
   items = data
+  report = review(items)
+  $('network').textContent = v.offline
+    ? '离线只读 · ' + new Date(v.cachedAt).toLocaleString()
+    : v.cacheError || ''
+  $('network').hidden = !$('network').textContent
   if (extension) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (v !== vault) return
@@ -153,9 +246,18 @@ $('confirm').addEventListener('close', () => {
 })
 $('refresh').onclick = guard(refresh)
 $('query').oninput = () => render()
+const filters = [...document.querySelectorAll('[data-filter]')]
+for (const btn of filters)
+  btn.onclick = () => {
+    filter = btn.dataset.filter
+    render()
+  }
 function render() {
+  for (const btn of filters) btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter))
   const query = $('query').value
-  const results = search(items, query, page)
+  const results = search(items, query, page).filter(
+    (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
+  )
   $('count').textContent = extension
     ? '本站 ' + results.filter((i) => matches(i, page)).length + ' · 共 ' + results.length + ' 条'
     : results.length + ' 条记录'
@@ -187,6 +289,7 @@ async function fill(event, item) {
   window.close()
 }
 function show(item, selected = true) {
+  clearTimeout(codeTimer)
   const box = $('detail')
   box.replaceChildren()
   current = item
@@ -225,6 +328,35 @@ function show(item, selected = true) {
   }
   field('账号', item.login?.username)
   field('密码', item.login?.password, true)
+  if (item.login?.totp) {
+    const result = el('span')
+    const otp = el('div', null, 'bar')
+    const read = async () => {
+      const { code, expires } = await totp(item.login.totp)
+      if (!otp.isConnected || current !== item) return
+      const left = Math.ceil((expires - Date.now()) / 1000)
+      result.textContent = code + ' · ' + Math.max(0, left) + ' 秒'
+      codeTimer = setTimeout(() => {
+        if (left > 1) read().catch(() => {})
+        else result.textContent = '已过期'
+      }, 1000)
+    }
+    otp.append(
+      button('查看动态验证码', async () => {
+        clearTimeout(codeTimer)
+        await read()
+      }),
+      result,
+      button('复制验证码', async () => {
+        const { code } = await totp(item.login.totp)
+        if (otp.isConnected && current === item) {
+          await navigator.clipboard.writeText(code)
+          say('已复制动态验证码')
+        }
+      }),
+    )
+    box.append(otp)
+  }
   for (const u of item.login?.uris || []) field('网址', u.uri)
   field('备注', item.notes, true)
   for (const f of item.fields || []) field(f.name || '自定义字段', f.value, true)
@@ -246,7 +378,16 @@ function show(item, selected = true) {
   }
   for (const [k, value] of Object.entries(item.card || item.identity || item.sshKey || {}))
     field(labels[k] || k, value, true)
+  if (report.reused.has(item.id)) box.append(el('p', '这个密码也用于其他条目。请为每个账号设置不同的密码。'))
+  if (vault.offline) return
   const actions = el('div', null, 'bar')
+  actions.append(
+    button(item.favorite ? '取消收藏' : '收藏此条', async () => {
+      const v = vault
+      await v.save({ ...item, favorite: !item.favorite })
+      if (v === vault) await refresh()
+    }),
+  )
   if (item.type === 1) actions.append(button('编辑', () => edit(item)))
   actions.append(
     button('删除', () =>
@@ -264,6 +405,7 @@ function edit(item) {
   $('uri').value = item?.login?.uris?.[0]?.uri || ''
   $('user').value = item?.login?.username || ''
   $('secret').value = item?.login?.password || ''
+  $('otp').value = item?.login?.totp || ''
   $('notes').value = item?.notes || ''
   $('editor').showModal()
 }
@@ -285,9 +427,14 @@ $('edit').onsubmit = guard(async () => {
   item.login ??= {}
   item.login.username = $('user').value
   item.login.password = $('secret').value
+  if ($('otp').value !== (item.login.totp || '')) {
+    item.login.totp = $('otp').value.trim() || null
+    if (item.login.totp) await totp(item.login.totp)
+  }
   const uri = $('uri').value
   if (uri !== (item.login.uris?.[0]?.uri || ''))
     item.login.uris = [...(uri ? [{ uri, match: 1 }] : []), ...(item.login.uris || []).slice(1)]
+  if (!vault || !$('editor').open) return
   await vault.save(item)
   $('editor').close()
   await refresh()
@@ -370,4 +517,106 @@ document.addEventListener('keydown', (e) => {
     }
   }
   if (e.key === 'Enter' && e.target === $('query') && current) show(current)
+})
+
+$('settings').onclick = guard(async () => {
+  const v = vault,
+    enabled = await v.hasOffline?.(account)
+  if (v !== vault) return
+  $('description').textContent = account + ' · ' + v.origin
+  $('cache').textContent = enabled ? '删除离线快照' : '开启离线查看'
+  $('touch').hidden = !Vault.touchSupported?.() || v.offline || v.touchEnabled?.()
+  $('export').hidden = (!web && !extension) || !!v.offline
+  $('preferences').showModal()
+})
+$('dismiss').onclick = () => $('preferences').close()
+$('touch').onclick = guard(async () => {
+  const v = vault
+  await v.enableTouch(account)
+  if (v !== vault) return
+  $('preferences').close()
+  say('已启用。自动锁定后可用 Touch ID，手动锁定将结束本次会话。')
+})
+$('cache').onclick = guard(async () => {
+  const v = vault,
+    wasOffline = v.offline
+  const enabled = await v.hasOffline(account)
+  if (v !== vault) return
+  if (enabled) await v.disableOffline(account)
+  else {
+    if (web) {
+      if (!navigator.serviceWorker) throw Error('此浏览器不支持离线打开')
+      const reg = await navigator.serviceWorker.register('/sw.js')
+      const installing = reg.installing
+      if (installing)
+        await new Promise((resolve, reject) => {
+          const changed = () => {
+            if (['activated', 'installed'].includes(installing.state)) resolve()
+            if (installing.state === 'redundant') reject(Error('无法保存离线页面'))
+          }
+          installing.addEventListener('statechange', changed)
+          changed()
+        })
+      if (!reg.active && !reg.waiting) throw Error('离线页面未就绪')
+    }
+    if (v !== vault) return
+    await v.enableOffline()
+  }
+  if (v !== vault) return
+  $('preferences').close()
+  if (wasOffline) lock()
+  else await refresh()
+  say(enabled ? '离线快照已删除' : '已保存只读加密快照')
+})
+for (const mode of ['export', 'restore'])
+  $(mode).onclick = () => {
+    const restoring = mode === 'restore'
+    $('preferences').close()
+    $('archiveForm').reset()
+    $('archiveTitle').textContent = restoring ? '恢复密码库条目' : '创建加密备份'
+    $('archiveSubmit').textContent = restoring ? '预览恢复' : '下载备份'
+    $('selectBackup').hidden = !restoring
+    $('verifyBackup').hidden = restoring
+    $('archiveFile').required = restoring
+    $('archiveAgain').required = !restoring
+    $('archive').showModal()
+  }
+$('archiveCancel').onclick = () => $('archive').close()
+$('archive').onclose = () => $('archiveForm').reset()
+$('archiveForm').onsubmit = guard(async () => {
+  const v = vault,
+    pass = $('archivePass').value
+  if ($('selectBackup').hidden) {
+    if (pass !== $('archiveAgain').value) throw Error('两次备份密码不一致')
+    const data = await createBackup(await v.list(), pass)
+    if (v !== vault || !$('archive').open) return
+    const link = el('a')
+    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+    link.download = 'keytuft-' + new Date().toISOString().slice(0, 10) + '.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    $('archive').close()
+    return
+  }
+  const file = $('archiveFile').files[0]
+  if (!file || file.size > 32 * 1024 * 1024) throw Error('请选择 32 MiB 以内的备份')
+  const plan = await previewBackup(await file.text(), pass, await v.list())
+  if (v !== vault || !$('archive').open) return
+  $('archive').close()
+  if (!plan.items.length) {
+    say('所有条目都已存在')
+    return
+  }
+  ask(
+    '恢复 ' + plan.items.length + ' 条？',
+    '已跳过 ' + plan.duplicates + ' 条重复记录，保留现有条目。',
+    async () => {
+      try {
+        const count = await restoreBackup(v, plan)
+        if (v === vault) say('已恢复并核验 ' + count + ' 条')
+      } finally {
+        if (v === vault) await refresh()
+      }
+    },
+  )
 })

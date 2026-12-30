@@ -1,56 +1,103 @@
-# BWU Preview
+<p align="center"><img src="ui/mark.svg" alt="" width="82"></p>
+<h1 align="center">Keytuft</h1>
+<p align="center">自己托管密码库，继续使用熟悉的 Bitwarden 客户端。</p>
+<p align="center"><a href="#五分钟试用">本机试用</a> · <a href="CLOUD.md">Cloudflare 部署</a> · <a href="MIGRATION.md">迁移</a> · <a href="BACKUP.md">备份恢复</a> · <a href="SECURITY.md">安全边界</a> · <a href="README.en.md">English</a></p>
 
-一套独立开发的个人密码管理器。新客户端使用自己的服务接口，Bitwarden 兼容接口共用同一份加密条目。当前仅供合成数据测试，尚未经过独立安全审计。
+Keytuft 是给个人使用的密码管理器。你可以在自己的 Cloudflare 账户中运行服务，打开网页管理条目，在浏览器里选择要填入的账号，也可以在终端用 `bwu` 查找密码。它们和兼容的 Bitwarden 客户端读写同一个库。
 
-本分支从空目录开始，未引入 NodeWarden 代码。旧实现保存在 main。新命令只在本仓库运行，不替换已有的 bitwarden-use。
+> [!WARNING]
+> 当前为开发预览版。尚未经过独立安全审计，请只用测试数据，保留原密码库。每个部署只支持一位所有者。
 
-## 本机体验
+![Keytuft 网页版，使用虚构账号演示搜索、密码检查和登录项管理](docs/vault.png)
 
-使用 Node.js 24.2+。本地测试服务只监听 127.0.0.1，使用内存数据库，退出后数据消失。
+## 五分钟试用
+
+需要 Node.js 24.2 或更高版本。基础功能不需要安装 npm 依赖，也不需要注册 Cloudflare 或 Bitwarden。
 
 ```sh
+git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytuft
+cd keytuft
 npm run dev
 ```
 
-打开终端输出的地址，选择「创建新密码库」，输入测试邮箱、至少 14 位的测试主密码和本次初始化码。也可以另开终端运行以下命令并选 1。网页和 CLI 只需初始化一次。
+1. 打开终端显示的本机地址。新库会显示初始化表单。
+2. 输入测试邮箱、至少 14 个字符的测试主密码和终端显示的一次性初始化码。请妥善保存主密码。
+3. 新建两个同站账号，按 ⌘ K 或 Ctrl K，搜索用户名。用方向键切换，回车查看，Esc 锁定。
+
+本机服务只监听 127.0.0.1，数据存在内存中。**结束进程就会清空测试库。** 需要保留条目时，请先在网页「管理」中创建加密备份。
+
+## 选择连接方式
+
+另开终端，在仓库根目录运行 `./bin/keytuft setup`。旧命令 `./bin/bwu` 仍可用。
+
+| 你的情况 | 选择 | 接下来发生什么 |
+| --- | --- | --- |
+| 已有 Keytuft，或正在本机试用 | 1 | 填入服务根地址，登录或初始化 |
+| 想在自己的 Cloudflare 上创建密码库 | 2 | 确认后授权 Wrangler，选账户，部署并初始化 |
+| 已有 Bitwarden 美区、欧区或 Vaultwarden | 3 | 通过已安装的 [bitwarden-use](https://github.com/leeguooooo/bitwarden-use) 创建独立配置，原库保持不变 |
+
+没有 Cloudflare 账号可先[免费注册](https://dash.cloudflare.com/sign-up)。部署使用 Workers、D1 和 SQLite Durable Objects，可以用 workers.dev 子域名，无需 R2、自有域名或个人 GitHub 仓库。账号共享免费额度，付费账户仍按原有套餐计费。先执行 `npm run deploy` 预览资源，准备好后再按照[部署指南](CLOUD.md)操作。请单独加密保管部署密钥。
+
+**想继续用官方应用？** 先在 Keytuft 建库，在[官方客户端的自托管设置](https://bitwarden.com/help/change-client-environment/)填入同一 HTTPS 根地址，不加 /api。官方云上的账号不会自动出现在你的自托管服务中。
+
+## 日常操作
+
+- **一个网站有多个账号**。打开[浏览器扩展](EXTENSION.md)，当前 HTTPS 来源匹配的账号排在前面。核对网址和用户名，点击填入。表单由你提交。
+- **查找需要更换的密码**。切换「重复密码」或「少于 12 位」。检查在本机完成，不会把密码发给外部查询服务。长度筛选无法判断所有弱密码。
+- **使用动态验证码**。登录项可保存 Base32 密钥或 otpauth TOTP 地址。选择查看或复制当前验证码。这是其他网站的登录验证码，不能为 Keytuft 自身登录提供第二因素。
+- **离线查看**。在可信设备的「管理」中主动开启[加密快照](OFFLINE.md)。断网时用主密码打开只读副本，核对快照时间。联网后需重新登录同步。
+- **锁定**。两分钟无操作或页面转入后台会自动锁定。macOS 客户端可选择本次会话的 Touch ID 快速解锁，主动锁定会结束会话。指纹授权仍待签名真机验收。
+
+## 迁移与恢复
+
+从 Bitwarden 迁移时，请先阅读[支持的字段和跳过规则](MIGRATION.md)。JSON 明文导出文件包含密码，不能上传、发到聊天或提交 Git。Keytuft 会在本地解析并预览新增、重复和跳过的条目。可选将文件夹路径保存在加密自定义字段中。
 
 ```sh
-./bin/bwu setup
-./bin/bwu add
-./bin/bwu search example
-./bin/bwu get Example
+./bin/keytuft import ./sample.json --map-folders
+./bin/keytuft review
+./bin/keytuft backup ./keytuft-backup.json
 ```
 
-CLI 每次操作单独解锁。get 默认打码，需要时显式传入 --reveal。配置保存在 ~/.bwu-next/profile.json，只含服务地址和邮箱。logout 删除此配置。
+恢复时先在目标库完成初始化，再运行以下命令。输入独立备份密码，预览后确认。已存在的相同条目会跳过，写入完成后会读回核验。
 
-- **已有新服务**。选 1，输入 HTTPS 服务根地址。第一次注册需要初始化码。
-- **需要 Cloudflare 服务**。选 2，确认后在用户自己的账户创建 Worker 和 D1。没有账户先[注册](https://dash.cloudflare.com/sign-up)，未登录时走浏览器授权，多账户需选择。无需个人 GitHub、R2 或独立域名。详见[部署、恢复和免费额度](CLOUD.md)。
-- **已有 Bitwarden / Vaultwarden**。选 3，调用已安装的 bitwarden-use，新建独立 RBW_PROFILE。美区和欧区分别选 us、eu。需要官方托管账户时可从 [Bitwarden](https://bitwarden.com/) 注册。旧服务仍由旧客户端访问，不会自动迁移。
-- **从 Bitwarden 迁移**。查看[字段支持范围](MIGRATION.md)，先用测试 JSON 预览。网页支持勾选保留文件夹路径，命令行运行 `./bin/bwu import ./sample.json --map-folders`。未加密导出文件包含敏感数据，请勿提交到 Git 或上传。
+```sh
+./bin/keytuft restore ./keytuft-backup.json
+```
 
-## 客户端
+[加密备份](BACKUP.md)保存条目，不包含主密码、设备会话或 Cloudflare 部署配置。请把备份密码和文件分开保存。遗失主密码时，只有可解密的独立备份才能帮助你在新库恢复条目。
 
-- Web 支持登录项增删改查、密码生成和多账号选择。⌘/Ctrl + K 搜索，方向键选择，回车打开，Esc 锁定。空闲两分钟或页面转入后台会锁定。剪贴板内容由系统保留。
-- [Chrome / Edge 扩展](EXTENSION.md) 通过 `npm run extension` 生成，目录为 dist/extension。选择账号并点击填入，禁止自动提交。
-- [macOS / iOS / Android](NATIVE.md) 共用 Tauri 2 工程和内置网页。尚未提供签名安装包。
-- [官方客户端自托管设置](https://bitwarden.com/help/change-client-environment/) 使用服务根地址，无需附加 /api。请先在 BWU 创建测试账户。当前实测的是官方 CLI 的登录项互通，图形客户端兼容性待验。
+## 终端
 
-## 架构和范围
+```sh
+./bin/keytuft add
+./bin/keytuft search example
+./bin/keytuft get Example
+./bin/keytuft code Example
+./bin/keytuft sync
+```
 
-一个实例只允许一个所有者。客户端本地派生密钥、加密条目，服务端保存密文、账户邮箱、带服务端密钥的登录验证值、会话摘要和必要元数据。接口与限制见 [SECURITY.md](SECURITY.md)。
+每条命令单独解锁。`get` 默认打码，只有显式指定 `--reveal` 才会输出密码。`code` 直接输出当前验证码，请避免在录屏或日志终端运行。配置文件 `~/.bwu-next/profile.json` 仅保存服务地址和邮箱，`logout` 删除此文件。
 
-独立接口包括 /v1/info、/v1/setup、/v1/items、/v1/logout。身份验证使用 /identity/connect/token。/api/sync 和 /api/ciphers 是兼容接口。暂未提供附件、组织、原生文件夹、二次验证、主密码更换、账户找回、离线同步、通行密钥填充和完整备份恢复。
+## 兼容范围
 
-## 验证
+| 客户端 | 当前验证 |
+| --- | --- |
+| Keytuft Web 和 CLI | 建库、登录项管理、迁移、加密备份、恢复。Web 还验证了断网重载和只读解锁 |
+| Keytuft 浏览器扩展 | Chrome for Testing 加载 MV3、登录、查看和锁定。表单填充用合成页面验证，Edge 待验 |
+| 官方 Bitwarden CLI 2026.11.2、bitwarden-use 0.12.9 | 在本地测试服务中和 Keytuft 连续编辑同一登录项 |
+| 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
+| [macOS、iOS、Android](NATIVE.md) | macOS 开发构建和 iOS 模拟器构建，尚无正式签名发行包 |
+
+兼容范围以已测试的个人登录项为准。组织共享、附件、原生文件夹、通行密钥填充、主密码更换、账户找回和移动端系统自动填充尚未提供。完整支持情况见[验证记录](docs/verification.md)。
+
+## 开发
+
+本分支独立实现服务端和客户端。网页、扩展、桌面与移动端共用 ui，CLI 复用相同的加密和读写模块。worker 提供 Keytuft 接口与 Bitwarden 兼容接口。NodeWarden 基线保留在 main。
 
 ```sh
 npm test
 python3 test/terminal.py
-BW_BIN=/path/to/bw node test/interop.mjs --bw --bwu
 npm run extension
-node test/browser.mjs
-node test/extension-browser.mjs
-node test/extension-installed.mjs
 ```
 
-测试使用合成数据。终端测试需要 Unix PTY。互通测试需要 OpenSSL、官方 bw 和已有的 bwu，创建临时 HOME 和独立配置。浏览器测试需提供 playwright-core 和 Chrome for Testing，可设置 PLAYWRIGHT_MODULE 和 CHROME_BIN。最后一项使用全新浏览器配置加载实际扩展，填充动作另用模拟页面验证。
+Keytuft 和 Bitwarden 没有隶属或背书关系。涉及安全问题请参阅 [SECURITY.md](SECURITY.md)，不要提交真实密码库。
