@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'; object-src 'none'; script-src 'self'; style-src 'self'; connect-src https:">
+<meta name="referrer" content="no-referrer">
+<title>KeyTomo</title>
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<h1>KeyTomo</h1>
+<strong id="to"></strong>
+<pre id="binding"></pre>
+<p id="hint"></p>
+<form autocomplete="off">
+<label><span id="serverLabel"></span><input id="server" type="url" placeholder="https://…" required spellcheck="false"></label>
+<label><span id="emailLabel"></span><input id="email" type="email" required spellcheck="false"></label>
+<label><span id="passLabel"></span><input id="pass" type="password" required autocomplete="off"></label>
+<label><span id="codeLabel"></span><input id="code" type="password" autocomplete="off"></label>
+<button id="unlock" type="submit"></button>
+</form>
+<p role="status" id="status"></p>
+<section id="accounts"></section>
+<script type="module" src="picker.js"></script>
+</body></html>
