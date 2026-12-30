@@ -10,6 +10,8 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ![Keytuft showing fictional accounts](docs/vault.png)
 
+[Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
+
 ## Try it locally
 
 Use Node.js 24.2 or later. No npm dependencies or cloud account are needed for this demo.

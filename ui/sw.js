@@ -1,9 +1,11 @@
 // Cache only the public application shell. Never cache API responses, redirects or user data.
-const version = 'keytuft-shell-v1'
+const version = 'keytuft-shell-v2'
 const files = [
   '/',
   '/style.css',
   '/mark.svg',
+  '/dusk.svg',
+  '/icons.js',
   '/app.js',
   '/tools.js',
   '/client.js',

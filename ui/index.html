@@ -8,14 +8,9 @@
     <link rel="icon" href="mark.svg" />
   </head>
   <body>
-    <header>
-      <img src="mark.svg" width="32" height="32" alt="" /><strong>Keytuft</strong
-      ><small>个人密码库 · 预览</small><button id="settings" hidden>管理</button
-      ><button id="lock" hidden>锁定</button>
-    </header>
     <main>
       <form id="auth" class="sheet" autocomplete="off">
-        <img class="avatar" src="mark.svg" alt="" width="58" height="58" />
+        <div class="brand"><img src="mark.svg" alt="" />Keytuft</div>
         <h1 id="title">解锁密码库</h1>
         <p>请使用测试数据。主密码只在本机处理。</p>
         <label>服务器<input id="server" type="url" required placeholder="https://…workers.dev" /></label>
@@ -32,27 +27,47 @@
         <button type="button" id="mode">创建新密码库</button>
       </form>
       <section id="vault" hidden>
-        <div class="bar">
-          <input type="search" id="query" placeholder="搜索名称、账号或网址  ⌘ K" aria-label="搜索" /><button
-            class="primary"
-            id="add"
-          >
-            ＋ 新建
-          </button>
-        </div>
-        <div class="bar sub">
-          <small id="count"></small><button id="connect">连接设备</button><button id="refresh">同步</button
-          ><button id="import">导入</button><input id="file" type="file" accept=".json" hidden />
-        </div>
-        <div class="filters" aria-label="筛选">
-          <button data-filter="all" aria-pressed="true">全部</button>
-          <button data-filter="favorite">收藏</button>
-          <button data-filter="reused">重复密码</button>
-          <button data-filter="short">少于 12 位</button>
-        </div>
+        <aside>
+          <div class="brand"><img src="mark.svg" alt="" />Keytuft</div>
+          <div class="filters" aria-label="筛选">
+            <h3>个人密码库</h3>
+            <button data-filter="all" data-icon="grid" aria-pressed="true">全部条目</button>
+            <button data-filter="favorite" data-icon="star">收藏</button>
+            <h3>安全检查</h3>
+            <button data-filter="reused" data-icon="layers">重复密码</button>
+            <button data-filter="short" data-icon="shield">少于 12 位</button>
+          </div>
+          <div class="tools" id="tools">
+            <h3>工具</h3>
+            <button id="import" data-icon="import">导入条目</button>
+            <button id="connect" data-icon="phone">连接设备</button>
+            <input id="file" type="file" accept=".json" hidden />
+          </div>
+          <div class="sky"></div>
+          <footer>
+            <button id="settings" data-icon="gear" hidden>管理</button>
+            <button id="lock" data-icon="lock" hidden>锁定</button>
+          </footer>
+        </aside>
+        <header>
+          <div class="search" data-icon="search">
+            <input type="search" id="query" placeholder="搜索名称、账号或网址" aria-label="搜索" /><kbd
+              >⌘ K</kbd
+            >
+          </div>
+          <button id="refresh" data-icon="sync" title="同步" aria-label="同步"></button>
+          <button id="add" class="primary" data-icon="plus">新建</button>
+        </header>
         <p id="network" hidden></p>
         <div class="split">
-          <nav id="rows"></nav>
+          <section class="list">
+            <div class="heading">
+              <h1 id="group">全部条目</h1>
+              <small id="count"></small>
+              <button id="toolMenu" data-icon="more" aria-label="工具" aria-expanded="false"></button>
+            </div>
+            <nav id="rows" aria-label="密码库条目"></nav>
+          </section>
           <article id="detail"></article>
         </div>
       </section>

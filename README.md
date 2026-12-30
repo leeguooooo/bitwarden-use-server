@@ -10,6 +10,8 @@ Keytuft 是给个人使用的密码管理器。你可以在自己的 Cloudflare 
 
 ![Keytuft 网页版，使用虚构账号演示搜索、密码检查和登录项管理](docs/vault.png)
 
+[解锁页](docs/auth.png) · [手机列表](docs/mobile.png) · [手机详情](docs/detail.png)
+
 ## 五分钟试用
 
 需要 Node.js 24.2 或更高版本。基础功能不需要安装 npm 依赖，也不需要注册 Cloudflare 或 Bitwarden。

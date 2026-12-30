@@ -18,6 +18,8 @@ for (const f of [
   'tools.js',
   'extension.js',
   'mark.svg',
+  'dusk.svg',
+  'icons.js',
 ])
   copyFileSync('ui/' + f, path + f)
 writeFileSync(

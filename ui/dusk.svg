@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 235" fill="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1c1c30" stop-opacity="0"/><stop offset=".77" stop-color="#544d93"/><stop offset="1" stop-color="#aa86cc"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#edc7ff" stop-opacity=".25"/><stop offset="1" stop-color="#b69dfb" stop-opacity="0"/></radialGradient>
+ <path id="tree" d="m0 0-4 12 2-1-5 10 3-1-6 13h20L4 20l3 1-5-10 2 1z"/>
+ <path id="star" d="M0-5Q0 0 4 0 0 0 0 5 0 0-4 0 0 0 0-5" fill="#ffe8d7"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h320v235H0z"/>
+<circle fill="url(#halo)" cx="245" cy="97" r="86"/>
+<g fill="#b3b0ea"><circle cx="50" cy="62" r="1"/><circle cx="11" cy="92" r=".9"/><circle cx="92" cy="115" r="1"/><circle cx="150" cy="59" r="1.4"/><circle cx="269" cy="52" r=".8"/><circle cx="301" cy="79" r="1.1"/><circle cx="115" cy="33" r=".8"/><circle cx="185" cy="126" r="1.2"/><circle cx="75" cy="87" r=".7"/></g>
+<use href="#star" x="118" y="95"/><use href="#star" x="44" y="117"/><use href="#star" x="288" y="106"/><use href="#star" x="197" y="47"/>
+<path d="M247 75a21 21 0 1 0 19 32c-19 6-32-16-19-32" fill="#ffe6bb"/>
+<path fill="#7970b3" d="M0 183 68 146l29 10 37-24 45 27 34-11 21 3 45-18 41 4v99H0z"/>
+<path fill="#534e8b" d="m0 140 31 14 22-4 52 25 33-7 31 11 56-22 32 5 63-32v105H0z"/>
+<path fill="#393866" d="M0 164q70-8 150 43l53-23 78-20 39-17v88H0z"/>
+<g fill="#272744"><path d="M0 176q78 1 155 50 105-31 165-52v61H0z"/>
+<use href="#tree" transform="translate(273 144) scale(1.6)"/><use href="#tree" transform="translate(290 154) scale(1.1)"/><use href="#tree" transform="translate(308 121) scale(1.9)"/><use href="#tree" transform="translate(248 175) scale(.9)"/>
+<use href="#tree" transform="translate(17 117) scale(2.2)"/><use href="#tree" transform="translate(34 148) scale(1.2)"/><use href="#tree" transform="translate(53 135) scale(1.8)"/><use href="#tree" transform="translate(78 163)"/><use href="#tree" transform="translate(94 160) scale(1.3)"/></g></svg>

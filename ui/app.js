@@ -1,3 +1,4 @@
+import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
 let codeTimer
 import { review } from './review.js'
@@ -10,8 +11,25 @@ import { Vault } from './client.js'
 import { password, search, matches, preview, migrate } from './tools.js'
 const $ = (id) => document.getElementById(id)
 const extension = location.protocol === 'chrome-extension:'
+for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon))
+function menu(open) {
+  $('toolMenu').setAttribute('aria-expanded', String(open))
+  $('tools').classList.toggle('open', open)
+}
+$('toolMenu').onclick = () => menu(!$('tools').classList.contains('open'))
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#toolMenu')) menu(false)
+})
+function glyphButton(name, label, action) {
+  const b = button('', action, 'iconbtn')
+  b.title = label
+  b.setAttribute('aria-label', label)
+  b.append(icon(name))
+  return b
+}
 let activeTab
 if (extension) document.documentElement.classList.add('popup')
+if (!/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector('kbd').textContent = 'Ctrl K'
 const web =
   !extension && ['https:', 'http:'].includes(location.protocol) && location.hostname !== 'tauri.localhost'
 $('server').value = web ? location.origin : localStorage.getItem('endpoint') || ''
@@ -83,6 +101,8 @@ function resetTimer() {
 }
 function lock(automatic = false) {
   clearTimeout(codeTimer)
+  menu(false)
+  for (const node of document.querySelectorAll('.badge')) node.remove()
   if (automatic === true && vault?.touchEnabled?.()) {
     vault.suspend()
     paused = vault
@@ -103,6 +123,7 @@ function lock(automatic = false) {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
   $('edit').reset()
   $('count').textContent = ''
+  $('group').textContent = '全部条目'
   $('query').value = $('file').value = $('pass').value = $('repeat').value = $('code').value = ''
   $('vault').hidden = $('lock').hidden = true
   $('auth').hidden = false
@@ -209,7 +230,7 @@ async function enter() {
   $('auth').hidden = true
   $('lock').hidden = $('vault').hidden = $('settings').hidden = false
   for (const id of ['import', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
-  $('query').focus()
+  if (!matchMedia('(max-width:680px)').matches) $('query').focus()
   await refresh()
 }
 async function refresh() {
@@ -250,25 +271,43 @@ const filters = [...document.querySelectorAll('[data-filter]')]
 for (const btn of filters)
   btn.onclick = () => {
     filter = btn.dataset.filter
+    $('rows').scrollTop = 0
     render()
   }
 function render() {
-  for (const btn of filters) btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter))
+  const totals = {
+    all: items.length,
+    favorite: items.filter((i) => i.favorite).length,
+    reused: report.reused.size,
+    short: report.short.size,
+  }
+  for (const btn of filters) {
+    const key = btn.dataset.filter
+    btn.setAttribute('aria-pressed', String(key === filter))
+    btn.querySelector('.badge')?.remove()
+    if (key === filter) $('group').textContent = btn.textContent.trim()
+    btn.append(el('small', totals[key], 'badge'))
+  }
   const query = $('query').value
   const results = search(items, query, page).filter(
     (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
   )
   $('count').textContent = extension
     ? '本站 ' + results.filter((i) => matches(i, page)).length + ' · 共 ' + results.length + ' 条'
-    : results.length + ' 条记录'
+    : results.length + ' 项'
   const rows = $('rows')
   rows.replaceChildren()
-  if (!results.length) rows.append(el('p', items.length ? '没有匹配项' : '从新建或导入开始'))
+  if (!results.length) {
+    const message = el('div', null, 'empty')
+    message.append(icon('search'), el('p', items.length ? '没有匹配的条目' : '新建或导入第一个条目'))
+    rows.append(message)
+  }
   for (const item of results) {
     const row = button('', () => show(item), 'row')
     const label = el('span', item.name)
     label.append(el('small', item.login?.username || '私人条目'))
-    row.append(el('i', item.name[0].toUpperCase()), label)
+    row.append(emblem(item), label)
+    if (item.favorite) row.append(icon('star', 'gold'))
     if (matches(item, page)) row.append(el('small', '本站'))
     row.dataset.id = item.id
     rows.append(row)
@@ -292,14 +331,33 @@ function show(item, selected = true) {
   clearTimeout(codeTimer)
   const box = $('detail')
   box.replaceChildren()
+  box.scrollTop = 0
   current = item
   box.parentElement.classList.toggle('selected', selected && !!item)
-  if (!item) return
-  for (const row of $('rows').children) row.classList.toggle('active', row.dataset.id === item.id)
-  box.append(
-    button('‹ 返回', () => show(item, false), 'back'),
+  if (!item) {
+    const empty = el('div', null, 'empty')
+    empty.append(
+      icon('lock'),
+      el('h2', items.length ? '未选择条目' : '你的个人密码库'),
+      el('p', items.length ? '换个关键词或筛选条件试试' : '在这里查看保存的账号、密码和备注'),
+    )
+    box.append(empty)
+    return
+  }
+  for (const row of $('rows').children) {
+    row.classList.toggle('active', row.dataset.id === item.id)
+    row.setAttribute('aria-current', String(row.dataset.id === item.id))
+  }
+  const head = el('div', null, 'detailHead')
+  const title = el('div', null, 'itemTitle')
+  title.append(
     el('h2', item.name),
+    el('small', ['', '登录信息', '安全笔记', '银行卡', '身份信息', 'SSH 密钥'][item.type] || '私人条目'),
   )
+  const back = glyphButton('back', '返回列表', () => show(item, false))
+  back.classList.add('back')
+  head.append(back, emblem(item), title)
+  box.append(head)
   if (extension && matches(item, page) && item.login?.password) {
     const target = el('p', new URL(page).origin)
     target.dir = 'ltr'
@@ -308,26 +366,40 @@ function show(item, selected = true) {
       button('填入此账号', (event) => fill(event, item), 'primary'),
     )
   }
-  function field(label, value, hidden = false) {
+  let group
+  function field(label, value, hidden = false, kind = 'note') {
     if (!value) return
-    const block = el('div', null, 'field'),
-      val = el('div', hidden ? '••••••••••' : value)
+    if (!group) {
+      group = el('div', null, 'fields')
+      box.append(group)
+    }
+    const block = el('div', null, 'field')
+    const val = el('div', hidden ? '••••••••••••' : value, hidden ? 'masked' : '')
+    const body = el('div', null, 'fieldbody')
+    body.append(el('small', label), val)
+    block.append(icon(kind), body)
+    if (hidden) {
+      let revealed = false
+      const toggle = glyphButton('eye', '显示' + label, () => {
+        revealed = !revealed
+        val.textContent = revealed ? value : '••••••••••••'
+        val.classList.toggle('masked', !revealed)
+        toggle.replaceChildren(icon(revealed ? 'hide' : 'eye'))
+        toggle.title = (revealed ? '隐藏' : '显示') + label
+        toggle.setAttribute('aria-label', toggle.title)
+      })
+      block.append(toggle)
+    }
     block.append(
-      el('small', label),
-      val,
-      button('复制', async () => {
+      glyphButton('copy', '复制' + label, async () => {
         await navigator.clipboard.writeText(value)
         say('已复制到系统剪贴板')
       }),
     )
-    if (hidden)
-      block.append(
-        button('显示 / 隐藏', () => (val.textContent = val.textContent === value ? '••••••••••' : value)),
-      )
-    box.append(block)
+    group.append(block)
   }
-  field('账号', item.login?.username)
-  field('密码', item.login?.password, true)
+  field('账号', item.login?.username, false, 'person')
+  field('密码', item.login?.password, true, 'key')
   if (item.login?.totp) {
     const result = el('span')
     const otp = el('div', null, 'bar')
@@ -357,7 +429,9 @@ function show(item, selected = true) {
     )
     box.append(otp)
   }
-  for (const u of item.login?.uris || []) field('网址', u.uri)
+  group = null
+  for (const u of item.login?.uris || []) field('网址', u.uri, false, 'globe')
+  group = null
   field('备注', item.notes, true)
   for (const f of item.fields || []) field(f.name || '自定义字段', f.value, true)
   const labels = {
@@ -380,24 +454,42 @@ function show(item, selected = true) {
     field(labels[k] || k, value, true)
   if (report.reused.has(item.id)) box.append(el('p', '这个密码也用于其他条目。请为每个账号设置不同的密码。'))
   if (vault.offline) return
-  const actions = el('div', null, 'bar')
-  actions.append(
-    button(item.favorite ? '取消收藏' : '收藏此条', async () => {
+  const star = glyphButton('star', item.favorite ? '取消收藏' : '收藏此条', async () => {
+    const v = vault
+    await v.save({ ...item, favorite: !item.favorite })
+    if (v === vault) {
+      await refresh()
+      const updated = items.find((i) => i.id === item.id)
+      if (updated && [...$('rows').children].some((r) => r.dataset.id === item.id)) show(updated)
+    }
+  })
+  star.setAttribute('aria-pressed', String(!!item.favorite))
+  if (item.favorite) star.firstChild.classList.add('gold')
+  head.append(star)
+  if (item.type === 1) {
+    const editButton = button('编辑', () => edit(item), 'editBtn')
+    editButton.prepend(icon('edit'))
+    head.append(editButton)
+  }
+  const foot = el('div', null, 'meta')
+  const date = new Date(item.revisionDate)
+  if (!isNaN(date))
+    foot.append(
+      el(
+        'small',
+        '更新于 ' + date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }),
+      ),
+    )
+  const del = glyphButton('trash', '删除条目', () =>
+    ask('永久删除该条目？', '删除后无法撤销。', async () => {
       const v = vault
-      await v.save({ ...item, favorite: !item.favorite })
+      await v.remove(item)
       if (v === vault) await refresh()
     }),
   )
-  if (item.type === 1) actions.append(button('编辑', () => edit(item)))
-  actions.append(
-    button('删除', () =>
-      ask('永久删除该条目？', '无法撤销。', async () => {
-        await vault.remove(item)
-        await refresh()
-      }),
-    ),
-  )
-  box.append(actions)
+  del.classList.add('danger')
+  foot.append(del)
+  box.append(foot)
 }
 function edit(item) {
   editing = item
@@ -500,9 +592,14 @@ document.addEventListener('keydown', (e) => {
   if ($('vault').hidden || document.querySelector('dialog[open]')) return
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
+    if (matchMedia('(max-width:680px)').matches) show(current, false)
+    $('query').focus()
     $('query').select()
   }
-  if (e.key === 'Escape') lock()
+  if (e.key === 'Escape') {
+    if ($('tools').classList.contains('open')) menu(false)
+    else lock()
+  }
   if (['ArrowDown', 'ArrowUp'].includes(e.key) && e.target === $('query')) {
     e.preventDefault()
     const rows = [...$('rows').querySelectorAll('.row')]
@@ -516,7 +613,7 @@ document.addEventListener('keydown', (e) => {
       row.scrollIntoView({ block: 'nearest' })
     }
   }
-  if (e.key === 'Enter' && e.target === $('query') && current) show(current)
+  if (!e.isComposing && e.key === 'Enter' && e.target === $('query') && current) show(current)
 })
 
 $('settings').onclick = guard(async () => {
