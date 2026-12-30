@@ -4,6 +4,9 @@ import hashlib
 import os
 import platform
 import re
+import runpy
+import io
+import struct
 import subprocess
 import sys
 import tempfile
@@ -73,6 +76,43 @@ class PackagingTests(unittest.TestCase):
                 self.assertIn(b'@echo off\r\n', content)
                 self.assertNotIn(b'\n', content.replace(b'\r\n', b''))
                 self.assertIn(b'%~dp0runtime\\node.exe', content)
+
+    def test_release_architecture_and_launcher_guards(self):
+        checks = runpy.run_path(str(ROOT / 'test/release-assets.py'))
+        for header, platform, arch, other in [
+            (b'\x7fELF\x02\x01' + bytes(12) + struct.pack('<H', 183), 'linux', 'arm64', 'x64'),
+            (b'\xcf\xfa\xed\xfe' + struct.pack('<I', 0x01000007), 'darwin', 'x64', 'arm64'),
+            (b'MZ' + bytes(58) + struct.pack('<I', 64) + b'PE\0\0' + struct.pack('<H', 0x8664),
+             'win', 'x64', 'arm64'),
+        ]:
+            checks['architecture'](header, platform + '-' + arch)
+            with self.assertRaises(ValueError):
+                checks['architecture'](header, platform + '-' + other)
+        launcher = b'@echo off\r\n"%~dp0runtime\\node.exe" "%~dp0cli\\bwu.mjs" %*\r\n'
+        checks['payload'](io.BytesIO(launcher), 'keytomo.cmd', 'win-x64')
+        with self.assertRaises(ValueError):
+            checks['payload'](io.BytesIO(launcher.replace(b'\r\n', b'\n')), 'keytomo.cmd', 'win-x64')
+
+    def test_release_windows_file_kinds(self):
+        check = runpy.run_path(str(ROOT / 'test/release-assets.py'))['check_archive']
+        src = self.work / 'payload'
+        runtime = src / 'runtime'
+        runtime.mkdir(parents=True)
+        (runtime / 'LICENSE').write_bytes(b'fixture')
+        (runtime / 'node.exe').write_bytes(b'MZ' + bytes(58) + struct.pack('<I', 64) +
+                                            b'PE\0\0' + struct.pack('<H', 0x8664))
+        valid = self.work / 'ok.zip'
+        packaging.windows_bundle(src, valid)
+        check(valid, 'win-x64', {})
+        invalid = self.work / 'bad.zip'
+        with zipfile.ZipFile(valid) as original, zipfile.ZipFile(invalid, 'w') as bad:
+            for info in original.infolist():
+                content = original.read(info)
+                if info.filename == 'keytomo/bwu.cmd':
+                    info.external_attr = 0o120777 << 16
+                bad.writestr(info, content)
+        with self.assertRaisesRegex(ValueError, 'bwu[.]cmd'):
+            check(invalid, 'win-x64', {})
 
     def test_bad_node_checksum(self):
         target='linux-x64'

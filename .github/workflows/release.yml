@@ -36,6 +36,10 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: python3 scripts/package.py --version "$VERSION" --revision "$GITHUB_SHA"
+      - name: Verify shipped files against the checkout and architecture labels
+        env:
+          VERSION: ${{ inputs.version }}
+        run: python3 -B test/release-assets.py --version "$VERSION" --revision "$GITHUB_SHA"
       - name: Fetch previous Linux release for an isolated upgrade
         env:
           GH_TOKEN: ${{ github.token }}
