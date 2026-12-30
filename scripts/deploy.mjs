@@ -66,10 +66,23 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep 
       })
       const info = await res.json()
       if (res.ok && info.deployment === deployment && info.protocol === 1 &&
-          typeof info.registration === 'boolean') current = info.registration
+          typeof info.registration === 'boolean') {
+        // An edge can already serve the new public marker while a protected
+        // route still reaches a different instance. Do not send credentials
+        // or retry writes to determine readiness.
+        const route = previous === undefined ? '/api/sync' :
+          '/v1/items/00000000-0000-4000-8000-000000000000/versions'
+        const denied = await request(origin + route, {
+          redirect: 'error', cache: 'no-store', credentials: 'omit',
+          signal: AbortSignal.timeout(5000),
+        })
+        await denied.body?.cancel()
+        if (denied.status === 401 && denied.headers.get('x-keytomo-deployment') === deployment)
+          current = info.registration
+      }
     } catch {}
     if (current !== undefined && current === previous) return current
-    previous = current
+    previous = previous !== undefined && previous !== current ? undefined : current
     if (attempt < 9) await wait(current === undefined ? Math.min(1000 * 2 ** attempt, 5000) : 1000)
   }
   throw new DeployError(t('cfProbe'))

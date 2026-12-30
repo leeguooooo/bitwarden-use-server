@@ -166,7 +166,11 @@ test('deployment readiness requires consecutive matching responses from the curr
     { ...current, registration: true }, current, current]
   const wait = async () => {}
   const request = async (url, opts) => {
-    assert.equal(url, origin + '/v1/info')
+    if (url !== origin + '/v1/info') {
+      assert.ok(url.endsWith('/api/sync') || url.endsWith('/versions'))
+      assert.equal(opts.credentials, 'omit')
+      return new Response(null,{status:401,headers:{'x-keytomo-deployment':marker}})
+    }
     assert.equal(opts.redirect, 'error')
     assert.equal(opts.cache, 'no-store')
     const data = series.shift()
@@ -201,4 +205,40 @@ test('custom domain upgrades keep the pinned Worker and probe both hostnames', a
     await assert.rejects(deploy({},options))
   }
   assert.equal(calls.filter(x=>x[0]==='deploy').length,count)
+})
+
+test('rollout never accepts an old, unavailable or unprotected route alongside a matching info page', async () => {
+  const origin='https://vault.example.org'
+  const deployment='a'.repeat(32)
+  const info=()=>Response.json({deployment,protocol:1,registration:true})
+  for (const [status,marker] of [[401,'b'.repeat(32)], [404,deployment],[200,deployment],[503,deployment]]) {
+    const request = async (url, options) => {
+      assert.equal(options.method,undefined)
+      if (url.endsWith('/v1/info')) return info()
+      assert.equal(options.credentials,'omit')
+      assert.equal(options.headers,undefined)
+      return new Response(null,{status,headers:{'x-keytomo-deployment':marker}})
+    }
+    await assert.rejects(probe(origin,deployment,{request,wait:async()=>{}}))
+  }
+  const seen=[]
+  const request=async url=>{
+    if (url.endsWith('/v1/info')) return info()
+    seen.push(url)
+    return new Response(null,{status:seen.length===2?404:401,headers:{'x-keytomo-deployment':deployment}})
+  }
+  assert.equal(await probe(origin,deployment,{request,wait:async()=>{}}),true)
+  assert.deepEqual(seen.map(url=>url.split('/').at(-1)),['sync','versions','sync','versions'])
+})
+
+test('the installed Worker serves the same marker on anonymous denials and its setup page',async t=>{
+  const {fixture:local}=await import('./local.mjs')
+  const {env,db,server}=local()
+  const marker='a'.repeat(32)
+  env.KEYTOMO_DEPLOY_ID=marker
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>{server.close();db.close()})
+  const origin='http://127.0.0.1:'+server.address().port
+  assert.equal(await probe(origin,marker,{wait:async()=>{}}),true)
+  assert.equal(db.prepare('select count(*) n from owner').get().n,0)
 })

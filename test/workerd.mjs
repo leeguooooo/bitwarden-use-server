@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { totp } from '../ui/totp.js'
+import { probe } from '../scripts/deploy.mjs'
 import { serverCommand } from '../cli/server.mjs'
 import { Vault } from '../ui/client.js'
 import config from '../scripts/cloud-config.json' with { type: 'json' }
@@ -73,6 +74,7 @@ try {
   const info = await v.request('/v1/info')
   assert.equal(info.registration, true)
   assert.equal(info.deployment, 'a'.repeat(32))
+  assert.equal(await probe(host, info.deployment),true)
   assert.match(await (await fetch(host)).text(), /KeyTomo/)
   const pass = crypto.randomUUID(),
     email = 'test@example.org'
@@ -80,6 +82,7 @@ try {
   await v.setup(email, pass, setup)
   await v.unlock(email, pass)
   await serverCommand('doctor', host, { lang: 'en' })
+  assert.equal(await probe(host, info.deployment),false)
   const atomic = await v.saveDocument({type:2,secureNote:{type:0},name:'Document'},
     new File(['document bytes'],'sample.bin'))
   const [documentRow] = await v.list()

@@ -278,6 +278,9 @@ export default {
       'access-control-allow-headers': '* , Authorization',
       'access-control-expose-headers': 'Retry-After',
     }
+    // Public rollout ID, also returned by /v1/info. No account or token data.
+    if (/^[a-f0-9]{32}$/.test(env.KEYTOMO_DEPLOY_ID))
+      headers['x-keytomo-deployment'] = env.KEYTOMO_DEPLOY_ID
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     try {
       const response = await route(req, env, url, ctx)

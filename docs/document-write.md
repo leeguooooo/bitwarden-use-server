@@ -46,4 +46,4 @@
 node --test --test-concurrency=1 test/document-write.test.mjs
 ```
 
-测试使用内存 SQLite 和本地 Worker 请求，覆盖加密字段与文件解密读回、兼容接口、大小边界、会话失效、附件报错及静默跳过。线上 D1 另行验收。
+测试使用内存 SQLite 和本地 Worker 请求，覆盖加密字段与文件解密读回、兼容接口、大小边界、会话失效、附件报错及静默跳过。另在[隔离的线上 D1](verification.md)确认了新建文档和旧版客户端读取。
