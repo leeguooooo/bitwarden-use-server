@@ -1,0 +1,35 @@
+package org.example.keytomotest;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.view.View;
+import android.view.autofill.AutofillManager;
+import android.text.InputType;
+
+// Disposable login surface. No permissions, networking, logging, or persistence.
+public class PreviewLogin extends Activity {
+  @Override public void onCreate(Bundle state) {
+    super.onCreate(state);
+    LinearLayout column = new LinearLayout(this);
+    column.setOrientation(LinearLayout.VERTICAL);
+    column.setPadding(32, 160, 32, 32);
+    EditText username = field(column, "Test username", View.AUTOFILL_HINT_USERNAME, 0);
+    field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    setContentView(column);
+    username.requestFocus();
+    username.postDelayed(() -> getSystemService(AutofillManager.class).requestAutofill(username), 1200);
+  }
+  private EditText field(LinearLayout parent, String hint, String purpose, int variation) {
+    EditText input = new EditText(this);
+    input.setId(View.generateViewId());
+    input.setInputType(InputType.TYPE_CLASS_TEXT | variation);
+    input.setSingleLine(true);
+    input.setHint(hint);
+    input.setAutofillHints(purpose);
+    input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+    parent.addView(input);
+    return input;
+  }
+}

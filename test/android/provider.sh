@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Guard against accidentally changing any real phone or persistent test profile.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+serial=$(adb get-serialno)
+[[ "$serial" == emulator-* && "$(adb shell getprop ro.kernel.qemu)" == 1 ]]
+export ANDROID_SERIAL="$serial"
+here="$PWD/test/android"
+build="$ANDROID_HOME/build-tools/36.0.0"
+jar="$ANDROID_HOME/platforms/android-35/android.jar"
+cd "$(mktemp -d)"
+mkdir classes dex
+javac --release 11 -cp "$jar" -d classes "$here/PreviewLogin.java"
+"$build/d8" --min-api 31 --lib "$jar" --output dex classes/org/example/keytomotest/*.class
+"$build/aapt2" link -I "$jar" --manifest "$here/AndroidManifest.xml" -o test.apk
+(cd dex && zip -q ../test.apk classes.dex)
+"$build/zipalign" -f 4 test.apk aligned.apk
+keytool -genkeypair -keystore ephemeral.p12 -keyalg RSA -alias fixture -storepass disposable -keypass disposable -dname 'CN=Synthetic UI Test' -validity 1
+"$build/apksigner" sign --ks ephemeral.p12 --ks-pass pass:disposable aligned.apk
+hash=$("$build/apksigner" verify --print-certs aligned.apk | awk '/certificate SHA-256 digest:/{print $NF}')
+[[ ${#hash} == 64 ]]
+adb install aligned.apk
+adb shell settings put secure autofill_service com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
+adb shell am start -W -n org.example.keytomotest/.PreviewLogin
+python3 "$here/picker.py" "$hash"

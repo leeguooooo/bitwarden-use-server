@@ -62,6 +62,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Download signed APK and validate release checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,7 +79,7 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager --install 'emulator' "$image" > sdk.log
+          sdkmanager --install 'emulator' 'platforms;android-35' "$image" > sdk.log
           avdmanager create avd --name keytomo --package "$image" --path "$ANDROID_AVD_HOME/keytomo.avd" --device pixel_6 --force <<< no
           test -s "$ANDROID_AVD_HOME/keytomo.ini"
           emulator -list-avds | grep -Fx keytomo
@@ -99,6 +102,7 @@ jobs:
             adb shell uiautomator dump /sdcard/kt.xml >/dev/null || continue
             if grep -q 'Master password' <<< "$(adb exec-out cat /sdcard/kt.xml)"; then
               echo 'KeyTomo Android login form visible'
+              bash test/android/provider.sh
               exit 0
             fi
           done
