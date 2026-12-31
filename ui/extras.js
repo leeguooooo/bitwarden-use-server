@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 import {activityLabels,denialCount} from './activity.js'
 import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
@@ -587,6 +588,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     }
   }
   function createShare(item) {
+    if (!personalAccess(item)) return say(t('personalOnly'))
     const { main, v, live } = view(labels.share)
     const form = element('form')
     const choices = []
@@ -703,7 +705,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const views=select(labels.views,[[1,'1'],[3,'3'],[5,'5'],[10,'10']])
     main.append(form)
     submit(form, labels.share, async () => {
-      if (!live()) return
+      if (!live() || !personalAccess(item)) return
       const selected = choices.filter(x=>x.box.checked).map(x=>[x.label,x.value])
       if (!selected.length) return say(text('请勾选要分享的内容','Select at least one field','共有する項目を選択してください'))
       const maxViews = Number(views.value), ttlSeconds = Number(expiry.value)
@@ -717,7 +719,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       const view=revision
       const share=byMail ? await prepareMailShare(v.origin,selected,addressInput.value) :
         await prepareShare(v.origin,selected,bound?approvedCode:null)
-      if (!live() || view!==revision) return
+      if (!live() || view!==revision || !personalAccess(item)) return
       let link,record
       try {
         record=await v.request('/v1/shares','POST',{...share.body,maxViews,ttlSeconds})
@@ -882,7 +884,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const input = field(form, labels.upload + ' · 1 MiB', 'file')
     submit(form, labels.upload, () => commit(() => storage.upload(item, input.files[0])))
     main.append(form)
-    if (item.type === 1 || item.type === 2) main.append(button(labels.share, () => createShare(item)))
+    if (personalAccess(item) && (item.type === 1 || item.type === 2)) main.append(button(labels.share, () => createShare(item)))
     main.append(button(labels.versions, () => versions(item)))
     const duplicate = text('创建副本', 'Duplicate item', '項目を複製')
     main.append(button(duplicate, () => {

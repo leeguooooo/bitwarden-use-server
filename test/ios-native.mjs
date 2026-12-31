@@ -84,6 +84,12 @@ int main(void) {
     NSData *key=decrypt(wrappingKey(master),input[@"wrapped"]);
     assert(key.length==64);
     NSDictionary *row=input[@"item"];
+    for (NSDictionary *flags in @[@{@"viewPassword":@1},@{@"reprompt":@NO},@{@"type":@YES},
+        @{@"collectionIds":@[@"shared"]},@{@"collectionIds":@"invalid"},@{@"organizationUseTotp":@YES}]) {
+        NSMutableDictionary *restricted=[row mutableCopy];
+        [restricted addEntriesFromDictionary:flags];
+        assert(!candidate(restricted,key,url));
+    }
     KTCandidate *match=candidate(row,key,url);
     assert([match.username isEqual:input[@"user"]]);
     assert([match.approvedPassword isEqual:input[@"secret"]]);
@@ -158,6 +164,8 @@ int main(void) {
     {
       type: 1,
       organizationId: null,
+      collectionIds: [],
+      organizationUseTotp: false,
       deletedDate: null,
       viewPassword: true,
       reprompt: 0,

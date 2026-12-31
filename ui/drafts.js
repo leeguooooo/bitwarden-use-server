@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 // Offline drafts contain no access token. Only an explicit online approval
 // can create an item or submit an edit. Reconnecting alone never writes.
 import { decryptSnapshot, encryptSnapshot } from './offline.js'
@@ -7,9 +8,8 @@ const keys = ['name','notes','fields','login','passwordHistory','card','identity
 const conflict = () => Error('草稿或服务器条目已变化，请重新核对')
 const unavailable = () => Error('无法使用本机草稿，请检查存储空间或使用主密码重新解锁')
 const supported = item => item && item.id && item.revisionDate && item.key &&
-  [1,2,3,4,5].includes(item.type) && !item.deletedDate && !item.organizationId &&
-  !item.collectionIds?.length && !item.login?.fido2Credentials?.length &&
-  !item.reprompt && item.edit !== false && item.viewPassword !== false
+  [1,2,3,4,5].includes(item.type) && personalAccess(item) &&
+  !item.login?.fido2Credentials?.length && item.edit !== false
 
 export function canDraft(item) { return !!supported(item) }
 function part(k) {
@@ -159,9 +159,8 @@ export function localDrafts(vault, session, readOnline, createOnline) {
     if (item.id==null || old?.request) {
       if (!binding || snapshot!==session().snapshot || old?.sent || (old && old.type!==item.type) ||
           ![1,2,3,4,5].includes(item.type) || typeof item.name!=='string' || !item.name.trim() ||
-          item.key || item.revisionDate || item.attachments?.length || item.organizationId || item.collectionIds?.length ||
-          item.reprompt || item.deletedDate || item.folderId!=null || item.login?.fido2Credentials?.length ||
-          item.edit===false || item.viewPassword===false) throw conflict()
+          item.key || item.revisionDate || item.attachments?.length || !personalAccess(item) ||
+          item.folderId!=null || item.login?.fido2Credentials?.length || item.edit===false) throw conflict()
       const request=old?.request || crypto.randomUUID()
       const after={type:item.type}
       for (const k of [...keys,'secureNote']) if (item[k]!=null) after[k]=item[k]

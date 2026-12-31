@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { personalAccess } from '../ui/personal-access.js'
 import {activityOptions,activityCommand} from './activity.mjs'
 import { generateCommand, generateHelp } from './generate.mjs'
 import { taskCommand, validTaskArgs, validMemberTaskArgs, memberTaskCommand } from './tasks.mjs'
@@ -375,6 +376,7 @@ async function main() {
   if (cmd === 'get' || cmd === 'code') {
     const found = items.filter((i) => i.id === args[0] || i.name === args[0])
     if (found.length !== 1) throw new CliError(t('ambiguous'))
+    if (!personalAccess(found[0])) throw new CliError(t('id'))
     if (cmd === 'code') {
       console.log((await totp(found[0].login?.totp)).code)
       return

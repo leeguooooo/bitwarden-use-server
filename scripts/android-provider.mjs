@@ -35,10 +35,11 @@ export function installAndroidProvider(project, source, ui) {
   put('java/dev/keytomo/autofill/Provider.kt', readFileSync(join(source, 'Provider.kt')))
   const dest = join(root, 'assets/keytomo-picker')
   mkdirSync(dest, { recursive: true })
-  for (const file of ['index.html', 'picker.js', 'policy.js', 'picker.css']) {
+  for (const file of ['index.html', 'picker.js', 'picker.css']) {
     copyFileSync(join(source, file), join(dest, file))
   }
-  for (const file of ['client.js', 'storage.js', 'crypto.js', 'offline.js', 'drafts.js']) {
+  copyFileSync(join(ui, 'android-policy.js'), join(dest, 'policy.js'))
+  for (const file of ['personal-access.js', 'client.js', 'storage.js', 'crypto.js', 'offline.js', 'drafts.js']) {
     copyFileSync(join(ui, file), join(dest, file))
   }
   const gradle = join(project, 'app/build.gradle.kts')

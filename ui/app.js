@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 import { installSearchPanel } from './search-panel.js'
 import { canDraft } from './drafts.js'
 import { linkGraph, structure } from './fields.js'
@@ -922,6 +923,10 @@ function show(item, selected = true) {
   for (const row of $('rows').children) {
     row.classList.toggle('active', row.dataset.id === item.id)
     row.setAttribute('aria-current', String(row.dataset.id === item.id))
+  }
+  if (!personalAccess(item)) {
+    box.append(el('p',t('personalOnly')))
+    return
   }
   const head = el('div', null, 'detailHead')
   const title = el('div', null, 'itemTitle')

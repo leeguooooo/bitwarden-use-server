@@ -106,7 +106,7 @@ test('generated project provider has private one-use picker and protected servic
     assert.ok((kt + xml).includes(key), key)
   }
   assert.doesNotMatch(kt, /addJavascriptInterface|Log\.|setSaveInfo|SharedPreferences/)
-  for (const file of ['picker.js', 'client.js', 'crypto.js', 'storage.js', 'offline.js', 'drafts.js', 'policy.js']) {
+  for (const file of ['picker.js', 'client.js', 'crypto.js', 'storage.js', 'offline.js', 'drafts.js', 'policy.js', 'personal-access.js']) {
     assert.ok(kt.includes(JSON.stringify(file)), 'Missing provider allowlist entry: ' + file)
     const mod = source('assets/keytomo-picker/' + file)
     for (const [, path] of mod.matchAll(/from '\.\/([^']+)'/g))

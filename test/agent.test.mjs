@@ -126,3 +126,19 @@ test('helper failures return only a generic status', { skip: !posix }, async (ct
     (e) => e.message === t('agentFailed'),
   )
 })
+
+test('local helper declines shared records before approval and rechecks permissions after approval',
+  { skip: !posix }, async ctx=>{
+    const {run,login}=fixture(ctx,'/usr/bin/grep',['-q','^synthetic-only-'])
+    login.collectionIds=['shared']
+    let prompts=0
+    await assert.rejects(run(async()=>{prompts++;return ''}))
+    assert.equal(prompts,0)
+    login.collectionIds=[]
+    await assert.rejects(run(async label=>{
+      prompts++
+      login.viewPassword=false
+      return label.match(/enter ([\da-f]{8})/)[1]
+    }))
+    assert.equal(prompts,1)
+  })

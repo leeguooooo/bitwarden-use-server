@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
 private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val PAGE = "$ORIGIN/index.html"
 private const val TIMEOUT = 120_000L
-private val files = setOf("index.html", "picker.css", "picker.js", "policy.js",
+private val files = setOf("index.html", "picker.css", "picker.js", "policy.js", "personal-access.js",
     "client.js", "crypto.js", "offline.js", "drafts.js", "storage.js")
 
 private data class Target(val pkg: String, val binding: String, val user: AutofillId, val pass: AutofillId)

@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 import { references, structure, structuredField } from './fields.js'
 // Version 1 fixes the work factor and cipher suite. Do not execute KDF
 // parameters supplied by a file. Changes require a new format version.
@@ -91,15 +92,10 @@ function portable(item) {
     Object.keys(item).some((k) => !known.has(k)) ||
     ![1, 2, 3, 4, 5].includes(item.type) ||
     typeof item.name !== 'string' ||
-    item.organizationId != null ||
+    !personalAccess(item) ||
     item.folderId != null ||
-    item.deletedDate != null ||
-    item.reprompt ||
-    item.organizationUseTotp ||
-    item.viewPassword === false ||
     item.edit === false ||
     !empty(item.attachments) ||
-    !empty(item.collectionIds) ||
     !arrayOrNull(item.fields) ||
     !arrayOrNull(item.passwordHistory) ||
     !arrayOrNull(item.login?.uris) ||

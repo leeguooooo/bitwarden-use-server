@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 // Bitwarden custom fields are an ordered array. Names need not be unique.
 // Keep boolean values as strings so the vault codec encrypts them like text.
 const encoder = new TextEncoder()
@@ -111,8 +112,7 @@ export function itemLinks(items, currentId) {
   for (const item of items) {
     if (typeof item?.id !== 'string' || !uuid.test(item.id) || (item.fields != null && !Array.isArray(item.fields))) continue
     const ids = (item.fields || []).map(structure).filter(meta => meta?.kind === 'anchor')
-    const allowed = item.id !== currentId && !item.deletedDate &&
-      !item.reprompt && item.organizationId == null && item.viewPassword !== false
+    const allowed = item.id !== currentId && personalAccess(item)
     const keys = new Set([item.id,...ids.map(meta => meta.value)])
     for (const key of keys)
       targets.set(key, !allowed || targets.has(key) ? null : item)

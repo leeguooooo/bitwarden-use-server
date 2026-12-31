@@ -121,7 +121,11 @@ static BOOL matches(NSDictionary *entry, NSData *key, NSString *destination) {
 static KTCandidate *candidate(NSDictionary *item, NSData *owner, NSString *destination) {
     if (![item isKindOfClass:NSDictionary.class] || ![item[@"type"] isEqual:@1] ||
         ![item[@"reprompt"] isEqual:@0] || item[@"organizationId"] != NSNull.null ||
-        item[@"deletedDate"] != NSNull.null || ![item[@"viewPassword"] isEqual:@YES]) return nil;
+        item[@"deletedDate"] != NSNull.null || item[@"viewPassword"] != (__bridge id)kCFBooleanTrue ||
+        item[@"organizationUseTotp"] != (__bridge id)kCFBooleanFalse ||
+        ![item[@"collectionIds"] isKindOfClass:NSArray.class] || [item[@"collectionIds"] count] ||
+        CFGetTypeID((__bridge CFTypeRef)item[@"type"]) == CFBooleanGetTypeID() ||
+        CFGetTypeID((__bridge CFTypeRef)item[@"reprompt"]) == CFBooleanGetTypeID()) return nil;
     NSDictionary *login = item[@"login"];
     if (![login isKindOfClass:NSDictionary.class] || ![login[@"uris"] isKindOfClass:NSArray.class] ||
         ![login[@"password"] isKindOfClass:NSString.class]) return nil;

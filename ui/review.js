@@ -1,3 +1,4 @@
+import { personalAccess } from './personal-access.js'
 import { duplicateIds } from './tools.js'
 
 // Local checks only. Never retain passwords in the returned report.
@@ -18,8 +19,7 @@ function insecure(rule) {
 // Only compare histories already present in this personal, unlocked view.
 // Never fetch archived items, server snapshots or another account's records.
 function visibleLogin(item) {
-  return item.type === 1 && !item.organizationId && !item.deletedDate &&
-    !item.reprompt && item.viewPassword !== false
+  return item.type === 1 && personalAccess(item)
 }
 
 function predictablePattern(chars) {
@@ -105,8 +105,7 @@ const guides = [
 ]
 export function signInOptions(item) {
   const login = item?.login
-  if (item?.type !== 1 || !login?.password || item.deletedDate || item.organizationId ||
-      item.reprompt || item.viewPassword === false || !Array.isArray(login.uris) ||
+  if (item?.type !== 1 || !login?.password || !personalAccess(item) || !Array.isArray(login.uris) ||
       (login.fido2Credentials != null && !Array.isArray(login.fido2Credentials))) return []
   const sites = new Set()
   for (const rule of login.uris) {

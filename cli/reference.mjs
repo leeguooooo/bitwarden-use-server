@@ -1,3 +1,4 @@
+import { personalAccess } from '../ui/personal-access.js'
 import { randomBytes } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
 import tty from 'node:tty'
@@ -92,10 +93,7 @@ function templateParts(text) {
 function select(items, ref) {
   const matches = items.filter(row => row?.id === ref.id)
   const [row] = matches
-  if (matches.length !== 1 || ![1,2,3,4,5].includes(row.type) || row.organizationId != null ||
-      row.deletedDate != null || (row.reprompt != null && row.reprompt !== 0) ||
-      (row.viewPassword != null && row.viewPassword !== true) ||
-      (row.collectionIds != null && (!Array.isArray(row.collectionIds) || row.collectionIds.length))) throw Error()
+  if (matches.length !== 1 || ![1,2,3,4,5].includes(row.type) || !personalAccess(row)) throw Error()
   let value, field = ref.key
   if (field === 'field') {
     if (!Array.isArray(row.fields)) throw Error()

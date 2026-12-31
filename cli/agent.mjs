@@ -1,3 +1,4 @@
+import { personalAccess } from '../ui/personal-access.js'
 // Trusted local helper bridge. A policy is necessary but never authorizes a run
 // by itself. The only data sent to the helper is one password on standard input.
 import { spawn } from 'node:child_process'
@@ -144,10 +145,7 @@ export async function runOnce(home, principal, args, items, ask, t) {
   if (
     found.length !== 1 ||
     found[0].type !== 1 ||
-    found[0].reprompt ||
-    found[0].deletedDate ||
-    found[0].organizationId ||
-    found[0].viewPassword === false
+    !personalAccess(found[0])
   )
     throw new CliError(t('id'))
   const value = found[0].login?.password
@@ -166,5 +164,7 @@ export async function runOnce(home, principal, args, items, ask, t) {
   const answer = await ask(t('agentConfirm', info, nonce))
   if (answer !== nonce || Date.now() >= until) throw new CliError(t('cancel'))
   if ((await authorize(home, principal, args, t)) !== digest) throw new CliError(t('agentDenied'))
+  if (!personalAccess(found[0]) || found[0].id!==id || found[0].type!==1 || found[0].login?.password!==value)
+    throw new CliError(t('agentDenied'))
   await deliver(path, argv, value, t)
 }

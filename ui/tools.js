@@ -1,8 +1,9 @@
+import { personalAccess } from './personal-access.js'
 import { previousImport } from './onepux.js'
 import { documentFor, attachmentsFor, filesFor, transferFiles } from './import-documents.js'
 export { generatePassword as password } from './generate.js'
 export function matches(item, url) {
-  if (!url || item?.type !== 1 || item.reprompt || !Array.isArray(item.login?.uris)) return false
+  if (!url || item?.type !== 1 || !personalAccess(item) || !Array.isArray(item.login?.uris)) return false
   let page
   try {
     page = new URL(url)
