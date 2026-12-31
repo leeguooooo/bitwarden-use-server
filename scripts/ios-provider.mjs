@@ -94,7 +94,7 @@ function configure() {
   const target = join(root, product)
   const spec = withProvider(readFileSync(path, 'utf8'), devicePasskeys)
   mkdirSync(target)
-  const files = ['Provider.m', 'Provider.h', 'Vault.m', 'Vault.h']
+  const files = ['Provider.m', 'Provider.h', 'Vault.m', 'Vault.h', 'RequestWindow.h']
   if (devicePasskeys) files.push('PasskeyData.m', 'PasskeyData.h', 'Passkeys.m')
   for (const file of files) copyFileSync(resolve('src-tauri/ios-provider', file), join(target, file))
   writeFileSync(path, spec)

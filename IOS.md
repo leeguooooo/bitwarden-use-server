@@ -43,7 +43,7 @@ shasum -a 256 -c *.sha256
 1. 先创建 KeyTomo 测试库。添加含 HTTPS 网址、账号和密码的登录项。网址应使用目标站点实际主机名。
 2. 在 iOS 设置的密码自动填充提供方列表中启用 KeyTomo。系统进入[配置界面](https://developer.apple.com/documentation/authenticationservices/ascredentialproviderviewcontroller/prepareinterfaceforextensionconfiguration())后，输入自己的 KeyTomo HTTPS 根地址，核对域名，点击信任。扩展不接受网页或其他应用提供的密码库地址。更换服务器时先关闭再重新启用提供方，核对配置界面。
 3. 在受支持的 HTTPS 网站上，从密码选择器打开 KeyTomo。核对上方的目标站点和密码库服务器，再输入邮箱、主密码及可选的验证码。主密码留在扩展进程，登录验证值只发给已确认的密码库服务。
-4. 从严格匹配的账号中选择一项，在系统扩展内再次确认网站和用户名。只有最后一步通过才会解密密码并通过 ASPasswordCredential 交还系统。取消、切后台和 90 秒超时都会取消请求。服务端注销采用尽力而为策略，网络中断时会话可能存活到过期。
+4. 从严格匹配的账号中选择一项，在系统扩展内再次确认网站和用户名。只有最后一步通过才会解密密码并通过 ASPasswordCredential 交还系统。取消、切后台和 90 秒超时都会取消请求。开发分支还在确认和交付时核对系统运行时间与设备时钟。即使计时器回调延迟，达到 90 秒或时钟回退到请求开始之前也会停止。服务端注销采用尽力而为策略，网络中断时会话可能存活到过期。
 
 ## 限制和待验项
 

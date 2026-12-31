@@ -1,6 +1,7 @@
 #import "Provider.h"
 #import <Security/Security.h>
 #import "Vault.h"
+#import "RequestWindow.h"
 
 // Configuration exists only in this extension's private, device-only keychain.
 // There is no shared group, URL handoff or configuration from a requesting app.
@@ -41,6 +42,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     KTVault *_vault;
     NSArray<KTCandidate *> *_matches;
     NSTimer *_timer;
+    NSTimeInterval _started, _wall;
     BOOL _active, _configuring, _oneTime;
 }
 - (void)viewDidLoad {
@@ -96,12 +98,24 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     [self.extensionContext cancelRequestWithError:[NSError errorWithDomain:ASExtensionErrorDomain
          code:ASExtensionErrorCodeUserCanceled userInfo:nil]];
 }
+- (BOOL)requestLive {
+    if (!_active) return NO;
+    if (KTWithinRequest(_started,_wall,NSProcessInfo.processInfo.systemUptime,NSDate.date.timeIntervalSince1970))
+        return YES;
+    [self cancel];
+    return NO;
+}
 - (void)start {
     [self loadViewIfNeeded];
     [self wipe];
+    _started=NSProcessInfo.processInfo.systemUptime;
+    _wall=NSDate.date.timeIntervalSince1970;
     _active=YES;
     __weak KTCredentialProvider *provider=self;
-    _timer=[NSTimer scheduledTimerWithTimeInterval:90 repeats:NO block:^(NSTimer *timer){[provider cancel];}];
+    _timer=[NSTimer scheduledTimerWithTimeInterval:90 repeats:NO block:^(NSTimer *timer){
+        KTCredentialProvider *current=provider;
+        if (current && current->_timer==timer) [current cancel];
+    }];
     [self button:tr(@"Cancel",@"取消",@"キャンセル") action:@selector(cancel)];
     UILabel *title=[self label:@"KeyTomo AutoFill"];
     title.font=[UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
@@ -151,7 +165,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     [self button:tr(@"Review server",@"核对服务器",@"サーバーを確認") action:@selector(checkRoot)];
 }
 - (void)checkRoot {
-    if (!_active || !_configuring || !_root.enabled) return;
+    if (![self requestLive] || !_configuring || !_root.enabled) return;
     NSString *root=KTOrigin(_root.text,YES);
     if (!root) { _status.text=tr(@"Use an HTTPS hostname only.",@"仅支持 HTTPS 域名。",@"HTTPS のホスト名のみ指定できます。"); return; }
     _root.enabled=NO;
@@ -161,7 +175,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     [self button:tr(@"Trust this server",@"信任此服务器",@"このサーバーを信頼する") action:@selector(trust)];
 }
 - (void)trust {
-    if (!_active || !_configuring || !_server) return;
+    if (![self requestLive] || !_configuring || !_server) return;
     if (!saveRoot(_server)) { _status.text=tr(@"Cannot save server.",@"无法保存服务器。",@"保存できません。"); return;}
     [self wipe];
     [self.extensionContext completeExtensionConfigurationRequest];
@@ -201,7 +215,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     [self button:tr(@"Unlock for this request",@"仅解锁本次请求",@"今回のみロック解除") action:@selector(unlock:)];
 }
 - (void)unlock:(UIButton *)button {
-    if (!_active || _configuring || _vault || ![_server isEqual:readRoot()]) return;
+    if (![self requestLive] || _configuring || _vault || ![_server isEqual:readRoot()]) return;
     NSString *email=[[_email.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
     if (!email.length || !_password.text.length) return;
     [self.view endEditing:YES];
@@ -214,7 +228,10 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     _password.text=_otp.text=@"";
 }
 - (void)show:(NSArray<KTCandidate *> *)matches {
-    if (!_active) return;
+    if (![self requestLive]) {
+        for (KTCandidate *item in matches) [item invalidate];
+        return;
+    }
     if (!matches) {
         _status.text=tr(@"Could not unlock. Cancel and check the server, credentials and code.",
                         @"无法解锁。请取消并核对服务器、账号密码和验证码。",
@@ -230,7 +247,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     for (NSUInteger i=0;i<matches.count;i++) [self button:matches[i].username action:@selector(selectAccount:)].tag=i;
 }
 - (void)selectAccount:(UIButton *)button {
-    if (!_active || button.tag<0 || (NSUInteger)button.tag>=_matches.count || self.presentedViewController) return;
+    if (![self requestLive] || button.tag<0 || (NSUInteger)button.tag>=_matches.count || self.presentedViewController) return;
     KTCandidate *item=_matches[button.tag];
     NSString *site=KTOrigin(_destination,NO);
     if (!site) return;
@@ -242,17 +259,19 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     __weak KTCredentialProvider *provider=self;
     [alert addAction:[UIAlertAction actionWithTitle:tr(@"Fill",@"填入",@"入力") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         KTCredentialProvider *strong=provider;
-        if (!strong || !strong->_active || ![strong->_matches containsObject:item] ||
+        if (!strong || ![strong->_matches containsObject:item] || ![strong requestLive] ||
             ![strong->_server isEqual:readRoot()] || ![site isEqual:KTOrigin(strong->_destination,NO)]) return;
         if (strong->_oneTime) {
             if (@available(iOS 18.0, *)) {
                 NSTimeInterval until=0;
-                NSString *code=[item approvedCodeAt:NSDate.date.timeIntervalSince1970 expires:&until];
+                NSTimeInterval generated=NSDate.date.timeIntervalSince1970;
+                NSString *code=[item approvedCodeAt:generated expires:&until];
+                if (![strong requestLive]) return;
                 if (!code.length) {
                     strong->_status.text=tr(@"Unsupported authenticator settings.",@"不支持此动态验证码配置。",@"この認証コードの設定には対応していません。");
                     return;
                 }
-                if (until-NSDate.date.timeIntervalSince1970<=1.0) {
+                if (!KTCanDeliverCode(generated,NSDate.date.timeIntervalSince1970,until)) {
                     strong->_status.text=tr(@"Code about to expire. Choose again in a moment.",@"验证码即将过期，请稍后重新选择。",@"有効期限が近いため、少し待って選び直してください。");
                     return;
                 }
@@ -263,6 +282,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
             return;
         }
         NSString *password=[item approvedPassword];
+        if (![strong requestLive]) return;
         if (!password.length) { [strong cancel]; return; }
         ASPasswordCredential *credential=[ASPasswordCredential credentialWithUser:item.username password:password];
         [strong wipe];

@@ -43,6 +43,7 @@ try {
     input,
     `
 #import "Vault.m"
+#import "RequestWindow.h"
 #import "PasskeyData.m"
 #include <assert.h>
 int main(void) {
@@ -91,6 +92,13 @@ int main(void) {
         assert(!candidate(restricted,key,url,NO));
         assert(!candidate(restricted,key,url,YES));
     }
+    assert(KTWithinRequest(100,1000,189.9,1089.9));
+    assert(!KTWithinRequest(100,1000,190,1089.9));
+    assert(!KTWithinRequest(100,1000,101,1090));
+    assert(!KTWithinRequest(100,1000,101,999));
+    assert(!KTCanDeliverCode(58,59,60));
+    assert(!KTCanDeliverCode(58,57,60));
+    assert(KTCanDeliverCode(58,58.99,60));
     NSTimeInterval expires=0;
     KTCandidate *codeItem=candidate(row,key,url,YES);
     assert(codeItem && !codeItem.approvedPassword);

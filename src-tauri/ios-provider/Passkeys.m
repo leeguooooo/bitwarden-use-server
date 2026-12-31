@@ -239,7 +239,7 @@ static NSData *assertion(NSDictionary *row,NSData *hash,LAContext *context) {
 }
 
 - (void)verify:(UIButton *)sender {
-    if (!_rp || !_hash || _verification || ![sender isDescendantOfView:self.view] || !sender.window) return;
+    if (![self requestLive] || !_rp || !_hash || _verification || ![sender isDescendantOfView:self.view] || !sender.window) return;
     if (!_registration && (sender.tag<0 || (NSUInteger)sender.tag>=_choices.count)) return;
     sender.enabled=NO;
     LAContext *context=[LAContext new];
@@ -253,7 +253,7 @@ static NSData *assertion(NSDictionary *row,NSData *hash,LAContext *context) {
     [context evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:reason reply:^(BOOL ok,NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             KTPasskeyProvider *controller=provider;
-            if (!controller || controller->_verification!=context) return;
+            if (!controller || controller->_verification!=context || ![controller requestLive]) return;
             if (!ok) { [controller cancel]; return; }
             if (@available(iOS 18.0,*)) {
                 if (creating) [controller registerVerified:row context:context];
@@ -284,7 +284,7 @@ static NSData *assertion(NSDictionary *row,NSData *hash,LAContext *context) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSData *attestation=newAttestation(row);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_verification!=context) {
+            if (self->_verification!=context || ![self requestLive]) {
                 if (attestation) discardUnissued(row,YES);
                 return;
             }
@@ -313,7 +313,7 @@ static NSData *assertion(NSDictionary *row,NSData *hash,LAContext *context) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         NSData *signature=assertion(row,hash,context);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (self->_verification!=context) return;
+            if (self->_verification!=context || ![self requestLive]) return;
             if (!signature.length) { [self fail:ASExtensionErrorCodeFailed]; return; }
             ASPasskeyAssertionCredential *response=[[ASPasskeyAssertionCredential alloc]
                 initWithUserHandle:row[@"user"] relyingParty:row[@"rp"] signature:signature
