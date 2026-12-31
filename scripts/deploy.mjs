@@ -66,7 +66,7 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep,
     let current
     try {
       const res = await request(origin + '/v1/info', {
-        redirect: 'error',
+        redirect: 'error', credentials: 'omit',
         cache: 'no-store',
         signal: timeout(),
       })
@@ -78,13 +78,27 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep,
         // or retry writes to determine readiness.
         const route = previous === undefined ? '/api/sync' :
           '/v1/items/00000000-0000-4000-8000-000000000000/versions'
-        const denied = await request(origin + route, {
-          redirect: 'error', cache: 'no-store', credentials: 'omit',
-          signal: timeout(),
-        })
-        await denied.body?.cancel()
-        if (denied.status === 401 && denied.headers.get('x-keytomo-deployment') === deployment)
-          current = info.registration
+        const routes=[route]
+        if (info.registration) routes.push('/v1/setup','/identity/connect/token')
+        let ready=true
+        for (const path of routes) {
+          // GET must reach this deployment's anonymous denial. Never submit
+          // credentials, consume a setup code, or retry a POST as a probe.
+          const denied = await request(origin + path, {
+            redirect: 'error', cache: 'no-store', credentials: 'omit',
+            signal: timeout(),
+          })
+          // The compatibility endpoint maps a missing grant to OAuth 400.
+          const token=path==='/identity/connect/token'
+          const rejected=token ? denied.status===400 && (await denied.json())?.error==='invalid_grant'
+            : denied.status===401
+          if (!denied.bodyUsed) await denied.body?.cancel()
+          if (!rejected || denied.headers.get('x-keytomo-deployment')!==deployment) {
+            ready=false
+            break
+          }
+        }
+        if (ready) current = info.registration
       }
     } catch {}
     if (current !== undefined && current === previous && now() < deadline) return current

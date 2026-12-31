@@ -168,8 +168,9 @@ test('deployment readiness requires consecutive matching responses from the curr
   const wait = async () => {}
   const request = async (url, opts) => {
     if (url !== origin + '/v1/info') {
-      assert.ok(url.endsWith('/api/sync') || url.endsWith('/versions'))
+      assert.ok(['/api/sync','/versions','/v1/setup','/identity/connect/token'].some(path=>url.endsWith(path)))
       assert.equal(opts.credentials, 'omit')
+      if (url.endsWith('/token')) return Response.json({error:'invalid_grant'},{status:400,headers:{'x-keytomo-deployment':marker}})
       return new Response(null,{status:401,headers:{'x-keytomo-deployment':marker}})
     }
     assert.equal(opts.redirect, 'error')
@@ -226,10 +227,11 @@ test('rollout never accepts an old, unavailable or unprotected route alongside a
   const request=async url=>{
     if (url.endsWith('/v1/info')) return info()
     seen.push(url)
+    if (url.endsWith('/token')) return Response.json({error:'invalid_grant'},{status:400,headers:{'x-keytomo-deployment':deployment}})
     return new Response(null,{status:seen.length===2?404:401,headers:{'x-keytomo-deployment':deployment}})
   }
   assert.equal(await probe(origin,deployment,{request,wait:async()=>{}}),true)
-  assert.deepEqual(seen.map(url=>url.split('/').at(-1)),['sync','versions','sync','versions'])
+  assert.deepEqual(seen.map(url=>url.split('/').at(-1)),['sync','setup','sync','setup','token','versions','setup','token'])
 })
 
 test('the installed Worker serves the same marker on anonymous denials and its setup page',async t=>{
@@ -353,4 +355,43 @@ test('failed mail deployment or probe preserves the previously verified configur
   assert.equal(local().shareFrom,shareFrom)
   await deploy(upgrade,options)
   assert.equal(config().vars.SHARE_FROM,shareFrom)
+})
+
+test('first installation waits for both setup and identity routing without posting any data',async()=>{
+  const origin='https://new.example.invalid', marker='a'.repeat(32)
+  for (const lagging of ['/v1/setup','/identity/connect/token']) {
+    const requests=[]
+    let failed=false
+    const request=async(url,options)=>{
+      const path=new URL(url).pathname
+      requests.push({path,options})
+      if (path==='/v1/info') return Response.json({protocol:1,deployment:marker,registration:true})
+      const late=path===lagging && !failed
+      if (late) failed=true
+      if (!late && path.endsWith('/token'))
+        return Response.json({error:'invalid_grant'},{status:400,headers:{'x-keytomo-deployment':marker}})
+      return new Response(null,{status:late?404:401,headers:{'x-keytomo-deployment':marker}})
+    }
+    assert.equal(await probe(origin,marker,{request,wait:async()=>{}}),true)
+    assert.equal(requests.filter(r=>r.path===lagging).length,3)
+    for (const {options} of requests) {
+      assert.equal(options.method??'GET','GET')
+      assert.equal(options.body,undefined)
+      assert.equal(options.headers,undefined)
+      assert.equal(options.credentials,'omit')
+      assert.equal(options.redirect,'error')
+    }
+  }
+})
+
+test('a generic error or stale deployment on the token path cannot confirm first setup',async()=>{
+  const origin='https://new.example.invalid', deployment='a'.repeat(32)
+  for(const [status,error,marker] of [[400,'unavailable',deployment],[400,'invalid_grant','b'.repeat(32)],[401,'invalid_grant',deployment],[200,'invalid_grant',deployment]]){
+    const request=async url=>{
+      if (url.endsWith('/v1/info')) return Response.json({protocol:1,deployment,registration:true})
+      if (url.endsWith('/token')) return Response.json({error},{status,headers:{'x-keytomo-deployment':marker}})
+      return new Response(null,{status:401,headers:{'x-keytomo-deployment':deployment}})
+    }
+    await assert.rejects(probe(origin,deployment,{request,wait:async()=>{}}))
+  }
 })
