@@ -4,6 +4,8 @@ import re
 import subprocess
 import sys
 import time
+import base64
+import xml.etree.ElementTree as ET
 from snapshot import snapshot
 
 assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
@@ -22,7 +24,13 @@ picker='com.leeguooooo.bwupreview'
 def adb(*args):
     return subprocess.check_output(['adb',*args],text=True, timeout=20)
 def ui(*, windows=False):
-    elements=snapshot(adb, windows=windows)
+    if windows:
+        return snapshot(adb, windows=True)
+    result = adb('shell','am','instrument','-w','-r','-e','label','picker','org.example.ktobserve/.Observe')
+    assert 'INSTRUMENTATION_CODE: 0' in result
+    encoded = re.findall(r'^INSTRUMENTATION_RESULT: tree=([A-Za-z0-9+/=]+)$', result, re.M)
+    assert len(encoded) == 1
+    elements = list(ET.fromstring(base64.b64decode(encoded[0], validate=True)).iter('node'))
     # Android 15's stock WebView may omit HTML IDs. Match only inside the
     # expected package, using each accessible label and its child text field.
     for parent in elements:

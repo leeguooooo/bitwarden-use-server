@@ -1,0 +1,53 @@
+package org.example.ktobserve;
+
+import android.app.UiAutomation;
+import android.graphics.Rect;
+import android.os.Bundle;
+import android.view.accessibility.AccessibilityNodeInfo;
+import java.nio.charset.StandardCharsets;
+
+// Synthetic emulator only. Capture picker controls without password or OTP values.
+final class PickerTree {
+    private StringBuilder xml;
+    private int count;
+
+    Bundle read(UiAutomation ui) {
+        for (int i = 0; i < 20; i++) {
+            xml = new StringBuilder("<hierarchy>");
+            count = 0;
+            walk(ui.getRootInActiveWindow());
+            if (count > 5) break;
+            android.os.SystemClock.sleep(250);
+        }
+        Bundle out = new Bundle();
+        byte[] data = xml.append("</hierarchy>").toString().getBytes(StandardCharsets.UTF_8);
+        out.putString("tree", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP));
+        return out;
+    }
+
+    private void walk(AccessibilityNodeInfo node) {
+        if (node == null) return;
+        boolean include = node.isVisibleToUser() &&
+            "com.leeguooooo.bwupreview".equals(String.valueOf(node.getPackageName()));
+        if (include) {
+            count++;
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            xml.append("<node package='com.leeguooooo.bwupreview'");
+            attr("class", node.getClassName());
+            attr("resource-id", node.getViewIdResourceName());
+            attr("text", node.isPassword() ? "" : node.getText());
+            attr("focused", Boolean.toString(node.isFocused()));
+            attr("password", Boolean.toString(node.isPassword()));
+            attr("bounds", bounds.toShortString());
+            xml.append(">");
+        }
+        for (int i = 0; i < node.getChildCount(); i++) walk(node.getChild(i));
+        if (include) xml.append("</node>");
+    }
+
+    private void attr(String key, CharSequence value) {
+        xml.append(" ").append(key).append("=").append('"')
+            .append(android.text.TextUtils.htmlEncode(value == null ? "" : value.toString())).append('"');
+    }
+}

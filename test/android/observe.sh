@@ -17,7 +17,7 @@ cat > AndroidManifest.xml <<'XML'
 </manifest>
 XML
 "$build/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o test.apk
-javac --release 11 -cp "$jar" -d classes "$here/Observe.java"
+javac --release 11 -cp "$jar" -d classes "$here/Observe.java" "$here/PickerTree.java"
 "$build/d8" --min-api 31 --lib "$jar" --output dex classes/org/example/ktobserve/*.class
 (cd dex && zip -q ../test.apk classes.dex)
 "$build/zipalign" -f 4 test.apk aligned.apk

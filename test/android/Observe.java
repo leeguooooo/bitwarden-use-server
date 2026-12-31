@@ -21,6 +21,10 @@ public final class Observe extends Instrumentation {
 
     @Override public void onStart() {
         android.app.UiAutomation ui = getUiAutomation();
+        if ("labelpicker".equals(expected)) {
+            finish(0, new PickerTree().read(ui));
+            return;
+        }
         // Chromium starts exposing its virtual children asynchronously after
         // an accessibility client connects. Keep the same connection alive.
         for (int frame = 0; frame < 24; frame++) {
@@ -40,6 +44,7 @@ public final class Observe extends Instrumentation {
         if (node.isVisibleToUser() && !node.isPassword() &&
             "com.leeguooooo.bwupreview".contentEquals(String.valueOf(node.getPackageName()))) {
             nodes++;
+            if (node.isClickable()) out.putString("classes", out.getString("classes", "") + node.getClassName() + " ");
             for (int i = 0; i < labels.length; i++) {
                 String text = String.valueOf(node.getText());
                 String description = String.valueOf(node.getContentDescription());
@@ -47,6 +52,8 @@ public final class Observe extends Instrumentation {
                 // select may expose only its HTML id or combined list label.
                 boolean language = i == 1 && (
                     "language".equals(node.getViewIdResourceName()) ||
+                    (node.isClickable() && (text.contains("Language") || text.contains("Auto") ||
+                        description.contains("Language") || description.contains("Auto"))) ||
                     "android.widget.Spinner".equals(String.valueOf(node.getClassName())) ||
                     "Language, Auto".equals(text) || "Language, Auto".equals(description) ||
                     "Auto, Language".equals(text) || "Auto, Language".equals(description));

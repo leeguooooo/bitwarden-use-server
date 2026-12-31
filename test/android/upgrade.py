@@ -48,6 +48,7 @@ def visible(text, *, cold_start=False):
                             result, re.M)
         if len(bounds) == 1:
             return tuple(map(int, bounds[0].split()))
+        print("Clickable classes", re.findall(r"classes=([a-zA-Z. ]+)", result), flush=True)
         print("Visible app nodes", re.findall(r"visibleNodes=([0-9]+)", result), flush=True)
         time.sleep(.5)
     raise AssertionError('Expected a single visible KeyTomo control: '+text)
