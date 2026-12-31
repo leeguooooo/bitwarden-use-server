@@ -1,6 +1,7 @@
 """Offline checks. No personal HOME, cloud login, network request or real key material."""
 from pathlib import Path
 import hashlib
+import json
 import os
 import platform
 import re
@@ -92,6 +93,43 @@ class PackagingTests(unittest.TestCase):
         checks['payload'](io.BytesIO(launcher), 'keytomo.cmd', 'win-x64')
         with self.assertRaises(ValueError):
             checks['payload'](io.BytesIO(launcher.replace(b'\r\n', b'\n')), 'keytomo.cmd', 'win-x64')
+
+    def test_extension_release_inventory(self):
+        check = runpy.run_path(str(ROOT / 'test/release-assets.py'))['check_extension']
+        version = 'v1.2.3-preview.4'
+        src = self.work / 'checkout'
+        packaging.copy_source(src, '0' * 40, ROOT)
+        expected = {name: packaging.digest(path) for path, name in packaging.files(src)}
+        for firefox in (False, True):
+            valid = self.work / ('firefox.zip' if firefox else 'chrome.zip')
+            packaging.extension(src, valid, version, firefox)
+            check(valid, version, expected, firefox)
+            with zipfile.ZipFile(valid) as archive:
+                members = {name: archive.read(name) for name in archive.namelist()}
+            manifest = json.loads(members['manifest.json'])
+            for name, change in [
+                ('review.js', None),
+                ('_locales/ja/messages.json', None),
+                ('_locales/zh_TW/messages.json', b'{}'),
+                ('manifest.json', json.dumps({**manifest, 'permissions': ['activeTab', 'scripting', 'tabs']}).encode()),
+                ('manifest.json', json.dumps({**manifest, 'background': {'service_worker': 'app.js'}}).encode()),
+                ('manifest.json', json.dumps({**manifest, 'content_security_policy': {}}).encode()),
+                ('sites.js', b'// replaced'),
+                ('extension.js', 'symlink'),
+                ('unlisted.js', b'// extra'),
+            ]:
+                invalid = self.work / 'changed.zip'
+                altered = {**members, name: change}
+                with zipfile.ZipFile(invalid, 'w') as archive:
+                    for key, content in altered.items():
+                        if content is None:
+                            continue
+                        info = zipfile.ZipInfo(key)
+                        info.create_system = 3
+                        info.external_attr = (0o120777 if content == 'symlink' else 0o100644) << 16
+                        archive.writestr(info, members[key] if content == 'symlink' else content)
+                with self.subTest(browser=valid.name, member=name), self.assertRaises(ValueError):
+                    check(invalid, version, expected, firefox)
 
     def test_release_windows_file_kinds(self):
         check = runpy.run_path(str(ROOT / 'test/release-assets.py'))['check_archive']

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 import struct
+import subprocess
+import tempfile
 import sys
 import tarfile
 import zipfile
@@ -91,20 +93,56 @@ def check_archive(path, target, expected):
     print(target, 'verified')
 
 
+def extension_inventory(version, expected, firefox):
+    """Recreate the file list and generated metadata independently of dist/."""
+    with tempfile.TemporaryDirectory() as work:
+        stage = Path(work)
+        # The builder copies these files verbatim. Empty placeholders keep
+        # the checkout read-only and avoid copying an entire vault client.
+        for name in expected:
+            if name.startswith('ui/') and packaging.allowed(name):
+                (stage / name).parent.mkdir(parents=True, exist_ok=True)
+                (stage / name).touch()
+        subprocess.run(['node', str(ROOT / 'scripts/extension.mjs'), *(['--firefox'] if firefox else [])],
+                       cwd=stage, check=True)
+        dist = stage / 'dist' / ('firefox' if firefox else 'extension')
+        manifest = json.loads((dist / 'manifest.json').read_text())
+        allowed = {'manifest_version', 'name', 'description', 'homepage_url', 'default_locale', 'icons',
+                   'version', 'content_security_policy', 'action', 'permissions', 'commands',
+                   'browser_specific_settings' if firefox else 'minimum_chrome_version'}
+        require(set(manifest) == allowed, 'Unexpected manifest fields')
+        require(manifest['manifest_version'] == 3 and manifest['permissions'] == ['activeTab', 'scripting'],
+                'Unexpected extension permissions')
+        require(manifest['action']['default_popup'] == 'index.html', 'Unexpected extension popup')
+        manifest['version'] = version[1:].split('-')[0]
+        if not firefox:
+            manifest['version_name'] = version[1:]
+        locales = {f'_locales/{lang}/messages.json' for lang in ('en', 'zh_CN', 'zh_TW', 'ja')}
+        inventory = {}
+        for path, name in packaging.files(dist):
+            if name == 'manifest.json':
+                data = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
+                inventory[name] = hashlib.sha256(data).hexdigest()
+            elif name in locales:
+                inventory[name] = packaging.digest(path)
+            else:
+                require('ui/' + name in expected, 'Unexpected extension source')
+                inventory[name] = expected['ui/' + name]
+        require(locales | {'index.html', 'app.js', 'extension.js', 'onepux.js', 'import-documents.js',
+                           'review.js', 'sites.js', 'messages.js'} <= inventory.keys(), 'Incomplete extension source')
+        return inventory
+
+
 def check_extension(path, version, expected, firefox):
+    inventory = extension_inventory(version, expected, firefox)
     with zipfile.ZipFile(path) as z:
-        manifest = json.loads(z.read('manifest.json'))
-        require(manifest['version'] == version[1:].split('-')[0], path.name)
-        require(manifest.get('manifest_version') == 3 and manifest['permissions'] == ['activeTab', 'scripting'], path.name)
-        require(not any(manifest.get(k) for k in ['host_permissions', 'optional_host_permissions', 'optional_permissions', 'content_scripts']), path.name)
-        require(('browser_specific_settings' in manifest) == firefox, path.name)
-        names = set(z.namelist())
-        require(len(names) == len(z.namelist()) and {'index.html','app.js','extension.js','onepux.js','import-documents.js'} <= names, path.name)
-        for name in names:
-            content = z.read(name)
-            if name == 'manifest.json' or re.fullmatch(r'_locales/(en|zh_CN|zh_TW|ja)/messages.json', name):
-                continue
-            require(expected.get('ui/' + name) == hashlib.sha256(content).hexdigest(), name)
+        members = z.infolist()
+        require(len(members) == len(inventory) and set(z.namelist()) == inventory.keys(), path.name)
+        for entry in members:
+            require(entry.orig_filename == entry.filename and entry.create_system == 3 and
+                    entry.external_attr >> 16 == 0o100644, 'Unexpected extension member type')
+            with z.open(entry) as data:
+                require(hashlib.file_digest(data, 'sha256').hexdigest() == inventory[entry.filename], entry.filename)
     print(path.name, 'verified')
 
 
