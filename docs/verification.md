@@ -14,6 +14,14 @@
 
 从[官网下载页](https://keytomo.leeguoo.com/en/android/)取得的 ARM64 APK 长 12,664,302 字节。SHA-256 与 0.4.1 预览包及网站配置一致，Android Build Tools 36.0.0 的 apksigner 验证通过，证书 SHA-256 与页面公示一致。0.5.0 草稿同名 APK 为 12,709,435 字节，两者的 versionName 均为 1.0.0，versionCode 均为 1000000。不能根据应用显示版本推断下载内容。下次 Android 发布前须使用更高版本码并验证原地升级，避免卸载丢失本机草稿。
 
+## Chrome 商店与开发版的区别 · 2026-12-31
+
+Chrome Web Store 的 `fetchStatus` 在本次只读查询中返回已提交版本 0.3.2，状态 `PENDING_REVIEW`。尚无发布成功的确认。此次没有重新提交。与该版本对应的本地 ZIP 有 31 个文件，清单声明 `activeTab` 和 `scripting`，SHA-256 为 `86d93390c205041e23ee4f0a0585f84c4f3d51ee07e2cc704b4e0b0c074a13e6`。该摘要仅指本地文件，未从商店下载比对。0.5.0 草稿和其后开发分支的测试均不能作为 0.3.2 商店安装的证据。
+
+## 离线新建回执复查 · 2026-12-31
+
+[21bd793](https://github.com/leeguooooo/bitwarden-use-server/tree/21bd793f42488013065514a9c9f00528b07f1b28) 在合成账户和内存 SQLite 上通过四项定向测试。提交后丢失响应，使用只读核对及再次确认时仅请求回执和对应条目，没有重复写入。单条核对不替换完整快照。线上内容变更和删除均停止重新创建。核对时锁库并重新登录，旧任务停止；接口返回 404 时保留草稿。独立浏览器和 Wrangler D1 仍需验证此提交。
+
 ## 0.5.0 草稿回查 · 2026-12-31
 
 从 GitHub 重新下载 v0.5.0-preview.1 的 SHA256SUMS 和两份浏览器 ZIP。清单摘要与 GitHub 资产记录一致，清单包含 13 项，早期清单的 10 项全部保留。两份 ZIP 的哈希和[原始提交 5aa5035](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837)的逐文件清单均匹配。未替换草稿资产。此结果不包含后续新增的密码提醒和下拉框功能。
