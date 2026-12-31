@@ -218,7 +218,7 @@ try {
       assert.equal(await bwu('get', 'Sample', '--reveal'), 'synthetic-only')
       assert.ok((await bwu('get',draftName,'--reveal'))===draftSecret)
       console.log('Shared record survived edits from all three clients; bwu read the confirmed offline login')
-      if (restored) await restored.legacy(bwu,bw,dir)
+      if (restored) await restored.legacy(bwu,bw,dir,server)
       await bw('logout')
     }
     console.log('bwu bidirectional OK')

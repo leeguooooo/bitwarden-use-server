@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { readFileSync,statSync,writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import { verifyLegacyDownload } from './legacy-download.mjs'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import { readImport, importPreview } from '../ui/migration.js'
@@ -91,17 +92,16 @@ export async function restoreForInterop(v) {
       await verify('source-user',note)
       console.log('Official CLI preserved restored 1PUX files, labels and encrypted values')
     },
-    async legacy(bwu,bw,dir) {
+    async legacy(bwu,bw,dir,server) {
       assert.ok(await bwu('get',item.id,'--reveal')==='fixture-secret')
       const masked=JSON.parse(await bwu('attachment','list',item.id))
       assert.ok(masked.length===2 && masked.every(file=>file.fileName==='[redacted]'))
       const list=JSON.parse(await bwu('attachment','list',item.id,'--reveal'))
       assert.deepEqual(new Map(list.map(file=>[file.fileName,file.id])),ids)
+      const beforeDownload=(await v.list()).find(row=>row.id===item.id)
       for (const file of list) {
         const output=join(dir,'download-'+crypto.randomUUID())
-        await bwu('attachment','download',item.id,file.id,'--output',output)
-        assert.ok(expected.get(file.fileName).equals(readFileSync(output)))
-        assert.equal(statSync(output).mode & 0o077,0)
+        await verifyLegacyDownload(server,v,beforeDownload,file.id,expected.get(file.fileName),output,bwu)
       }
       await bwu('set',item.id,'--username','legacy-edit','--yes')
       await verify('legacy-edit',note)
@@ -133,8 +133,7 @@ export async function restoreForInterop(v) {
       assert.deepEqual(new Map(after.attachments.map(file=>[file.fileName,file.id])),all)
       const refreshed=(await v.list()).find(row=>row.id===item.id)
       const roundTrip=join(dir,'legacy-round-trip')
-      await bwu('attachment','download',item.id,created.id,'--output',roundTrip)
-      assert.ok(content.equals(readFileSync(roundTrip)))
+      await verifyLegacyDownload(server,v,refreshed,created.id,content,roundTrip,bwu)
       await v.storage().removeAttachment(refreshed,refreshed.attachments.find(f=>f.id===created.id))
       await bw('sync')
       const kept=JSON.parse(await bw('get','item',item.id))
