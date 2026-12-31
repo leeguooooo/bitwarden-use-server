@@ -52,6 +52,17 @@ try {
     await field('before').fill('2099-01-01')
     await field('after').fill('2000-01-01')
     await field('sort').selectOption('recent')
+    await field('rest').focus()
+    for (let step=0;step<14;step++) {
+      await page.keyboard.press('Tab')
+      assert.ok(await page.evaluate(()=>{
+        const active=document.activeElement
+        const rect=active.getBoundingClientRect()
+        const top=document.querySelector('.searchTop').getBoundingClientRect().bottom
+        const bottom=document.querySelector('.searchActions').getBoundingClientRect().top
+        return active.closest('.searchFields') && rect.top>=top-1 && rect.bottom<=bottom+1
+      }),locale+' keyboard focus '+step)
+    }
     assert.match(await page.innerText('#searchTotal'),/^1\D/)
     await page.click('#applySearch')
     assert.equal(await count(),1)

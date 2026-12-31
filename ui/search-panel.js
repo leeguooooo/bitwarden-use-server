@@ -58,7 +58,7 @@ export function installSearchPanel({active,items,count,apply}) {
     for (const key of flags) input(key).checked=!!options[key]
     input('rest').value=rest
     dialog.showModal()
-    dialog.scrollTop=0
+    form.querySelector('.searchFields').scrollTop=0
     preview()
   }
   get('closeSearch').onclick=()=>dialog.close()

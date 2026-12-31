@@ -560,42 +560,44 @@
       <form id="searchForm" autocomplete="off" spellcheck="false" autocapitalize="off">
         <div class="searchTop"><h2 id="searchHeading" data-i18n="filterOptions"></h2>
           <button type="button" id="resetSearch" data-i18n="filterReset"></button></div>
-        <label><span data-i18n="filterKeywords"></span><input name="rest" type="text" /></label>
-        <div class="filterPairs">
-          <label><span data-i18n="filterKind"></span>
-            <select name="type">
-              <option value="" data-i18n="all"></option>
-              <option value="login" data-i18n="login"></option>
-              <option value="note" data-i18n="secureNote"></option>
-              <option value="card" data-i18n="card"></option>
-              <option value="identity" data-i18n="identity"></option>
-              <option value="ssh" data-i18n="sshKey"></option>
+        <div class="searchFields">
+          <label><span data-i18n="filterKeywords"></span><input name="rest" type="text" /></label>
+          <div class="filterPairs">
+            <label><span data-i18n="filterKind"></span>
+              <select name="type">
+                <option value="" data-i18n="all"></option>
+                <option value="login" data-i18n="login"></option>
+                <option value="note" data-i18n="secureNote"></option>
+                <option value="card" data-i18n="card"></option>
+                <option value="identity" data-i18n="identity"></option>
+                <option value="ssh" data-i18n="sshKey"></option>
+              </select>
+            </label>
+            <label><span data-i18n="filterTag"></span><select name="tag"></select></label>
+            <label><span data-i18n="name"></span><input name="title" type="text" /></label>
+            <label><span data-i18n="username"></span><input name="user" type="text" /></label>
+            <label><span data-i18n="filterWebsite"></span><input name="site" type="text" placeholder="example.org" /></label>
+            <label><span data-i18n="filterFilename"></span><input name="file" type="text" /></label>
+          </div>
+          <div class="filterFlags">
+            <label><input type="checkbox" name="favorite"/><span data-i18n="favorites"></span></label>
+            <label><input type="checkbox" name="withfile"/><span data-i18n="filterWithFile"></span></label>
+            <label><input type="checkbox" name="withotp"/><span data-i18n="filterWithOtp"></span></label>
+            <label><input type="checkbox" name="untagged"/><span data-i18n="filterUntagged"></span></label>
+          </div>
+          <div class="filterPairs">
+            <label><span data-i18n="filterAfter"></span><input name="after" type="date" /></label>
+            <label><span data-i18n="filterBefore"></span><input name="before" type="date" /></label>
+          </div>
+          <label><span data-i18n="filterOrder"></span>
+            <select name="sort">
+              <option value="" data-i18n="filterDefault"></option>
+              <option value="recent" data-i18n="filterRecent"></option>
+              <option value="oldest" data-i18n="filterOldest"></option>
+              <option value="title" data-i18n="name"></option>
             </select>
           </label>
-          <label><span data-i18n="filterTag"></span><select name="tag"></select></label>
-          <label><span data-i18n="name"></span><input name="title" type="text" /></label>
-          <label><span data-i18n="username"></span><input name="user" type="text" /></label>
-          <label><span data-i18n="filterWebsite"></span><input name="site" type="text" placeholder="example.org" /></label>
-          <label><span data-i18n="filterFilename"></span><input name="file" type="text" /></label>
         </div>
-        <div class="filterFlags">
-          <label><input type="checkbox" name="favorite"/><span data-i18n="favorites"></span></label>
-          <label><input type="checkbox" name="withfile"/><span data-i18n="filterWithFile"></span></label>
-          <label><input type="checkbox" name="withotp"/><span data-i18n="filterWithOtp"></span></label>
-          <label><input type="checkbox" name="untagged"/><span data-i18n="filterUntagged"></span></label>
-        </div>
-        <div class="filterPairs">
-          <label><span data-i18n="filterAfter"></span><input name="after" type="date" /></label>
-          <label><span data-i18n="filterBefore"></span><input name="before" type="date" /></label>
-        </div>
-        <label><span data-i18n="filterOrder"></span>
-          <select name="sort">
-            <option value="" data-i18n="filterDefault"></option>
-            <option value="recent" data-i18n="filterRecent"></option>
-            <option value="oldest" data-i18n="filterOldest"></option>
-            <option value="title" data-i18n="name"></option>
-          </select>
-        </label>
         <div class="searchActions">
           <small id="searchError" role="alert"></small>
           <div class="bar">

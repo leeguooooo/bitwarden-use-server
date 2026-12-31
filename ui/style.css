@@ -1996,7 +1996,11 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .search { padding-inline-end:4px; }
 #searchOptions { flex:0 0 36px; min-height:36px; padding:0; color:var(--dim); }
 #searchOptions.filtered { background:var(--ink); color:white; }
-#searchPanel { width:min(510px,94vw); padding:16px 22px 0; scroll-padding-bottom:92px; }
+#searchPanel { width:min(510px,94vw); padding:16px 22px 0; overflow:hidden; }
+#searchForm { display:flex; flex-direction:column; max-height:calc(90vh - 24px); max-height:calc(90dvh - 24px); }
+.searchFields { min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 5px 8px; margin-inline:-5px; scroll-padding-block:8px; }
+.searchTop,.searchActions { flex:none; }
+.searchFields :is(input,select) { scroll-margin-block:10px; }
 .searchTop { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .searchTop h2 { margin:0; font-size:1.28rem; }
 #resetSearch { color:var(--violet); padding-inline:8px; }
@@ -2006,7 +2010,7 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .filterFlags { margin-top:14px; padding:8px 12px; background:var(--mist); border-radius:15px; }
 #searchForm .filterFlags label { display:flex; align-items:center; min-height:34px; gap:8px; margin:0; cursor:pointer; }
 #searchForm input[type=checkbox] { width:17px; height:17px; flex:none; margin:0; accent-color:var(--violet); }
-.searchActions { position:sticky; bottom:0; padding:12px 0 calc(14px + var(--below)); margin-top:10px; background:white; border-top:1px solid var(--line); }
+.searchActions { padding:12px 0 calc(14px + var(--below)); margin-top:2px; background:white; border-top:1px solid var(--line); }
 #searchError:not(:empty) { display:block; margin:4px 0 8px; color:#9a303d; }
 .searchActions .bar { margin:0; gap:6px; }
 .searchActions .bar button { min-height:40px; padding-inline:14px; }
