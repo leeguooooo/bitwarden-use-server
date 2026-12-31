@@ -87,3 +87,21 @@ with urlopen(request, timeout=10) as response:
 ```
 
 如果应用标识仍被拒绝，请核对域名和 Cloudflare 安全事件。不要把登录凭据放在请求地址或 User-Agent 中。识别客户端后成功读取协议版本，只证明本次公开接口请求可用，完整验证仍需使用 `keytomo server doctor` 和隔离测试库。
+
+## 启用分享验证码
+
+可选功能，默认关闭。先在 Cloudflare 为目标账户配置 Email Sending 和已验证的发件域名。[Cloudflare 发信说明](https://developers.cloudflare.com/email-service/get-started/send-emails/)指出，Workers Free 只能发送到本账户已验证的目的地址。不要把它当作免费向任意邮箱发信的服务。请先核对自己的收件范围和[计费规则](https://developers.cloudflare.com/email-service/)。普通分享和指定浏览器分享不依赖发信能力。
+
+在受信的部署目录中使用配套版本的部署脚本。新建时可加 `--share-from`。已有部署先备份数据库和本机部署记录，核对原有 workers.dev 地址与 D1 UUID。以下命令会实际更新指定 Worker 和 D1。
+
+```sh
+node scripts/deploy.mjs --apply --account "$ACCOUNT_ID" \
+  --upgrade-origin "$WORKERS_DEV_ORIGIN" --database "$D1_UUID" \
+  --share-from "$VERIFIED_SENDER"
+```
+
+部署会添加 `SHARE_MAIL` 发信绑定和 `SHARE_FROM` 发件地址，不自动购买套餐、设置域名或验证收件人。探测成功后才把发件地址保存为后续升级默认值。若部署中断且 state.json 含 mailChangePending，先查看线上绑定和部署标识。本机仍使用上次已确认的配置。不要手工把未确认的地址当成已启用。
+
+关闭前先撤销仍有效的邮箱分享。使用相同的升级命令，将 `--share-from "$VERIFIED_SENDER"` 换成 `--disable-share-mail`。邮件通道关闭后无法用已有验证码领取。重新开启不会自动撤销原链接。
+
+每份邮箱分享多保存一条记录，每次成功申请最多触发一封邮件。按每月 100 份分享、每份申请 2 次、领取 1 次估算，最多 200 封邮件。申请与提交验证码各增加一次 Worker 请求和条件写入，另有创建、清理、扣次和失败处理开销。实际用量与限流、重试和领取次数有关。请使用[隔离测试](docs/shares.md#指定邮箱领取开发分支)，勿把真实收件地址写入测试代码。
