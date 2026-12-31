@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+fixture_account="${KEYTOMO_ANDROID_FIXTURE:-}"
+unset KEYTOMO_ANDROID_FIXTURE
 # Guard against accidentally changing any real phone or persistent test profile.
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 serial=$(adb get-serialno)
@@ -59,15 +61,14 @@ fi
 if [[ "${TARGET:-}" == fill ]]; then
   adb shell cmd autofill set log_level off
   umask 077
-  trap 'if [[ -f fixture.json ]]; then unlink fixture.json; fi' EXIT
-  node "$here/fixture.mjs" "$hash"
+  KEYTOMO_ANDROID_FIXTURE="$fixture_account" node "$here/fixture.mjs" "$hash"
   adb shell am force-stop org.example.keytomotest
   adb shell wm density 320
   # Wait for the new display configuration before creating a fresh target activity.
   adb shell wm density | grep -F 'Override density: 320'
   wait_for_provider
   adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-  if ! python3 -u "$here/fill.py" "$hash"; then
+  if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -u "$here/fill.py" "$hash"; then
     adb logcat -d -s KeyTomoTest | grep -E 'test form created|test form resumed|single fallback request|autofill event|username matches=' | tail -20 || true
     adb logcat -d -s AutofillManager Session AutofillManagerServiceImpl | grep -Eo 'Ignoring[^: ]*|[a-zA-Z]+Exception|failed|invalid|cancelled|timeout|no response|not found|not available' | sort | uniq -c || true
     adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
@@ -78,6 +79,6 @@ if [[ "${TARGET:-}" == fill ]]; then
     adb shell am force-stop org.example.keytomotest
     wait_for_provider
     adb shell am start -W -n org.example.keytomotest/.PreviewLogin --ez oneTime true
-    python3 -B "$here/fill.py" "$hash" --code
+    KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -B "$here/fill.py" "$hash" --code
   fi
 fi

@@ -159,7 +159,13 @@ jobs:
         env:
           TARGET: ${{ inputs.platform }}
           FIXTURE_URL: ${{ inputs.fixture_url }}
+          KEYTOMO_ANDROID_FIXTURE: ${{ inputs.platform == 'fill' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/rewrite' && secrets.KEYTOMO_ANDROID_FIXTURE || '' }}
         run: |
+          fixture_account="$KEYTOMO_ANDROID_FIXTURE"
+          unset KEYTOMO_ANDROID_FIXTURE
+          if [[ "$TARGET" == fill ]]; then
+            [[ -n "$fixture_account" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_USER_HOME="$RUNNER_TEMP/keytomo-android"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -201,7 +207,7 @@ jobs:
             adb shell uiautomator dump /sdcard/kt.xml >/dev/null || continue
             if grep -q 'Master password' <<< "$(adb exec-out cat /sdcard/kt.xml)"; then
               echo 'KeyTomo Android login form visible'
-              bash test/android/provider.sh
+              KEYTOMO_ANDROID_FIXTURE="$fixture_account" bash test/android/provider.sh
               exit 0
             fi
           done
