@@ -207,9 +207,32 @@ try {
   assert.equal((await remote.list()).filter(row=>row.name===newName).length,0)
   await page.click('#settings')
   await page.click('#draftReview')
+  stage='lose creation reply and check receipt without another upload'
+  await page.evaluate(()=>{
+    const send=window.fetch.bind(window)
+    window.draftUploads=0
+    window.fetch=async (...args)=>{
+      const response=await send(...args)
+      if (String(args[0]).includes('/v1/draft-items/') && args[1]?.method==='PUT') {
+        window.draftUploads++
+        if (response.ok) throw Error('simulated lost reply')
+      }
+      return response
+    }
+  })
   await button(fresh,'Create in original vault').click()
   await page.click('#yes')
+  await page.locator('.row').filter({hasText:newName}).waitFor()
+  await page.click('#settings')
+  await page.click('#draftReview')
+  await button(fresh,'Check status only').click()
+  await fresh.getByRole('status').filter({hasText:'Saved fields match'}).waitFor()
+  assert.ok(!(await fresh.innerText()).includes(newSecret))
+  assert.equal(await page.evaluate(()=>window.draftUploads),1)
+  await button(fresh,'Check and retry creation').click()
+  await page.click('#yes')
   await page.locator('#network').filter({hasText:'1 local drafts'}).waitFor()
+  assert.equal(await page.evaluate(()=>window.draftUploads),1)
   const created=(await remote.list()).filter(row=>row.name===newName)
   assert.ok(created.length===1 && created[0].login.password===newSecret && created[0].notes==='continued')
   await lock()

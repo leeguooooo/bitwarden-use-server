@@ -360,11 +360,13 @@ export class Vault {
       if (!this.#storage || !this.#cacheId || generation!==this.#generation ||
           (!this.offline && (!this.#token || !this.#key))) throw Error('已锁定')
       return {storage:this.#storage, key:this.#cacheKey, cache:this.#cacheId, snapshot:this.#snapshot}
-    }, () => this.#read(false,true), async draft => {
+    }, itemId => this.#read(false,true,itemId), async (draft,checkOnly=false) => {
       if (generation!==this.#generation || this.offline || !this.#key || !this.#token) throw Error('已锁定')
-      const proof=await open(this.#key,draft.binding)
-      if (generation!==this.#generation || new TextDecoder().decode(proof)!=='KeyTomo offline create v1 '+this.#cacheId)
-        throw Error('草稿或服务器条目已变化，请重新核对')
+      const proof=await open(this.#key,draft.binding).catch(()=>null)
+      if (generation!==this.#generation || !this.#token || this.offline) throw Error('已锁定')
+      if (!proof || new TextDecoder().decode(proof)!=='KeyTomo offline create v1 '+this.#cacheId)
+        throw Error('此草稿不属于当前密码库，请核对原库')
+      if (checkOnly) return this.request('/v1/draft-items/'+draft.request)
       return this.#save(draft.after,null,null,draft.request)
     })
   }
@@ -502,11 +504,13 @@ export class Vault {
       return result
     } finally { key.fill(0) }
   }
-  async #read(enable, locked = false) {
+  async #read(enable, locked = false, itemId = null) {
     const generation = this.#generation,
-      read = ++this.#generationOfRead
-    const id = this.#cacheId
-    const { data } = await this.request('/v1/items')
+      read = itemId ? null : ++this.#generationOfRead
+    // A status check reads only the acknowledged item. A partial read
+    // must never replace the full offline snapshot or cancel a refresh.
+    const id = itemId ? null : this.#cacheId
+    const data = itemId ? [await this.request('/v1/items/'+itemId)] : (await this.request('/v1/items')).data
     const items = []
     for (const item of data) {
       if (generation !== this.#generation) throw Error('已锁定')

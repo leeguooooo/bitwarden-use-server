@@ -646,6 +646,19 @@ $('draftReview').onclick = guard(async () => {
       })
     })
     if (creation && !v.offline) {
+      if (status==='pending') {
+        const outcome=el('p')
+        outcome.setAttribute('role','status')
+        const check=button(t('draftCheckOnly'),async event=>{
+          if (!event.isTrusted || !active()) return
+          outcome.textContent=''
+          const result=await v.drafts().checkCreation(id,version)
+          if (!active() || !section.isConnected) return
+          const message={absent:'draftAbsent',matched:'draftMatched',different:'draftDifferent',inactive:'draftInactive'}
+          outcome.textContent=t(message[result])
+        })
+        section.append(check,outcome)
+      }
       section.append(action(status==='pending'?'draftRetry':'draftCreate',()=>v.drafts().apply(id,version)))
     }
     if (status==='new' && v.offline && v.canCreateOffline) {

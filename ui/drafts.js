@@ -132,6 +132,13 @@ export function localDrafts(vault, session, readOnline, createOnline) {
       if (!draft || draft.version!==version) throw conflict()
       return draft.after
     },
+    checkCreation:(id,version)=>serialize(async()=>{
+      if (vault.offline) throw conflict()
+      const {rows,check}=await read()
+      const row=unique(rows,id)
+      if (!row?.sent || row.version!==version) throw conflict()
+      return checkReceipt(row,check)
+    }),
     discard:(id,version)=>serialize(()=>discard(id,version)),
     async apply(id,version,revision,choices={}) {
       const decisions = {...choices}
@@ -169,6 +176,18 @@ export function localDrafts(vault, session, readOnline, createOnline) {
     if (old && reconcile(old,base).status!=='ready') throw conflict()
     await write([...rows.filter(r=>r.id!==item.id),draft])
   }
+  async function checkReceipt(row,check) {
+    if (!row.request || row.id!=='new:'+row.request || !/^[0-9a-f-]{36}$/.test(row.request)) throw conflict()
+    const receipt=await createOnline(row,true)
+    check()
+    if (receipt?.status==='inactive' || receipt?.status==='absent') return receipt.status
+    if (receipt?.status!=='active' || typeof receipt.id!=='string' || !/^[a-f0-9-]{36}$/.test(receipt.id)) throw conflict()
+    const saved=unique(await readOnline(receipt.id),receipt.id)
+    check()
+    if (!supported(saved)) throw conflict()
+    return saved.type===row.type && !saved.favorite && !saved.folderId && !saved.attachments?.length &&
+      [...keys,'secureNote'].every(k=>same(saved,row.after,k)) ? 'matched' : 'different'
+  }
   async function apply(id,version,revision,decisions) {
     if (vault.offline) throw conflict()
     const {rows,check} = await read()
@@ -186,6 +205,13 @@ export function localDrafts(vault, session, readOnline, createOnline) {
       const pending=await read()
       const row=unique(pending.rows,id)
       if (row?.version!==version || !row.sent) throw conflict()
+      if (draft.sent) {
+        const status=await checkReceipt(row,pending.check)
+        if (status==='matched') return discard(id,version)
+        if (status==='inactive') throw Error('条目已移出活动列表，未重新创建。')
+        if (status==='different') throw Error('线上条目已有改动，保留本机草稿。')
+        // Only an explicit absence, never a timeout or 404, permits retry.
+      }
       const receipt=await createOnline(row)
       pending.check()
       if (!receipt?.id) throw conflict()

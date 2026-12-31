@@ -348,8 +348,18 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   }
   const draftCreate=p.match(/^\/v1\/draft-items\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/)
   if (draftCreate) {
-    if (m!=='PUT') throw 405
     if (searchParams.size) throw 400
+    if (m==='GET') {
+      // Start at the authenticated owner so a revoked session cannot look
+      // like a missing receipt. Inactive items expose no identifier or data.
+      const result=await db.read(`SELECT r.request_id, e.id FROM owner o
+        LEFT JOIN draft_creations r ON r.owner_id=o.id AND r.request_id=?
+        LEFT JOIN entries e ON e.id=r.entry_id WHERE o.id=?`,draftCreate[1],u.id).first()
+      if (!result) throw 401
+      if (!result.request_id) return {status:'absent'}
+      return result.id ? {status:'active',id:result.id} : {status:'inactive'}
+    }
+    if (m!=='PUT') throw 405
     return changed(createDraftItem(db,u,draftCreate[1],JSON.parse(await body(req))))
   }
   const write = (...args) => changed(entries(db, u, ...args))

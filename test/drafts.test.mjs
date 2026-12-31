@@ -254,7 +254,18 @@ test('new offline item is encrypted, editable before approval and recovered exac
   lose.mock.restore()
   assert.equal((await queue.list([]))[0].status,'pending')
   assert.equal((await remote.list()).length,2)
+  const snapshot=records.get(cache)
+  const calls=t.mock.method(online,'request',original)
+  assert.equal(await queue.checkCreation(draft.id,draft.version),'matched')
+  assert.equal(records.get(cache),snapshot)
+  assert.equal((await queue.list([]))[0].status,'pending')
   await queue.apply(draft.id,draft.version)
+  assert.equal(calls.mock.callCount(),4)
+  for (const call of calls.mock.calls) {
+    assert.equal(call.arguments[1] ?? 'GET','GET')
+    assert.match(call.arguments[0],/^\/v1\/(draft-items|items)\/[a-f0-9-]{36}$/)
+  }
+  calls.mock.restore()
   const items=await remote.list()
   assert.equal(items.length,2)
   const created=items.find(row=>row.name===name)
@@ -272,7 +283,7 @@ test('concurrent draft creation uses one durable receipt, rolls back on failure 
   let payload
   const request=online.request.bind(online)
   t.mock.method(online,'request',async(...args)=>{
-    if (args[0].startsWith('/v1/draft-items/')) payload=structuredClone(args)
+    if (args[1]==='PUT' && args[0].startsWith('/v1/draft-items/')) payload=structuredClone(args)
     return request(...args)
   })
   db.exec("CREATE TRIGGER deny_draft BEFORE INSERT ON entries BEGIN SELECT RAISE(ABORT,'fixture'); END;")
@@ -280,13 +291,20 @@ test('concurrent draft creation uses one durable receipt, rolls back on failure 
   db.exec('DROP TRIGGER deny_draft')
   assert.equal(db.prepare('SELECT COUNT(*) n FROM draft_creations').get().n,0)
   assert.ok(payload)
+  assert.equal(await queue.checkCreation(draft.id,draft.version),'absent')
   const replies=await Promise.all(Array.from({length:4},()=>request(...payload)))
   assert.equal(new Set(replies.map(r=>r.id)).size,1)
   const rows=await remote.list()
   assert.equal(rows.length,2)
   const created=rows.find(row=>row.id===replies[0].id)
   assert.equal(created.name,'Offline note')
-  await remote.remove(created)
+  await remote.save({...created,notes:'another edit'})
+  assert.equal(await queue.checkCreation(draft.id,draft.version),'different')
+  await assert.rejects(queue.apply(draft.id,draft.version),/线上条目已有改动/)
+  const updated=(await remote.list()).find(item=>item.id===created.id)
+  assert.equal(updated.notes,'another edit')
+  await remote.remove(updated)
+  assert.equal(await queue.checkCreation(draft.id,draft.version),'inactive')
   await assert.rejects(queue.apply(draft.id,draft.version))
   assert.equal((await remote.list()).length,1)
   assert.equal((await queue.list([]))[0].status,'pending')
@@ -353,4 +371,62 @@ test('missing receipt migration cannot fall back to an ordinary POST',async t=>{
   assert.equal((await remote.list()).length,1)
   assert.equal((await queue.list([]))[0].status,'pending')
   assert.equal((await queue.inspect(draft.id,draft.version)).name,'Remain local')
+})
+
+test('lock during receipt check stops retry and does not discard or submit in a new session',async t=>{
+  const {off,online,remote,email,pass}=await setup(t)
+  await off.drafts().stage({name:'Review',type:2,secureNote:{type:0}})
+  const [draft]=await off.drafts().list([])
+  await online.unlock(email,pass)
+  const queue=online.drafts()
+  const original=online.request.bind(online)
+  const entered=Promise.withResolvers(), resume=Promise.withResolvers()
+  let puts=0
+  const observe=t.mock.method(online,'request',async(path,method,...args)=>{
+    if (path.startsWith('/v1/draft-items/')) {
+      if (method==='PUT') {
+        puts++
+        throw Error('before dispatch')
+      }
+      const result=await original(path,method,...args)
+      entered.resolve()
+      await resume.promise
+      return result
+    }
+    return original(path,method,...args)
+  })
+  await assert.rejects(queue.apply(draft.id,draft.version),/before dispatch/)
+  const retry=queue.apply(draft.id,draft.version)
+  await entered.promise
+  await online.lock()
+  await online.unlock(email,pass)
+  resume.resolve()
+  await assert.rejects(retry,/已锁定/)
+  assert.equal(puts,1)
+  assert.equal((await remote.list()).length,1)
+  observe.mock.restore()
+  const fresh=online.drafts()
+  assert.equal(await fresh.checkCreation(draft.id,draft.version),'absent')
+  await fresh.apply(draft.id,draft.version)
+  assert.equal((await remote.list()).length,2)
+  assert.deepEqual(await fresh.list([]),[])
+})
+
+test('failed receipt lookup never retries a write or clears the draft',async t=>{
+  const {off,online,email,pass}=await setup(t)
+  await off.drafts().stage({name:'Keep',type:2,secureNote:{type:0}})
+  await online.unlock(email,pass)
+  const queue=online.drafts()
+  const [draft]=await queue.list([])
+  let puts=0
+  const observe=t.mock.method(online,'request',async(_path,method)=>{
+    if (method==='PUT') puts++
+    throw Object.assign(Error('unavailable'),{httpStatus:404})
+  })
+  await assert.rejects(queue.apply(draft.id,draft.version))
+  await assert.rejects(queue.checkCreation(draft.id,draft.version))
+  await assert.rejects(queue.apply(draft.id,draft.version))
+  assert.equal(puts,1)
+  observe.mock.restore()
+  assert.equal((await queue.list([]))[0].status,'pending')
 })
