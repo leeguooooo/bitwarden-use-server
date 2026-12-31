@@ -278,7 +278,8 @@ async function main() {
   }
   if (cmd === 'server') return serverCommand(args[0], config.origin, { lang, ask, deploy })
   vault = new Vault(config.origin)
-  if (cmd !== 'machine') console.error(safe(config.email) + ' · ' + vault.origin)
+  if (cmd === 'activity') console.error(vault.origin)
+  else if (cmd !== 'machine') console.error(safe(config.email) + ' · ' + vault.origin)
   let pass = await ask(t('master'), true)
   await login(vault, config.email, pass, ask, t)
   if (['security', 'change-password', 'revoke-sessions', 'reset-access'].includes(cmd)) {
