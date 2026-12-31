@@ -18,7 +18,7 @@ try{
   for(const valid of [true,false]){
     const uri=valid?binding:binding.slice(0,-64)+'0'.repeat(64)
     await v.save({type:1,name:valid?'Test account':'Wrong certificate',login:{
-      username:valid?'fixture':'decoy',password:valid?'sample-only-764':'wrong',uris:[{uri,match:1}]}})
+      username:valid?'fixture':'decoy',password:valid?'sample-only-764':'wrong',totp:'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',uris:[{uri,match:1}]}})
   }
   if((await v.list()).length!==2)throw Error('Fixture not ready')
   writeFileSync('fixture.json',JSON.stringify({email,pass,server:FIXTURE_URL}),{flag:'wx',mode:0o600})

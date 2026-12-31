@@ -1,1 +1,1 @@
-export { candidates, validBinding } from '../../ui/android-policy.js'
+export { candidates, validBinding, codeChoice } from '../../ui/android-policy.js'

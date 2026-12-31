@@ -10,7 +10,7 @@ build="$ANDROID_HOME/build-tools/36.0.0"
 jar="$ANDROID_HOME/platforms/android-35/android.jar"
 cd "$(mktemp -d)"
 mkdir -p classes dex res/values generated
-echo '<resources><item type="id" name="login_password"/><item type="id" name="login_username"/></resources>' > res/values/ids.xml
+echo '<resources><item type="id" name="login_password"/><item type="id" name="login_username"/><item type="id" name="login_code"/></resources>' > res/values/ids.xml
 "$build/aapt2" compile --dir res -o fixture.zip
 "$build/aapt2" link -I "$jar" --manifest "$here/AndroidManifest.xml" --java generated -o test.apk fixture.zip
 javac --release 11 -cp "$jar" -d classes "$here/PreviewLogin.java" generated/org/example/keytomotest/R.java
@@ -73,5 +73,11 @@ if [[ "${TARGET:-}" == fill ]]; then
     adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
     adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
     exit 1
+  fi
+  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then
+    adb shell am force-stop org.example.keytomotest
+    wait_for_provider
+    adb shell am start -W -n org.example.keytomotest/.PreviewLogin --ez oneTime true
+    python3 -B "$here/fill.py" "$hash" --code
   fi
 fi

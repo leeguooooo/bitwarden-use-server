@@ -39,7 +39,7 @@ export function installAndroidProvider(project, source, ui) {
     copyFileSync(join(source, file), join(dest, file))
   }
   copyFileSync(join(ui, 'android-policy.js'), join(dest, 'policy.js'))
-  for (const file of ['personal-access.js', 'client.js', 'storage.js', 'crypto.js', 'offline.js', 'drafts.js']) {
+  for (const file of ['personal-access.js', 'totp.js', 'client.js', 'storage.js', 'crypto.js', 'offline.js', 'drafts.js']) {
     copyFileSync(join(ui, file), join(dest, file))
   }
   const gradle = join(project, 'app/build.gradle.kts')

@@ -30,10 +30,12 @@ import java.util.concurrent.atomic.AtomicReference
 private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val PAGE = "$ORIGIN/index.html"
 private const val TIMEOUT = 120_000L
-private val files = setOf("index.html", "picker.css", "picker.js", "policy.js", "personal-access.js",
+private val files = setOf("index.html", "picker.css", "picker.js", "policy.js", "personal-access.js", "totp.js",
     "client.js", "crypto.js", "offline.js", "drafts.js", "storage.js")
 
-private data class Target(val pkg: String, val binding: String, val user: AutofillId, val pass: AutofillId)
+private data class Target(val pkg: String, val binding: String, val user: AutofillId?, val credential: AutofillId) {
+    val oneTime: Boolean get() = user == null
+}
 private data class Ticket(val id: String, val target: Target, val deadline: Long)
 // No credentials, entered values, intents or AssistStructure are retained.
 private val pending = AtomicReference<Ticket?>(null)
@@ -47,12 +49,13 @@ private fun Context.binding(pkg: String): String? {
     return "keytomo-app://$pkg/sha256/$hash"
 }
 
-// Deliberately narrow: one window with exactly two native text inputs, both hinted.
+// One native login pair OR one explicitly hinted authenticator-code input.
 private fun Context.inspect(structure: AssistStructure): Target? {
     if (structure.windowNodeCount != 1) return null
     val pkg = structure.activityComponent?.packageName ?: return null
     var user: AutofillId? = null
     var pass: AutofillId? = null
+    var otp: AutofillId? = null
     var focused = false
     var remaining = 512
     fun visit(node: AssistStructure.ViewNode, visible: Boolean): Boolean {
@@ -68,6 +71,7 @@ private fun Context.inspect(structure: AssistStructure): Target? {
             val hints = node.autofillHints?.toSet() ?: return false
             val hint = when {
                 hints.isEmpty() -> return false
+                hints == setOf("2faAppOTPCode") -> "2faAppOTPCode"
                 hints.all { it == View.AUTOFILL_HINT_USERNAME || it == View.AUTOFILL_HINT_EMAIL_ADDRESS } ->
                     View.AUTOFILL_HINT_USERNAME
                 View.AUTOFILL_HINT_PASSWORD in hints &&
@@ -75,9 +79,16 @@ private fun Context.inspect(structure: AssistStructure): Target? {
                     View.AUTOFILL_HINT_PASSWORD
                 else -> return false
             }
-            if ((node.inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+            val kind = node.inputType and InputType.TYPE_MASK_CLASS
+            if (hint != "2faAppOTPCode" && kind != InputType.TYPE_CLASS_TEXT) return false
             val variation = node.inputType and InputType.TYPE_MASK_VARIATION
             when (hint) {
+                "2faAppOTPCode" -> {
+                    if (otp != null || !node.isFocused ||
+                        kind !in setOf(InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_NUMBER) ||
+                        variation != 0) return false
+                    otp = id
+                }
                 View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_EMAIL_ADDRESS -> {
                     if (user != null || variation !in setOf(InputType.TYPE_TEXT_VARIATION_NORMAL,
                             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)) return false
@@ -94,7 +105,12 @@ private fun Context.inspect(structure: AssistStructure): Target? {
         for (i in 0 until node.childCount) if (!visit(node.getChildAt(i), shown)) return false
         return true
     }
-    if (!visit(structure.getWindowNodeAt(0).rootViewNode, true) || !focused || user == pass) return null
+    if (!visit(structure.getWindowNodeAt(0).rootViewNode, true) || !focused) return null
+    otp?.let { code ->
+        if (user != null || pass != null) return null
+        return Target(pkg, binding(pkg) ?: return null, null, code)
+    }
+    if (user == pass) return null
     return Target(pkg, binding(pkg) ?: return null, user ?: return null, pass ?: return null)
 }
 
@@ -118,8 +134,9 @@ class KeyTomoService : AutofillService() {
             val intent = Intent(this, PickerActivity::class.java).setData(Uri.parse("keytomo-fill://request/" + ticket.id))
             val sender = PendingIntent.getActivity(this, 0, intent,
                 PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE)
-            val locked = Dataset.Builder(presentation(target.pkg)).setValue(target.user, null)
-                .setValue(target.pass, null).setAuthentication(sender.intentSender).build()
+            val offer = Dataset.Builder(presentation(target.pkg))
+            target.user?.let { offer.setValue(it, null) }
+            val locked = offer.setValue(target.credential, null).setAuthentication(sender.intentSender).build()
             FillResponse.Builder().addDataset(locked).build()
         }.getOrNull()
         if (!signal.isCanceled) callback.onSuccess(response)
@@ -130,6 +147,20 @@ class PickerActivity : Activity() {
     private val timer = Handler(Looper.getMainLooper())
     private var picker: WebView? = null
     private var dialog: AlertDialog? = null
+    private var challenge: String? = null
+    private var afterFocus: (() -> Unit)? = null
+
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused) dispatchApproval()
+    }
+
+    private fun dispatchApproval() {
+        if (!hasWindowFocus() || isFinishing) return
+        val send = afterFocus ?: return
+        afterFocus = null
+        runCatching { send() }.onFailure { finish() }
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(null)
@@ -184,24 +215,62 @@ class PickerActivity : Activity() {
                     assets.open("keytomo-picker/$file"))
             }
         }
-        WebViewCompat.addWebMessageListener(web, "keytomoChoice", setOf(ORIGIN)) { view, message, origin, main, _ ->
+        WebViewCompat.addWebMessageListener(web, "keytomoChoice", setOf(ORIGIN)) { view, message, origin, main, reply ->
             if (main && origin.toString().trimEnd('/') == ORIGIN && view === picker &&
                 view.url?.substringBefore('#') == PAGE && hasWindowFocus() && !isFinishing && dialog == null) {
-                runCatching { confirm(ticket, JSONObject(message.data ?: "")) }.onFailure { finish() }
+                runCatching {
+                    val result = JSONObject(message.data ?: "")
+                    if (challenge != null) deliverCode(ticket, result)
+                    else confirm(ticket, result) { nonce -> reply.postMessage(nonce) }
+                }.onFailure { finish() }
             }
         }
         setContentView(web)
-        web.loadUrl(PAGE + "#" + Uri.encode(ticket.target.binding))
+        val prefix = if (ticket.target.oneTime) "#otp:" else "#"
+        web.loadUrl(PAGE + prefix + Uri.encode(ticket.target.binding))
     }
 
-    private fun confirm(ticket: Ticket, result: JSONObject) {
+    private fun valid(ticket: Ticket): Boolean = !isFinishing &&
+        SystemClock.elapsedRealtime() < ticket.deadline &&
+        runCatching { binding(ticket.target.pkg) }.getOrNull() == ticket.target.binding
+
+    private fun deliverCode(ticket: Ticket, result: JSONObject) {
+        val nonce = requireNotNull(challenge)
+        challenge = null
+        require(ticket.target.oneTime && valid(ticket) && result.length() == 5 &&
+            result.get("binding") == ticket.target.binding && result.get("challenge") == nonce)
+        val code = result.get("code") as String
+        val generated = result.get("generated") as Long
+        val expires = result.get("expires") as Long
+        val now = System.currentTimeMillis()
+        require(code.matches(Regex("[0-9]{6,8}")) && generated in (now - 5000L)..now &&
+            expires in (now + 1001L)..(generated + 86400000L))
+        val dataset = Dataset.Builder(presentation(ticket.target.pkg))
+            .setValue(ticket.target.credential, AutofillValue.forText(code)).build()
+        complete(dataset)
+    }
+
+    private fun complete(dataset: Dataset) {
+        setResult(RESULT_OK, Intent()
+            .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset)
+            .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET, true))
+        finish()
+    }
+
+    private fun confirm(ticket: Ticket, result: JSONObject, reply: (String) -> Unit) {
         val target = ticket.target
-        require(result.getString("binding") == target.binding)
-        val user = result.getString("user")
-        val pass = result.getString("password")
-        require(user.isNotBlank() && pass.isNotEmpty() && user.length <= 256 &&
+        require(valid(ticket) && result.get("binding") == target.binding)
+        require(result.length() == (if (target.oneTime) 2 else 3))
+        val user = result.get("user") as String
+        val pass = if (target.oneTime) null else result.get("password") as String
+        require(user.isNotBlank() && (target.oneTime || !pass.isNullOrEmpty()) && user.length <= 256 &&
             user.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() })
-        val question = when (resources.configuration.locales[0].language) {
+        val lang = resources.configuration.locales[0].language
+        val question = if (target.oneTime) when (lang) {
+            "zh" -> "仅填入动态验证码？"
+            "ja" -> "認証コードのみを入力しますか？"
+            else -> "Fill only the authenticator code?"
+        } else when (lang) {
             "zh" -> "填入账号和密码？"
             "ja" -> "アカウントとパスワードを入力しますか？"
             else -> "Fill username and password?"
@@ -211,16 +280,22 @@ class PickerActivity : Activity() {
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (!isFinishing && SystemClock.elapsedRealtime() < ticket.deadline &&
-                    runCatching { binding(target.pkg) }.getOrNull() == target.binding) {
+                if (!valid(ticket)) {
+                    finish()
+                } else if (target.oneTime) {
+                    val nonce = UUID.randomUUID().toString()
+                    challenge = nonce
+                    afterFocus = {
+                        if (valid(ticket) && challenge == nonce) reply(nonce) else finish()
+                    }
+                    dialog = null
+                    picker?.post { dispatchApproval() }
+                } else {
                     val dataset = Dataset.Builder(presentation(target.pkg))
-                        .setValue(target.user, AutofillValue.forText(user))
-                        .setValue(target.pass, AutofillValue.forText(pass)).build()
-                    setResult(RESULT_OK, Intent()
-                        .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset)
-                        .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET, true))
+                        .setValue(requireNotNull(target.user), AutofillValue.forText(user))
+                        .setValue(target.credential, AutofillValue.forText(requireNotNull(pass))).build()
+                    complete(dataset)
                 }
-                finish()
             }.show()
         dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
@@ -232,6 +307,8 @@ class PickerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        afterFocus = null
+        challenge = null
         timer.removeCallbacksAndMessages(null)
         dialog?.dismiss()
         picker?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.destroy() }

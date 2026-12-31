@@ -10,6 +10,7 @@ from pathlib import Path
 
 assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
 assert os.environ['ANDROID_SERIAL'].startswith('emulator-')
+one_time = sys.argv[2:]==['--code']
 fixture = json.loads(Path('fixture.json').read_text())
 assert re.fullmatch(r'https://bwu-[0-9a-f]{16}\.leeguooooo\.workers\.dev',fixture['server'])
 target='org.example.keytomotest'
@@ -77,7 +78,16 @@ choice=find(lambda n:owned(n) and n.get('text')=='Test account · fixture','matc
 assert not any('decoy' in n.get('text','') for n in ui())
 tap(choice)
 find(lambda n:owned(n) and target in n.get('text','') and 'fixture' in n.get('text',''),'native confirmation')
+if one_time:
+    find(lambda n:owned(n) and n.get('text')=='Fill only the authenticator code?','code intent')
+    # Avoid confirming on a boundary. The target checks only the current window.
+    remaining=30-(int(adb('shell','date','+%s').strip())%30)
+    if remaining<6: time.sleep(remaining+0.3)
 tap(find(lambda n:owned(n) and n.get('resource-id')=='android:id/button1','approve fixture'))
+if one_time:
+    find(lambda n:n.get('package')==target and n.get('text')=='Test code matched','fill result',6)
+    print('Android authenticator code verified independently by the test app')
+    sys.exit(0)
 print('Confirmed the approved synthetic identity once',flush=True)
 find(lambda n:n.get('package')==target and n.get('text')=='Both test fields match','fill result',6)
 print('Android Autofill: signed target matched, wrong certificate excluded, both fields confirmed')

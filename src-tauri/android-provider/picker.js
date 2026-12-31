@@ -1,16 +1,20 @@
 import { Vault, endpoint } from './client.js'
-import { candidates, validBinding } from './policy.js'
+import { candidates, validBinding, codeChoice } from './policy.js'
 
 const ui = (id) => document.getElementById(id)
 const lang = navigator.language.split('-')[0]
 document.documentElement.lang = lang === 'zh' || lang === 'ja' ? lang : 'en'
 const copy = (en, zh, ja) => ({ zh, ja })[lang] || en
-const binding = decodeURIComponent(location.hash.slice(1))
+const fragment=location.hash.slice(1)
+const isCode=fragment.startsWith('otp:')
+const binding=decodeURIComponent(isCode ? fragment.slice(4) : fragment)
 if (!validBinding(binding) || window !== top || !isSecureContext || !window.keytomoChoice) {
   document.body.replaceChildren('KeyTomo · unavailable')
   throw Error('Unavailable')
 }
-ui('to').textContent = copy(
+ui('to').textContent = isCode ? copy(
+  'Fill an authenticator code in this app', '为此应用填入动态验证码', 'このアプリに認証コードを入力',
+) : copy(
   'Destination app and signing certificate',
   '目标应用和签名证书',
   '送信先アプリと署名証明書',
@@ -42,7 +46,7 @@ form.addEventListener('submit', async (event) => {
     if (!server.startsWith('https://') || server === location.origin) throw Error()
     vault = new Vault(server, null)
     await vault.unlock(ui('email').value.trim(), ui('pass').value, ui('code').value)
-    const matches = candidates(await vault.list(), binding)
+    const matches = candidates(await vault.list(), binding, isCode?'otp':'password')
     if (!matches.length) {
       ui('status').textContent = copy(
         'No account matches this app signature.',
@@ -58,7 +62,28 @@ form.addEventListener('submit', async (event) => {
       choice.dir = 'auto'
       choice.onclick = (event) => {
         if (!event.isTrusted || document.hidden || !document.hasFocus()) return
+        if (!choice.isConnected) return
         ui('accounts').replaceChildren()
+        if (isCode) {
+          const pending=codeChoice(item,binding)
+          const bridge=window.keytomoChoice
+          bridge.onmessage=async ({data})=>{
+            bridge.onmessage=null
+            try {
+              if (document.hidden || !document.hasFocus()) throw Error()
+              const response=await pending.approve(data)
+              if (document.hidden || !document.hasFocus()) throw Error()
+              bridge.postMessage(JSON.stringify(response))
+            } catch {
+              ui('status').textContent=copy(
+                'Code unavailable or expiring. Close and try again.',
+                '验证码不可用或即将过期，请关闭后重试。','認証コードが無効か期限間近です。閉じて再試行してください。',
+              )
+            }
+          }
+          bridge.postMessage(JSON.stringify(pending.request))
+          return
+        }
         window.keytomoChoice.postMessage(
           JSON.stringify({
             binding,

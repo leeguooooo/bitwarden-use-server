@@ -28,6 +28,10 @@ public class PreviewLogin extends Activity {
     LinearLayout column = new LinearLayout(this);
     column.setOrientation(LinearLayout.VERTICAL);
     column.setPadding(32, 160, 32, 32);
+    if (getIntent().getBooleanExtra("oneTime",false)) {
+      showCodeField(column);
+      return;
+    }
     EditText username = field(column, "Test username", View.AUTOFILL_HINT_USERNAME, 0);
     EditText password = field(column, "Test password", View.AUTOFILL_HINT_PASSWORD, InputType.TYPE_TEXT_VARIATION_PASSWORD);
     android.widget.TextView result = new android.widget.TextView(this);
@@ -66,6 +70,45 @@ public class PreviewLogin extends Activity {
         manager.requestAutofill(username);
       }
     }, 5000);
+  }
+  private void showCodeField(LinearLayout column) {
+    EditText code = field(column, "Authenticator", "2faAppOTPCode", 0);
+    code.setId(R.id.login_code);
+    code.setInputType(InputType.TYPE_CLASS_NUMBER);
+    android.widget.TextView status = new android.widget.TextView(this);
+    column.addView(status);
+    status.setText("Waiting for code");
+    code.addTextChangedListener(new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+      public void onTextChanged(CharSequence s,int start,int before,int count) {}
+      public void afterTextChanged(android.text.Editable text) {
+        status.setText(matchesCode(text) ? "Test code matched" : "Unexpected input observed");
+      }
+    });
+    setContentView(column);
+    code.setFocusableInTouchMode(true);
+    code.requestFocus();
+    AutofillManager manager=getSystemService(AutofillManager.class);
+    manager.registerCallback(new AutofillManager.AutofillCallback() {
+      @Override public void onAutofillEvent(View view,int event) {
+        if (event==AutofillManager.AutofillCallback.EVENT_INPUT_SHOWN) sawOffer=true;
+      }
+    });
+    code.postDelayed(()->{
+      if (!sawOffer && resumed && code.isFocused() && hasWindowFocus()) manager.requestAutofill(code);
+    },5000);
+  }
+  // Public RFC 6238 sample, local test only. No code or seed in logging.
+  private boolean matchesCode(CharSequence value) {
+    try {
+      javax.crypto.Mac h=javax.crypto.Mac.getInstance("HmacSHA1");
+      byte[] sample="12345678901234567890".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+      h.init(new javax.crypto.spec.SecretKeySpec(sample,"HmacSHA1"));
+      byte[] result=h.doFinal(java.nio.ByteBuffer.allocate(8).putLong(System.currentTimeMillis()/30000L).array());
+      int offset=result[result.length-1]&15;
+      int number=java.nio.ByteBuffer.wrap(result).getInt(offset)&0x7fffffff;
+      return String.format(java.util.Locale.ROOT,"%06d",number%1000000).contentEquals(value);
+    } catch (java.security.GeneralSecurityException ignored) { return false; }
   }
   private EditText field(LinearLayout parent, String hint, String purpose, int variation) {
     EditText input = new EditText(this);

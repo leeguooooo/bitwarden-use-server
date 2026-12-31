@@ -52,6 +52,14 @@ python3 -B test/android/verify_apk.py KeyTomo-1.0.0-android-arm64-preview.apk
 4. 在 KeyTomo 建立单独的测试登录项，在网址字段中粘贴核对过的完整绑定地址。格式为 `keytomo-app://org.example.app/sha256/<64位小写十六进制证书摘要>`。不自动为网站已有账号创建关联。
 5. 回到目标应用重新发起填充，输入自己的 HTTPS 密码库根地址、邮箱、主密码和已启用的第二因素。只有精确绑定的账号可以选择。再次核对包名和账号，确认后才交给系统填入。不会替你提交表单。
 
+## 单独填入动态验证码（开发分支）
+
+在登录项中同时保存验证器配置和目标应用的完整签名绑定。目标应用需要一个独立且已聚焦的原生单行输入框，明确使用 [AndroidX 的 2faAppOTPCode 提示](https://developer.android.com/reference/androidx/autofill/HintConstants#AUTOFILL_HINT_2FA_APP_OTP)。不会根据提示文字或应用名猜测，也不处理短信码、拆分数字框、网页或账号密码与验证码混在同一窗口的表单。
+
+从系统选择 KeyTomo，核对应用和签名后解锁，选择账号。在原生确认框核对包名和用户名，点确认后才请求本次动态验证码。系统只收到验证码字段。验证器种子不发给目标应用。距失效不足或等于一秒、切到后台、请求过期或目标签名改变时停止。请重新从输入框发起请求。
+
+验收脚本为新版 APK 准备了独立验证码表单。它在临时模拟器中用公开样例验证收到的数字，不打印码值。当前只验证了选择器脚本、绑定筛选和打包依赖；Android 原生编译、系统弹窗、实际填写和真机仍待验收。官网旧版 APK 没有此功能。
+
 ## 应用可见性
 
 从 Android 0.2.1 起，KeyTomo 声明可查询带 MAIN / LAUNCHER 入口的应用，以便系统发起自动填充时核对目标包名和签名证书。不会请求 QUERY_ALL_PACKAGES，不枚举应用列表，也不会把安装列表发给服务器。无法获取签名时，KeyTomo 不提供账号。
@@ -59,7 +67,7 @@ python3 -B test/android/verify_apk.py KeyTomo-1.0.0-android-arm64-preview.apk
 ## 保护范围
 
 - 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。
-- 仅接受单窗口、两个可见且用途明确的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确用途、多步登录或注册页会被跳过。缺少应用包可见性时不会请求全设备应用清单。
+- 密码填充仅接受单窗口、两个可见且用途明确的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确用途、注册页和没有独立验证码标记的多步页面会被跳过。缺少应用包可见性时不会请求全设备应用清单。
 - 不接受网站地址、域名推断、正则、部分路径或仅含包名的绑定。没有对网页实施 Digital Asset Links 互信校验，因此不向网页提供凭据。浏览器请使用单独的浏览器扩展。该密码填充服务不处理通行密钥或系统保存回调。Android 14 以上可另选下文的系统凭据提供方。
 - 账号选择页加载 APK 内的静态资源，使用项目现有登录和解密模块，不保存密码到磁盘，不复用主窗口会话。只在主帧的固定应用来源接收用户选择。结果使用 [Android 一次性数据集](https://developer.android.com/reference/android/view/autofill/AutofillManager#EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET)。填入后目标应用能够读取明文，因此绑定目标和输入服务器地址时须谨慎。
 

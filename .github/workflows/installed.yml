@@ -177,6 +177,11 @@ jobs:
             python3 -B test/android/upgrade.py
             exit 0
           fi
+          if [[ "$TARGET" == fill ]]; then
+            code=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging KeyTomo-*.apk | sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p")
+            [[ "$code" =~ ^[0-9]+$ ]]
+            if (( code > 1000000 )); then export TEST_AUTHENTICATOR_CODE=1; fi
+          fi
           adb install KeyTomo-*.apk
           adb shell am start -W -n com.leeguooooo.bwupreview/.MainActivity
           for _ in {1..15}; do
