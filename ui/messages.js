@@ -110,6 +110,8 @@ export const messages = {
   fieldPreserved: ['只读，保留原值', 'Read-only, kept intact', '読み取り専用・元の値を保持'],
   fieldError: ['请检查字段名和内容长度', 'Check the field name and value length', 'フィールド名と値の長さを確認してください'],
   duplicateWarning: ['同一文件夹有内容相同的条目，请核对。', 'Another item in the same folder has matching content. Check both entries.', '同じフォルダーに内容が一致する項目があります。確認してください。'],
+  patternWarning: ['密码由连续字符、键盘相邻字符或重复片段组成，建议换用随机密码。', 'This password follows a sequence, keyboard row or repeating pattern. Use a random password.', '連続した文字、キーボードの並び、または短い文字列の繰り返しです。ランダムなパスワードに変更してください。'],
+  historicalWarning: ['当前密码与库中保留的旧密码相同。请在对应网站换用全新的密码。', 'This password matches a saved past password. Set a new password on the website.', '保存された過去のパスワードと一致します。該当サイトで新しいパスワードに変更してください。'],
   predictableWarning: ['密码与账号相同或仅重复一个字符，请更换。', 'The password matches the username or repeats one character. Change it.', 'パスワードがアカウント名と同じか、1文字の繰り返しです。変更してください。'],
   httpWarning: ['含 HTTP 登录网址，请核对网站是否支持 HTTPS。', 'HTTP login URL. Check if the site supports HTTPS.', 'HTTP のログイン URL があります。HTTPS 対応を確認してください。'],
   dueWarning: ['银行卡本月到期', 'Card expires this month', '今月期限を迎えるカード'],

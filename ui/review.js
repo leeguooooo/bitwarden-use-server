@@ -15,17 +15,44 @@ function insecure(rule) {
   try { return new URL(rule.uri).protocol === 'http:' } catch { return false }
 }
 
+// Only compare histories already present in this personal, unlocked view.
+// Never fetch archived items, server snapshots or another account's records.
+function visibleLogin(item) {
+  return item.type === 1 && !item.organizationId && !item.deletedDate &&
+    !item.reprompt && item.viewPassword !== false
+}
+
+function predictablePattern(chars) {
+  if (chars.length < 6) return false
+  // A bounded number of comparisons per code point, including non-BMP text.
+  for (let width = 2; width <= 6 && width * 3 <= chars.length; width++) {
+    if (chars.length % width === 0 && chars.every((ch,i) => ch === chars[i % width])) return true
+  }
+  if (chars.length > 26) return false
+  const lower = chars.join('').toLowerCase()
+  const reverse = [...lower].reverse().join('')
+  return ['01234567890','abcdefghijklmnopqrstuvwxyz','qwertyuiop','asdfghjkl','zxcvbnm']
+    .some(row => row.includes(lower) || row.includes(reverse))
+}
+
 export function review(items, now = new Date()) {
-  const counts = new Map()
-  for (const { login } of items) {
-    const secret = login?.password
+  const counts = new Map(), previous = new Set()
+  for (const item of items) {
+    if (visibleLogin(item) && Array.isArray(item.passwordHistory)) {
+      for (const entry of item.passwordHistory) {
+        if (typeof entry?.password === 'string' && entry.password) previous.add(entry.password)
+      }
+    }
+    const secret = item.login?.password
     if (secret) counts.set(secret, (counts.get(secret) || 0) + 1)
   }
   const reused = new Set(),
     short = new Set()
   const duplicate = duplicateIds(items), predictable = new Set()
+  const pattern = new Set(), historical = new Set()
   const alerts = new Set(duplicate), http = new Set(), due = new Set(), expired = new Set()
-  for (const { id, login, card } of items) {
+  for (const item of items) {
+    const { id, login, card } = item
     if (Array.isArray(login?.uris) && login.uris.some(insecure)) {
       alerts.add(id)
       http.add(id)
@@ -37,15 +64,23 @@ export function review(items, now = new Date()) {
       else due.add(id)
     }
     const value = login?.password
-    if (!value) continue
-    if (typeof value === 'string' && (value === login.username || new Set(value).size === 1)) {
+    if (typeof value !== 'string' || !value) continue
+    const chars = [...value]
+    if (visibleLogin(item) && previous.has(value)) {
+      historical.add(id)
+      alerts.add(id)
+    }
+    if (value === login.username || chars.every(ch => ch === chars[0])) {
       predictable.add(id)
+      alerts.add(id)
+    } else if (predictablePattern(chars)) {
+      pattern.add(id)
       alerts.add(id)
     }
     if (counts.get(value) > 1) reused.add(id)
-    if ([...value].length < 12) short.add(id)
+    if (chars.length < 12) short.add(id)
   }
-  return { reused, short, alerts, http, due, expired, duplicate, predictable }
+  return { reused, short, alerts, http, due, expired, duplicate, predictable, pattern, historical }
 }
 
 // This curated catalogue is intentionally local. Account URLs are never used

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {fixture} from './local.mjs'
+import {messages} from '../ui/messages.js'
 import {Vault} from '../ui/client.js'
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
@@ -16,10 +17,10 @@ let stage='setup', outside=0
 try {
   await owner.setup(email,pass,env.SETUP)
   await owner.unlock(email,pass)
-  const password=crypto.randomUUID(), marker=crypto.randomUUID()
+  const password='aB21'.repeat(4), marker=crypto.randomUUID()
   await owner.save({name:'Guide fixture',type:1,login:{
     username:marker,password,uris:[{uri:'https://github.com/login?next='+marker}]}})
-  await owner.save({name:'Unrelated',type:1,login:{password,uris:[{uri:'https://github.com.example.invalid'}]}})
+  await owner.save({name:'Unrelated',type:1,passwordHistory:[{password,lastUsedDate:new Date(0).toISOString()}],login:{password:crypto.randomUUID(),uris:[{uri:'https://github.com.example.invalid'}]}})
   for (const locale of ['en-US','zh-CN','ja-JP']) {
     stage=locale
     const context=await browser.newContext({locale,viewport:{width:375,height:790}})
@@ -56,12 +57,19 @@ try {
     await page.waitForFunction(async()=>await navigator.clipboard.readText()==='https://docs.github.com/en/authentication/authenticating-with-a-passkey/managing-your-passkeys')
     await page.click('#guideRows section > button')
     await page.waitForSelector('#detail h2:has-text("Guide fixture")')
+    stage=locale+' review'
+    const detail=await page.innerText('#detail')
+    const lang=['zh-CN','en-US','ja-JP'].indexOf(locale)
+    for (const key of ['patternWarning','historicalWarning']) assert.ok(detail.includes(messages[key][lang]))
+    assert.ok(!detail.includes(password))
+    assert.equal(await page.textContent('[data-filter="alerts"] .badge'),'1')
     await page.click('#lock')
+    assert.equal(await page.textContent('#detail'),'')
     assert.equal(await page.textContent('#guideRows'),'')
     await context.close()
   }
   assert.equal(outside,0)
-  console.log('Three locales, guide selection, trusted copy and no external HTTP requests verified')
+  console.log('Three locales, local password alerts, guide selection, trusted copy and no external HTTP requests verified')
 } catch {
   console.error('Local guide regression failed at',stage)
   process.exitCode=1

@@ -98,3 +98,32 @@ test('site recommendations reject malformed, mismatched, disabled and protected 
   row.login.uris=['gitlab.com','dash.cloudflare.com','account.microsoft.com','www.dropbox.com'].map(host=>({uri:'https://'+host}))
   assert.deepEqual(signInOptions(row).map(o=>o.service).sort(),['Cloudflare','Dropbox','Dropbox','GitLab','GitLab','Microsoft'])
 })
+
+test('pattern warnings cover entire sequences and repeated blocks without substring guesses', () => {
+  const passwords = [
+    '1234567890','zyxwvutsrqpo','QwErTyUiOp','lkjhgfdsa','abcDabcDabcD','🐋日🐋日🐋日',
+    'random-1234567890','abcDabcD','keyboard-abc','12345','abbabbabX','🦊'.repeat(12),
+  ]
+  const report = review(passwords.map((password,id)=>({type:1,id,login:{password}})))
+  assert.deepEqual([...report.pattern],[0,1,2,3,4,5])
+  assert.deepEqual([...report.predictable],[11])
+  assert.deepEqual([...report.alerts],[0,1,2,3,4,5,11])
+})
+
+test('local history comparison is exact, restricted to visible personal logins and returns only IDs', () => {
+  const old = 'synthetic-Past-201!'
+  const current = {type:1,id:'current',login:{password:old}}
+  const prior = {type:1,id:'prior',login:{password:'synthetic-Now-04!'},passwordHistory:[null,{password:old}]}
+  const report = review([current,prior])
+  assert.deepEqual([...report.historical],['current'])
+  assert.deepEqual([...report.alerts],['current'])
+  assert.equal(report.reused.size,0)
+  for (const set of Object.values(report)) for (const id of set) assert.equal(id,'current')
+  assert.equal(review([current]).historical.size,0)
+  assert.equal(review([{...current,passwordHistory:prior.passwordHistory}]).historical.size,1)
+  assert.equal(review([{...current,login:{password:old.toLowerCase()}},prior]).historical.size,0)
+  for (const hidden of [{reprompt:1},{organizationId:'org'},{deletedDate:'past'},{viewPassword:false},{type:2}]) {
+    assert.equal(review([current,{...prior,...hidden}]).historical.size,0)
+    assert.equal(review([{...current,...hidden},prior]).historical.size,0)
+  }
+})
