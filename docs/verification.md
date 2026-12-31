@@ -1,5 +1,10 @@
 # KeyTomo 验证记录
 
+## 候选版之后的恢复与诊断测试 · 2026-12-31
+
+- [e0e72be](https://github.com/leeguooooo/bitwarden-use-server/tree/e0e72bef453075a6c0d53c2ba86661b7d4725bff) 在远端隔离目录运行 370 项 Node 测试，全部通过，无跳过。Wrangler 本地 D1 另验证大文件与同名附件、中断、丢失响应和读回核验。内存整库恢复演练覆盖任务、机器授权和恢复通知，核对未完成上传不恢复、旧回执不能改写历史。
+- [bfd38bb](https://github.com/leeguooooo/bitwarden-use-server/tree/bfd38bba9fa58eccaf2b592919a7c25a9e681869) 另跑 11 项 Cloudflare 相关测试。以三种语言核对回环服务的部署标识一致提示。常驻服务器诊断只读公开配置和匿名拒绝，确认旧服务未提供响应标识头时仅报告基础检查通过。此 CLI 变更不在 0.5.0-preview.1 草稿中。
+
 ## 0.5.0-preview.1 私有草稿 · 2026-12-31
 
 [候选源码 5aa5035](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837) 由远端 macOS ARM64 隔离目录构建，代表本轮验收时的版本。尚未正式发版或升级公网服务。原生客户端仅使用候选提交中的构建输入，在隔离目录比对 ui、src-tauri、package.json 与打包脚本的 Git 对象标识。构建机使用 Xcode 27.2、Rust 1.101.0，签名和公证在独立签名机完成。
