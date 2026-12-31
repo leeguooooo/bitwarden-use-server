@@ -11,6 +11,12 @@
 - [桌面安装器](https://github.com/leeguooooo/keytomo-server/actions/runs/52903884074)验证 Linux Debian 与 Windows NSIS 的构建、安装和启动。该任务使用 check-only，未上传安装器。
 - [Android ARM64](https://github.com/leeguooooo/keytomo-server/actions/runs/52905604889) 的未签名产物从 CI 下载后核对工作流、提交、外层摘要和 APK 摘要。使用本机预览证书签名。包名、版本 1.0.1、版本码 1000001、合并清单、ARM64 库、11 个自动填充资源文件和证书指纹已核验。上传草稿后重新下载，签名 APK 和独立摘要文件逐字节一致。另一次远端本机构建不用于草稿。
 - [iOS 首轮产物](https://github.com/leeguooooo/keytomo-server/actions/runs/52903681278)的主程序和扩展均使用 iOS 18.5 SDK，未送签或上传。后续构建改用 macOS 26，并检查 Xcode、Info.plist 和 Mach-O 中的 SDK 版本。
+- [iOS 1.0（6）](https://github.com/leeguooooo/keytomo-server/actions/runs/52906442546) 从 bf8ef82 单独构建，使用 iOS 26.5 SDK。主程序和自动填充扩展通过分发签名与权限校验，App Store Connect 已处理为 VALID。构建检查与 TestFlight 分发、真机验收分别记录。
+- [Safari](https://github.com/leeguooooo/keytomo-server/actions/runs/52906884130) 的 macOS 和 iOS 容器均通过未签名构建及嵌入扩展检查，尚未验证从商店安装。
+- [旧版 bwu 互通](https://github.com/leeguooooo/keytomo-server/actions/runs/52906655313) 用隔离的合成账号验证 bwu 0.12.9、官方 Bitwarden CLI 和候选服务端的交替编辑、附件下载与过期写入拒绝。
+- [Android 全新安装](https://github.com/leeguooooo/keytomo-server/actions/runs/52908131382) 在 API 35 模拟器上验证已签名 APK 的登录页和系统自动填充入口。
+- [Android 覆盖升级](https://github.com/leeguooooo/keytomo-server/actions/runs/52911210508) 在隔离模拟器上安装 1000000 版，切换日语并强制停止，重开确认后使用 `adb install -r` 升至 1000001 版。应用 UID、首次安装时间和日文登录页均保留。本项未写入密码库。
+- [Android 系统填充](https://github.com/leeguooooo/keytomo-server/actions/runs/52911432405) 未通过。临时合成库中，选择器显示了预期的应用签名和匹配账号，未显示证书不符的测试条目。点选后测试应用回到前台，未观察到原生确认框，未验证密码填入，动态验证码阶段未执行。已清理测试凭据和临时云资源。
 
 
 ## 公开命令行与离线条目兼容性 · 2026-12-31
