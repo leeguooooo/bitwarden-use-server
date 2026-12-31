@@ -35,6 +35,9 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 - Add a section heading or related item under Custom field. Open the target to see incoming links. Headings are visible after unlock, so keep secrets out of them. Relationships only navigate this vault and grant no access.
 - Edit text, hidden text, checkboxes and tags under Custom field. Tags are visible after unlock. Imported 1Password text tags work too.
 - Search with `tag:"Work/Project A" type:login is:favorite`. Parent tags include children. Try `title:`, `user:`, `has:file` and the types `note`, `card`, `identity` or `ssh`.
+- Open **Filter and sort** beside search to preview the result count for a host, item type, tag, username, filename, one-time code or update date. Reset clears panel criteria while keeping the current folder and sidebar selection. Locking clears the search.
+- Try `keytomo search 'site:example.org has:otp -tag:Archived sort:recent'`. The host must match exactly. Use `file:"Project A"` for filenames or `is:untagged` for untagged items. Dates are UTC. `after:2026-01-01 before:2026-02-01` includes all of January and excludes February 1.
+- Plain keywords search names, login usernames, website addresses and app IDs. URL credentials, query parameters, fragments, file contents, passwords, one-time code seeds and private notes are excluded. Keep secrets out of shell history.
 - In the development build, choose Sign-in options in Settings or run `keytomo review --options`. [Guides](docs/sign-in-options.md) match saved sites locally. KeyTomo cannot tell whether another authenticator is already configured.
 - Alerts and `keytomo review` check HTTP URLs and expiring or expired cards locally without contacting sites. The [team preview](docs/team-audit.md) only shows fictional data. Older store builds do not include these changes.
 

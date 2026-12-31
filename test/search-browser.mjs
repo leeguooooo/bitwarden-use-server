@@ -37,7 +37,9 @@ try {
     assert.equal(await page.textContent('#searchHeading'),heading)
     assert.equal(await field('user').inputValue(),'Demo')
     assert.equal(await field('rest').inputValue(),'-type:note')
-    assert.ok(await page.locator('#searchPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await page.locator('#searchPanel').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
+    assert.ok(await page.locator('#searchPanel').evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+      (innerWidth>520 || Math.abs(el.getBoundingClientRect().width-innerWidth)<2)))
     await field('site').fill('https://example.test/')
     assert.ok(await page.isDisabled('#applySearch'))
     await field('site').fill('example.test')
@@ -72,6 +74,7 @@ try {
     await page.waitForSelector('#searchPanel',{state:'hidden'})
     assert.equal(await field('title').inputValue(),'')
     assert.equal(await page.inputValue('#query'),'')
+    assert.equal(await page.locator('#searchOptions.filtered').count(),0)
     assert.equal(await field('tag').locator('option').count(),0)
     assert.ok(!await page.evaluate(()=>JSON.stringify(localStorage).includes('session-only-search')))
     assert.deepEqual(errors,[])

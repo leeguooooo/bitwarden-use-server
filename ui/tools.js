@@ -139,7 +139,7 @@ function searchMatcher(raw) {
   }
   return exclude?(i,links)=>!test(i,links):test
 }
-export function search(items, query, website) {
+export function search(items, query, website, {sort=true}={}) {
   let order
   const matchers=[]
   let needLinks=false
@@ -155,6 +155,7 @@ export function search(items, query, website) {
     const plain=needLinks?fold([i.name,i.login?.username,...links.map(link=>link.text)].join(' ')):''
     return matchers.every(match=>match(i,links,plain))
   })
+  if (!sort) return results
   const dateOrder=(a,b)=>{
     const left=Date.parse(a.revisionDate),right=Date.parse(b.revisionDate)
     if (!Number.isFinite(left) || !Number.isFinite(right))

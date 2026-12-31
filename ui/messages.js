@@ -4,6 +4,7 @@ export const messages = {
   filterReset: ['重置','Reset','リセット'],
   filterKeywords: ['关键词或其他条件','Keywords or other filters','キーワード・追加条件'],
   filterKind: ['条目类型','Item type','項目の種類'],
+  filterTag: ['标签','Tag','タグ'],
   filterEveryTag: ['全部标签','All tags','すべてのタグ'],
   filterWebsite: ['网站域名','Exact host','ホスト名（完全一致）'],
   filterFilename: ['附件名','Attachment name','添付ファイル名'],

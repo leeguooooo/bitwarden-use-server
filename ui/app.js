@@ -196,6 +196,7 @@ function resetTimer() {
 let sessionCheck, sessionEpoch = 0
 function lock(automatic = false) {
   clearSearchPanel()
+  $('searchOptions').classList.remove('filtered')
   clearTags()
   clearDraftView()
   $('guideRows').replaceChildren()
@@ -764,17 +765,17 @@ $('confirm').addEventListener('close', () => {
   $('yes').textContent = t('confirm')
 })
 $('refresh').onclick = guard(refresh)
-function visibleItems(query) {
+function visibleItems(query,countOnly=false) {
   const folder = $('folderFilter').value
   const subset = folder ? items.filter((i) => (i.folderId || '-') === folder) : items
-  return search(subset, query, page).filter(
+  return search(subset, query, page,{sort:!countOnly}).filter(
     (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
   )
 }
 const clearSearchPanel=installSearchPanel({
   active:()=>!!vault && !$('vault').hidden,
   items:()=>items,
-  count:query=>visibleItems(query).length,
+  count:query=>visibleItems(query,true).length,
   apply:query=>{
     $('query').value=query
     $('rows').scrollTop=0
