@@ -68,3 +68,18 @@ KEYTOMO_IOS_AUTOFILL=1 KEYTOMO_IOS_PASSKEYS=1 node scripts/native-package.mjs io
 - 扩展将网站和账号等索引信息保存到本机钥匙串，并尝试向系统凭据目录登记，以便系统显示候选项。不会将通行密钥写入远程密码库。目前没有设备端的通行密钥管理和迁移界面。需要撤销时先在网站的安全设置中删除对应登录凭据；网站拒绝注册后，本机可能保留无效候选项。
 - 使用 [WebAuthn](https://www.w3.org/TR/webauthn-3/) 的 none 证明、零签名计数器及设备绑定标志。不支持同步备份、自动升级、第三方导入、企业证明和大对象扩展。启用能力的键名见 [ProvidesPasskeys](https://developer.apple.com/documentation/bundleresources/information-property-list/nsextension/nsextensionattributes/ascredentialproviderextensioncapabilities/providespasskeys)。
 - `node test/ios-native.mjs` 包含合成字节布局、RP 范围和允许列表检查。测试不调用真实的注册或签名流程。还需通过已签名设备验收系统选取、取消、凭据排除、同站多账号和网站端实际验证。
+
+## TestFlight 分发前核对
+
+在签名机上确认 App Store Connect 中的应用、版本、构建号和目标测试组。先完成 App Store 分发导出，再把导出的真机 IPA 解压到全新目录检查。不要对未签名的模拟器包执行分发步骤。
+
+```sh
+python3 -B test/ios-distribution-test.py
+ditto -x -k "$IPA" "$CHECK_DIR"
+python3 -B test/ios-distribution.py "$CHECK_DIR/Payload/KeyTomo.app" \
+  --team "$APPLE_TEAM_ID" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER"
+```
+
+检查程序同时核对主应用和凭据扩展的版本、ARM64 真机平台、签名完整性、应用标识、团队、描述文件有效时间和签名证书。两者都必须允许 AutoFill 和 Beta 分发，禁用调试权限。意外新增的签名权限需要先核对用途。检查程序仅在临时目录读取公钥证书，不导出私钥。
+
+上传前再通过 Apple 的构建校验。上传完成后检查处理状态、出口合规答复、测试组分配及内部测试状态。分组可用与已在用户手机安装是不同的验收项。应用商店审核单独进行。参考 [Apple 的 TestFlight 内部测试说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)和[构建合规信息说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/)。

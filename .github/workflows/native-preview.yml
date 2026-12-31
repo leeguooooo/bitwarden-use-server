@@ -46,6 +46,7 @@ jobs:
           command -v xcodegen || brew install xcodegen
           command -v pod || brew install cocoapods
           xcodebuild -version
+          python3 -B test/ios-distribution-test.py
           node test/ios-native.mjs
       - name: Android prerequisites
         if: matrix.platform == 'android'
