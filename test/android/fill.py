@@ -27,11 +27,13 @@ target='org.example.keytomotest'
 picker='com.leeguooooo.bwupreview'
 def adb(*args):
     return subprocess.check_output(['adb',*args],text=True, timeout=20)
+frame_info = {}
 def ui(*, windows=False):
     if windows:
         return snapshot(adb, windows=True)
     result = adb('shell','am','instrument','-w','-r','-e','label','picker','org.example.ktobserve/.Observe')
     assert 'INSTRUMENTATION_CODE: 0' in result
+    frame_info.update(re.findall(r'^INSTRUMENTATION_RESULT: (missing|hiddenFields)=(\d+)$', result, re.M))
     encoded = re.findall(r'^INSTRUMENTATION_RESULT: tree=([A-Za-z0-9+/=]+)$', result, re.M)
     assert len(encoded) == 1
     elements = list(ET.fromstring(base64.b64decode(encoded[0], validate=True)).iter('node'))
@@ -111,11 +113,18 @@ def focus_field(key):
             return
         matches = [n for n in fields if by_id(key)(n)]
         assert any(owned(n) and n.get('class')=='android.webkit.WebView' for n in nodes)
-        if len(matches)==1 and attempt%2==0:
+        if not matches and fields:
+            # The WebView sometimes omits one input from the accessibility
+            # tree. Scroll slightly to refresh it; TAB would skip the input.
+            start,end = ('700','560') if attempt%2==0 else ('560','700')
+            adb('shell','input','swipe','500',start,'500',end,'300')
+            time.sleep(.5)
+        elif len(matches)==1 and attempt%2==0:
             tap(matches[0])
         else:
             adb('shell','input','keyevent','TAB')
             time.sleep(.35)
+    print('Incomplete frame',frame_info)
     print('Fields and focus',[(n.get('resource-id'),n.get('focused'),n.get('bounds')) for n in fields])
     raise AssertionError('Could not confirm focus on '+key)
 

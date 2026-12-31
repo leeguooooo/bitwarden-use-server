@@ -11,6 +11,8 @@ final class PickerTree {
     private StringBuilder xml;
     private int count;
     private int fields;
+    private int missing;
+    private int hiddenFields;
 
     Bundle read(UiAutomation ui) {
         int previous = -1;
@@ -18,6 +20,8 @@ final class PickerTree {
             xml = new StringBuilder("<hierarchy>");
             count = 0;
             fields = 0;
+            missing = 0;
+            hiddenFields = 0;
             // On the API 35 test image an incomplete WebView subtree can
             // remain cached even after refreshing its root. Read each child
             // synchronously and do not carry virtual nodes across frames.
@@ -25,12 +29,16 @@ final class PickerTree {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null && root.refresh()) walk(root);
             // Chromium can publish the heading before any of the inputs.
-            if (count > 5 && count == previous && (fields == 4 || i >= 2)) break;
+            // A child that is announced but unreadable means a partial frame:
+            // keep reading instead of reporting a form without that input.
+            if (count > 5 && count == previous && (fields == 4 || (i >= 2 && missing == 0))) break;
             previous = count;
             android.os.SystemClock.sleep(250);
         }
         Bundle out = new Bundle();
         byte[] data = xml.append("</hierarchy>").toString().getBytes(StandardCharsets.UTF_8);
+        out.putInt("missing", missing);
+        out.putInt("hiddenFields", hiddenFields);
         out.putString("tree", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP));
         return out;
     }
@@ -39,6 +47,7 @@ final class PickerTree {
         if (node == null) return;
         boolean include = node.isVisibleToUser() &&
             "com.leeguooooo.bwupreview".equals(String.valueOf(node.getPackageName()));
+        if (!include && "android.widget.EditText".equals(String.valueOf(node.getClassName()))) hiddenFields++;
         if (include) {
             count++;
             if ("android.widget.EditText".equals(String.valueOf(node.getClassName()))) fields++;
@@ -53,7 +62,11 @@ final class PickerTree {
             attr("bounds", bounds.toShortString());
             xml.append(">");
         }
-        for (int i = 0; i < node.getChildCount(); i++) walk(node.getChild(i, 0));
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i, 0);
+            if (child == null) missing++;
+            walk(child);
+        }
         if (include) xml.append("</node>");
     }
 
