@@ -116,6 +116,8 @@ Each command prompts for the master password. The CLI masks passwords unless you
 
 The [one-use recovery file](docs/account-recovery-design.md) is a local development drill only. Hosted vaults cannot use it. Keep an independent [encrypted backup](BACKUP.md). Never send a recovery file to support or an AI assistant.
 
+Run `keytomo activity --failures` for up to seven days of rejected account/password and second-factor requests. Counts are grouped into 15-minute intervals and capped at 64+ per category.
+
 Use Account security → Sign-in and security history or `keytomo activity` to review up to 500 successful events. Check for gaps when exporting with `--after 120 --json`. [Scope and limitations](docs/devices.md)
 
 Use Account security to change your master password, end all sessions or enroll an independent TOTP authenticator. Keep all eight single-use recovery codes offline. Each code still requires the master password. After using a recovery code, you have five minutes to turn off two-step login with the master password.
