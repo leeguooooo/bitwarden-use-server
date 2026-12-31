@@ -60,10 +60,11 @@ const kt=readFileSync(src,'utf8').split('\n').map((line,i)=>{
 }).join('\n').replace('}.getOrNull()\n        if (!signal', '}.onFailure { android.util.Log.i("KeyTomoProbe",it.javaClass.name) }.getOrNull()\n        if (!signal')
 // Record only control flow and source line numbers in the throwaway debug build.
 writeFileSync(src,kt
+ .replace('callback.onSuccess(null)', 'android.util.Log.i("ProbeFlow","ignored picker"); callback.onSuccess(null)')
  .replace('requests.begin(id, deadline)', 'android.util.Log.i("ProbeFlow","request"); requests.begin(id, deadline)')
  .replace('signal.setOnCancelListener {', 'signal.setOnCancelListener { android.util.Log.i("ProbeFlow","cancel");')
  .replace('val result = JSONObject(message.data', 'android.util.Log.i("ProbeFlow","bridge"); val result = JSONObject(message.data')
- .replace('}.onFailure { finish() }', '}.onFailure { e -> android.util.Log.i("ProbeFlow","failed "+e.javaClass.simpleName+" line "+e.stackTrace.firstOrNull { it.fileName=="Provider.kt" }?.lineNumber); finish() }')
+ .replaceAll('}.onFailure { finish() }', '}.onFailure { e -> android.util.Log.i("ProbeFlow","failed "+e.javaClass.simpleName+" line "+e.stackTrace.firstOrNull { it.fileName=="Provider.kt" }?.lineNumber); finish() }')
  .replace('dialog = AlertDialog.Builder', 'android.util.Log.i("ProbeFlow","confirm"); dialog = AlertDialog.Builder')
  .replace('override fun onStop() {', 'override fun onStop() { android.util.Log.i("ProbeFlow","stop");'))
 writeFileSync(root+'/app/src/main/assets/keytomo-picker/client.js',readFileSync('test/android/probe-client.js'))

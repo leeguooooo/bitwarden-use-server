@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
 import android.app.assist.AssistStructure
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -123,13 +124,21 @@ class KeyTomoService : AutofillService() {
 
     override fun onFillRequest(request: FillRequest, signal: CancellationSignal, callback: FillCallback) {
         if (signal.isCanceled) return
+        // WebView can request Autofill while the user unlocks this very picker.
+        // Decline before replacing the originating application's one-shot ticket.
+        // Every other request still supersedes it, including unsupported forms.
+        val structure = request.fillContexts.lastOrNull()?.structure
+        if (structure?.activityComponent == ComponentName(this, PickerActivity::class.java)) {
+            callback.onSuccess(null)
+            return
+        }
         val id = UUID.randomUUID().toString()
         val deadline = SystemClock.elapsedRealtime() + TIMEOUT
         requests.begin(id, deadline)
         signal.setOnCancelListener { requests.cancel(id) }
         val response = runCatching {
             if (Build.VERSION.SDK_INT < 31) return@runCatching null
-            val target = inspect(request.fillContexts.last().structure) ?: return@runCatching null
+            val target = inspect(structure ?: return@runCatching null) ?: return@runCatching null
             val ticket = Ticket(id, target, deadline)
             if (!requests.offer(id, ticket, SystemClock.elapsedRealtime())) return@runCatching null
             // Mutable only for the framework's EXTRA_ASSIST_STRUCTURE. The component and

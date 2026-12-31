@@ -89,6 +89,7 @@ test('generated project provider has private one-use picker and protected servic
   const kt = source('java/dev/keytomo/autofill/Provider.kt')
   assert.equal(source('java/dev/keytomo/autofill/FillRequests.java'),
     readFileSync('src-tauri/android-provider/FillRequests.java','utf8'))
+  assert.match(kt,/if \(structure\?\.activityComponent == ComponentName\(this, PickerActivity::class\.java\)\) \{\s*callback\.onSuccess\(null\)\s*return\s*\}\s*val id = UUID\.randomUUID\(\)\.toString\(\)\s*val deadline[^\n]*\s*requests\.begin\(id, deadline\)/)
   assert.match(kt,/setOnCancelListener \{ requests\.cancel\(id\) \}/)
   assert.match(kt,/requests\.claim\(intent\.data\?\.lastPathSegment/)
   assert.match(kt,/onStop\(\) \{\s*revoke\(\)/)

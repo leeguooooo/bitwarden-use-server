@@ -90,16 +90,28 @@ for node in ui():
             assert node.get('text','').strip()==fixture[key],key+' text mismatch'
             print(key,'input verified')
 tap(find(lambda n:by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts'),'unlock',scroll=True))
-choice=find(lambda n:owned(n) and n.get('text')=='Test account · fixture','matching account',6)
-assert not any('decoy' in n.get('text','') for n in ui())
-tap(choice)
-find(lambda n:owned(n) and target in n.get('text','') and 'fixture' in n.get('text',''),'native confirmation')
+def selected_account(n):
+    return owned(n) and n.get('text') == 'Test account · fixture'
+
+find(selected_account, 'matching account', 6)
+accounts = ui()
+assert not any('decoy' in n.get('text','') for n in accounts)
+choices = [n for n in accounts if selected_account(n)]
+assert len(choices) == 1
+tap(choices[0])
+question = 'Fill only the authenticator code?' if one_time else 'Fill username and password?'
+find(lambda n: owned(n) and n.get('text') == question, 'native confirmation')
 if one_time:
-    find(lambda n:owned(n) and n.get('text')=='Fill only the authenticator code?','code intent')
     # Avoid confirming on a boundary. The target checks only the current window.
     remaining=30-(int(adb('shell','date','+%s').strip())%30)
     if remaining<6: time.sleep(remaining+0.3)
-tap(find(lambda n:owned(n) and n.get('resource-id')=='android:id/button1','approve fixture'))
+# Recheck action, target, identity and button in the same frame after waiting.
+dialog = [node for node in ui() if owned(node)]
+assert sum(n.get('text') == question for n in dialog) == 1, 'Unexpected confirmation action'
+assert sum(n.get('text','').splitlines() == [target, '', 'fixture'] for n in dialog) == 1, 'Unexpected recipient'
+approve = [n for n in dialog if n.get('resource-id') == 'android:id/button1']
+assert len(approve) == 1, 'Ambiguous confirmation control'
+tap(approve[0])
 if one_time:
     find(lambda n:n.get('package')==target and n.get('text')=='Test code matched','fill result',6)
     print('Android authenticator code verified independently by the test app')
