@@ -42,6 +42,8 @@ npm run deploy -- --apply
 
 `keytomo server status` 读取当前地址的协议及初始化状态。`keytomo server doctor` 还会检查 API 与登录地址是否指向同一服务、未登录的同步请求是否被拒绝、响应是否禁止缓存。这两条命令不读取条目、不提交主密码，不需要 Cloudflare 登录。
 
+开发分支的 `doctor` 对 `/v1/info`、`/api/config` 和匿名 `/api/sync` 检查 `Cache-Control: no-store` 指令。三个响应都没有部署标识头时只报告基础检查通过，兼容早期服务。只要任一接口提供标识头，就要求三个标识头与公开部署标识全部一致。缺少部分标识、值不一致或响应可被缓存时停止升级。请等部署完成，检查代理配置并重新运行诊断。标识一致仅反映本轮访问的接口，不能证明所有节点已切换或账户已经初始化。
+
 ```sh
 keytomo server status
 keytomo server doctor

@@ -114,6 +114,7 @@ test('upgrade pins the active Worker, account and database, and does not send se
       url.endsWith('/info')
         ? { protocol: 1, registration: false }
         : { environment: { api: origin + '/api', identity: origin + '/identity' } },
+      {headers:{'cache-control':'no-store'}},
     )
   }
   const deps = {
@@ -264,4 +265,48 @@ test('new hostname can settle after a minute without repeating the deployment or
   const outage=async()=>{elapsed+=5000;throw new Error('offline')}
   await assert.rejects(probe(origin,deployment,{wait,now,request:outage}))
   assert.ok(elapsed<=120_000)
+})
+
+test('doctor separates legacy service checks from rollout consistency and rejects mixed or cacheable responses',async()=>{
+  const origin='https://vault.example.test',mark='1'.repeat(32),other='2'.repeat(32)
+  const paths=['/v1/info','/api/config','/api/sync']
+  const command=async(markers,cacheIndex=-1,lang='en')=>{
+    const lines=[],calls=[]
+    const request=async(url,opts)=>{
+      assert.equal(opts.credentials,'omit')
+      assert.equal(opts.redirect,'error')
+      assert.equal(opts.cache,'no-store')
+      assert.equal(opts.headers,undefined)
+      const i=calls.length
+      assert.equal(url,origin+paths[i])
+      calls.push(url)
+      const headers={'cache-control':i===cacheIndex?'x-no-store, public':'private, No-Store'}
+      if (markers[i]!==null) headers['x-keytomo-deployment']=markers[i]
+      if (i===2) return new Response('sensitive fixture',{status:401,headers})
+      return Response.json(i===0 ? {protocol:1,registration:false,deployment:mark} :
+        {environment:{api:origin+'/api',identity:origin+'/identity'}},{headers})
+    }
+    try {
+      await serverCommand('doctor',origin,{request,lang,print:line=>lines.push(line)})
+      assert.equal(lines.length,2)
+      assert.equal(calls.length,3)
+      return lines[1]
+    } catch(error) {
+      assert.deepEqual(lines,[])
+      assert.doesNotMatch(error.message,/sensitive fixture/)
+      throw error
+    }
+  }
+  for (const [lang,verified,legacy] of [['en',/matches across/,/did not provide/],['zh',/标识一致/,/无法核对/],['ja',/一致しました/,/確認できません/]]) {
+    assert.match(await command([mark,mark,mark],-1,lang),verified)
+    assert.match(await command([null,null,null],-1,lang),legacy)
+  }
+  for (let i=0;i<3;i++) {
+    for(const bad of [other,null,'']) {
+      const markers=[mark,mark,mark]
+      markers[i]=bad
+      await assert.rejects(command(markers),/Deployment IDs/)
+    }
+    await assert.rejects(command([mark,mark,mark],i),/no-store/)
+  }
 })

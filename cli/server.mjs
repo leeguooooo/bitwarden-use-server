@@ -14,7 +14,10 @@ const tr = {
     'Upgrade this Worker and its D1 schema? Back up first. Type upgrade to confirm',
     'Upgrade complete',
     'Canceled',
-    'Health checks passed',
+    'Health checks passed for basic connectivity. The server did not provide deployment IDs on all responses.',
+    'Health checks passed. The deployment ID matches across all three endpoints.',
+    'Deployment IDs are missing or inconsistent. Wait for rollout to finish and check again before upgrading.',
+    'A response lacks no-store. Check your proxy and cache settings before upgrading.',
   ],
   zh: [
     '服务不可用或协议不兼容',
@@ -24,7 +27,10 @@ const tr = {
     '将升级此 Worker 和 D1 表结构，请先备份。输入 upgrade 确认',
     '升级完成',
     '已取消',
-    '服务检查通过',
+    '基础服务检查通过，无法核对各接口的部署标识。',
+    '服务检查通过，三个接口的部署标识一致。',
+    '部署标识缺失或不一致。请等待部署完成，重新检查后再升级。',
+    '部分响应缺少 no-store。请先检查代理和缓存配置再升级。',
   ],
   ja: [
     'サービスに接続できないか互換性がありません',
@@ -34,7 +40,10 @@ const tr = {
     'Worker と D1 を更新します。バックアップ後、upgrade と入力してください',
     '更新しました',
     'キャンセルしました',
-    '正常に動作しています',
+    '基本機能は正常に動作しています。デプロイ ID の一致は確認できません。',
+    '正常に動作しています。3 つのエンドポイントのデプロイ ID が一致しました。',
+    'デプロイ ID が一部欠落しているか一致しません。デプロイ完了後にもう一度確認してください。',
+    'no-store がない応答があります。更新前にプロキシとキャッシュ設定を確認してください。',
   ],
 }
 export function deployment(origin, base = root) {
@@ -70,40 +79,52 @@ export async function serverCommand(
 ) {
   const labels = tr[lang] || tr.en
   origin = endpoint(origin)
-  const get = async (path) => {
-    const response = await request(origin + path, {
-      redirect: 'error',
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    })
-    if (!response.ok) throw Error()
-    return response.json()
-  }
+  const requestPublic = (path) => request(origin + path, {
+    redirect: 'error',
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  })
   const inspect = async (full) => {
+    let failure = labels[0]
     try {
-      const info = await get('/v1/info')
+      const status = await requestPublic('/v1/info')
+      if (status.status !== 200) throw Error()
+      const info = await status.json()
+      let verified = false
       if (info.protocol !== 1 || typeof info.registration !== 'boolean') throw Error()
       if (full) {
-        const config = await get('/api/config')
+        const settings = await requestPublic('/api/config')
+        if (settings.status !== 200) throw Error()
+        const config = await settings.json()
         if (
           config.environment?.api !== origin + '/api' ||
           config.environment?.identity !== origin + '/identity'
         )
           throw Error()
-        const sync = await request(origin + '/api/sync', {
-          redirect: 'error',
-          credentials: 'omit',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
-        })
-        if (sync.status !== 401 || !sync.headers.get('cache-control')?.includes('no-store')) throw Error()
+        const sync = await requestPublic('/api/sync')
+        if (sync.status !== 401) throw Error()
+        const responses = [status, settings, sync]
+        const uncacheable = r => r.headers.get('cache-control')?.split(',').some(v => v.trim().toLowerCase() === 'no-store')
+        if (!responses.every(uncacheable)) {
+          failure = labels[10]
+          throw Error()
+        }
+        const markers = responses.map(r => r.headers.get('x-keytomo-deployment'))
+        if (markers.some(marker => marker !== null)) {
+          if (typeof info.deployment !== 'string' || !/^[a-f0-9]{32}$/.test(info.deployment) ||
+              !markers.every(marker => marker === info.deployment)) {
+            failure = labels[9]
+            throw Error()
+          }
+          verified = true
+        }
       }
       print(origin + ' · ' + labels[info.registration ? 1 : 2])
-      if (full) print(labels[7])
+      if (full) print(labels[verified ? 8 : 7])
       return info.registration
     } catch {
-      throw new CliError(labels[0])
+      throw new CliError(failure)
     }
   }
   if (mode === 'status' || mode === 'doctor') return inspect(mode === 'doctor')
