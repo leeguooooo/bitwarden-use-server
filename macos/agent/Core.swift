@@ -28,13 +28,31 @@ struct Grant: Codable {
   var state: String  // active, stale, revoked
   var secrets: Secrets?
   var fills: [Fill]
-  var once: Bool? = nil  // good for one sign-in
+  var term: String  // once, today, always (until unused for 90 days)
+  var project: String? = nil  // what the session called it; not verified
+  var vault: String? = nil
+  var retryAt: Double? = nil  // the owner said to try again after a hold
+  var rejected: String? = nil  // mark of the password the site refused
 }
 
+/// A login the owner let the phone approve while the vault is locked.
+struct Offer: Codable, Equatable {
+  var item: String; var title: String; var sites: [String]
+  var username: String; var password: String; var totp: String?
+}
+
+/// rule: off, chosen, all (everything but banks, payments and vaults).
+struct Offers: Codable {
+  var rule = "off"; var vault = ""; var items: [Offer] = []; var rejected: [String: String] = [:]
+}
+
+struct Device: Codable { var id: String; var name: String; var key: String; var at: Double }
+
 struct Pending {
-  var id: String; var site: String; var frames: [String]; var item: String; var days: Int
-  var caller: String; var at: Double; var outcome: String?; var grant: String?; var deciding = false
-  var once = false
+  var id: String; var kind: String; var site: String; var frames: [String]; var item: String; var project: String?
+  var caller: String; var reason: String; var at: Double; var until: Double; var choices: [String]
+  var payload: String?; var outcome: String?; var grant: String?; var deciding = false
+  var chosen: String?  // by the phone, waiting for the vault to be opened
 }
 
 struct Account: Codable {
@@ -46,11 +64,16 @@ protocol Store {
   func load() throws -> [Grant]
   func save(_ grant: Grant) throws
   func logKey() throws -> Data
+  func offers() throws -> Offers
+  func save(offers: Offers) throws
+  func devices() throws -> [Device]
+  func save(devices: [Device]) throws
 }
 
 protocol Person { func confirm(_ text: String) -> Bool }
 
-let maxDays = 90
+let idleSeconds = 90.0 * 86400  // "always" ends when it was not used this long
+let phoneSeconds = 1800.0
 let maxPerDay = 20
 let pendingSeconds = 300.0
 let codeSeconds = 600.0
@@ -75,6 +98,11 @@ func onceOnly(_ site: String) -> Bool {
   guard let host = URLComponents(string: site)?.host else { return true }
   let parts = host.split(separator: ".")
   return parts.last == "bank" || parts.indices.contains { onceDomains.contains(parts[$0...].joined(separator: ".")) }
+}
+
+func midnight(after t: Double) -> Double {
+  let day = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: t))
+  return Calendar.current.date(byAdding: .day, value: 1, to: day)!.timeIntervalSince1970
 }
 
 func iso(_ t: Double) -> String { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: t)) }
@@ -213,16 +241,21 @@ final class Core {
   private let log: Log
   private let now: () -> Double
   private let lock = NSLock()
+  private let pairing = NSLock()
   private var grants: [String: Grant] = [:]
   private var pending: [String: Pending] = [:]
   private var index: [Account]?
   private var appState = "not_setup"
+  private var appVault = ""
+  private let markKey: SymmetricKey
   private var holder: UUID?
   var wake: () -> Void = {}
 
   init(store: Store, person: Person, logPath: String, now: @escaping () -> Double) throws {
     self.store = store; self.person = person; self.now = now
-    log = Log(path: logPath, key: try store.logKey())
+    let key = try store.logKey()
+    log = Log(path: logPath, key: key)
+    markKey = SymmetricKey(data: HMAC<SHA256>.authenticationCode(for: Data("rejected password".utf8), using: SymmetricKey(data: key)))
     for g in try store.load() { grants[g.id] = g }
   }
 
@@ -248,6 +281,11 @@ final class Core {
     case "log":
       lock.lock(); defer { lock.unlock() }
       return ["entries": log.read(after: m["after"] as? Int ?? 0), "intact": log.intact]
+    case "answer": return try answer(m)
+    case "pair": return try pair(m)
+    case "unpair": return try unpair(m)
+    case "devices": return ["devices": try store.devices().map { ["id": $0.id, "name": $0.name, "code": fingerprint($0.key), "pairedAt": iso($0.at)] }]
+    case "offers": try need(.app, caller); return try offers(m)
     case "app_state": try need(.app, caller); return try setApp(m, connection)
     case "pending": try need(.app, caller); return waiting()
     case "approve": try need(.app, caller); return try approve(m)
@@ -285,6 +323,21 @@ final class Core {
     return o
   }
 
+  /// Tells one password from another without keeping it.
+  private func mark(_ password: String) -> String {
+    Data(HMAC<SHA256>.authenticationCode(for: Data(password.utf8), using: markKey)).base64EncodedString()
+  }
+
+  private func sameProject(_ g: Grant, _ project: String?) -> Bool { g.project == nil || g.project == project }
+
+  /// When the last sign-in on this site was not seen to work: until then
+  /// nothing is handed out there, for any account, unless the owner says so.
+  private func held(_ g: Grant) -> Double? {
+    let last = grants.values.filter { $0.site == g.site }.flatMap { $0.fills }.max { $0.at < $1.at }
+    guard let last, last.result != "signed_in", last.at > now() - holdSeconds, last.at > max(g.createdAt, g.retryAt ?? 0) else { return nil }
+    return last.at + holdSeconds
+  }
+
   private func state(_ g: Grant) -> String { g.state == "active" && g.expiresAt <= now() ? "expired" : g.state }
   private func today(_ g: Grant) -> Int { g.fills.filter { $0.at > now() - 86400 }.count }
 
@@ -313,29 +366,205 @@ final class Core {
     }]
   }
 
+  /// Asks the owner, on this Mac or on a paired phone. `payload` is what the
+  /// phone shows and signs; whoever carries it cannot change it.
   private func request(_ m: [String: Any]) throws -> [String: Any] {
     let site = try site(m, "site"), item = try uuid(m, "item")
-    let days = m["days"] as? Int ?? 30
-    guard (1...maxDays).contains(days) else { throw Fail("bad_request", "days must be 1 to \(maxDays).") }
-    let once = m["once"] as? Bool == true || onceOnly(site)
+    let project = (m["project"] as? String).map { clean($0) }.flatMap { $0.isEmpty ? nil : $0 }
     var frames = [site]
     if let extra = m["frame"] as? String {
       guard let o = origin(extra) else { throw Fail("bad_request", "frame must be an https address without a path.") }
       if o != site { frames.append(o) }
     }
+    let phones = try !store.devices().isEmpty, offered = try store.offers()
     lock.lock()
-    if appState == "not_setup" { lock.unlock(); throw Fail("not_setup", "Open KeyTomo and connect a vault first.") }
+    let mine = grants.values.filter { $0.item == item && $0.site == site && sameProject($0, project) && state($0) == "active"
+      && Set(frames).isSubset(of: $0.frames) && !($0.term == "once" && !$0.fills.isEmpty) }
+    let current = mine.max { $0.createdAt < $1.createdAt }
+    if let current, held(current) == nil { lock.unlock(); return ["grant": current.id, "state": "allowed"] }
+    if appState == "not_setup" && offered.items.isEmpty && current == nil { lock.unlock(); throw Fail("not_setup", "Open KeyTomo and connect a vault first.") }
+    let kind = current == nil ? "sign_in" : "retry"
+    let choices = current != nil ? ["retry"] : onceOnly(site) ? ["once"] : ["once", "today", "always"]
     pending = pending.filter { $0.value.at > now() - 3600 }
-    let open = pending.values.filter { $0.outcome == nil && $0.at > now() - pendingSeconds }
-    if let same = open.first(where: { $0.site == site && $0.item == item && $0.days == days && $0.once == once && $0.frames == frames }) {
-      lock.unlock(); wake(); return ["requestId": same.id]
+    let open = pending.values.filter { $0.outcome == nil && $0.until > now() }
+    func told(_ p: Pending) -> [String: Any] {
+      var out: [String: Any] = ["requestId": p.id, "kind": p.kind, "state": "waiting", "expiresAt": iso(p.until), "phone": p.payload != nil]
+      if let payload = p.payload { out["payload"] = payload }
+      return out
     }
-    guard open.count < 3 else { lock.unlock(); throw Fail("rate_limited", "Three requests are already waiting for the owner.") }
-    let id = UUID().uuidString.lowercased()
-    pending[id] = Pending(id: id, site: site, frames: frames, item: item, days: days, caller: clean(m["caller"] as? String ?? ""), at: now(), once: once)
+    if let same = open.first(where: { $0.site == site && $0.item == item && $0.project == project && $0.kind == kind && $0.frames == frames }) {
+      lock.unlock(); wake(); return told(same)
+    }
+    guard open.count < 10 else { lock.unlock(); throw Fail("rate_limited", "Ten requests are already waiting for the owner.") }
+    var p = Pending(id: UUID().uuidString.lowercased(), kind: kind, site: site, frames: frames, item: item, project: project,
+      caller: clean(m["caller"] as? String ?? ""), reason: clean(m["reason"] as? String ?? "", 200), at: now(),
+      until: now() + (phones ? phoneSeconds : pendingSeconds), choices: choices)
+    // The names come from the vault, never from whoever asks.
+    var known: (title: String, username: String)?
+    if let a = index?.first(where: { $0.item == item && $0.sites.contains(site) }) { known = (a.title, a.username) }
+    else if let o = offered.items.first(where: { $0.item == item && $0.sites.contains(site) }) { known = (o.title, masked(o.username)) }
+    else if let current, let s = current.secrets { known = (current.title, masked(s.username)) }
+    if phones, let known {
+      let body: [String: Any] = ["v": 1, "kind": kind, "mac": clean(Host.current().localizedName ?? "Mac"), "requestId": p.id, "nonce": UUID().uuidString.lowercased(), "project": project ?? "",
+        "reason": p.reason, "caller": p.caller, "site": site, "frames": frames, "item": item, "title": known.title, "username": known.username,
+        "choices": choices + ["deny"], "createdAt": iso(p.at), "expiresAt": iso(p.until)]
+      p.payload = String(decoding: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+    }
+    pending[p.id] = p
     lock.unlock()
     wake()
-    return ["requestId": id]
+    return told(p)
+  }
+
+  /// The owner's answer from a paired phone. Anyone may deliver it: only the
+  /// phone's key, which it uses after Face ID, makes it count, and only for
+  /// this one request.
+  private func answer(_ m: [String: Any]) throws -> [String: Any] {
+    let id = try uuid(m, "requestId"), choice = try text(m, "choice", 20), device = try uuid(m, "device")
+    guard let signature = Data(base64Encoded: try text(m, "signature", 400)) else { throw Fail("bad_request", "Invalid signature.") }
+    guard let phone = try store.devices().first(where: { $0.id == device }) else { throw Fail("caller_denied", "This phone is not paired.") }
+    let offered = try store.offers()
+    lock.lock(); defer { lock.unlock() }
+    guard let p = pending[id], let payload = p.payload, p.outcome == nil, !p.deciding, p.chosen == nil, p.until > now() else {
+      throw Fail("canceled", "This request has ended.")
+    }
+    let signed = Data("keytomo-answer-1\n\(payload)\n\(choice)\n\(device)".utf8)
+    guard let raw = Data(base64Encoded: phone.key), let key = try? P256.Signing.PublicKey(x963Representation: raw),
+      let proof = try? P256.Signing.ECDSASignature(derRepresentation: signature), key.isValidSignature(proof, for: signed) else {
+      try log.add(now(), ["event": "refused", "code": "caller_denied", "site": p.site, "item": p.item, "requestId": id])
+      throw Fail("caller_denied", "This answer was not signed by the paired phone.")
+    }
+    if choice == "deny" { pending[id]!.outcome = "denied"; return ["state": "denied"] }
+    guard p.choices.contains(choice) else { throw Fail("bad_request", "This choice was not offered.") }
+    if p.kind == "retry" { return try retry(p, by: phone.name) }
+    if let o = offered.items.first(where: { $0.item == p.item && $0.sites.contains(p.site) }), !onceOnly(p.site) {
+      return try issue(p, choice, title: o.title, Secrets(username: o.username, password: o.password, totp: o.totp), vault: offered.vault, by: phone.name)
+    }
+    // Only the open vault has it: the app picks this up, now or once unlocked.
+    pending[id]!.chosen = choice
+    try log.add(now(), ["event": "phone", "site": p.site, "item": p.item, "requestId": id, "term": choice, "by": phone.name])
+    wake()
+    return ["state": appState == "ready" ? "waiting" : "locked"]
+  }
+
+  private func retry(_ p: Pending, by: String) throws -> [String: Any] {
+    guard var g = grants.values.filter({ $0.item == p.item && $0.site == p.site && sameProject($0, p.project) && state($0) == "active" })
+      .max(by: { $0.createdAt < $1.createdAt }) else { throw Fail("no_grant", "The permission has ended.") }
+    g.retryAt = now()
+    try log.add(now(), ["event": "retry", "grant": g.id, "site": g.site, "item": g.item, "by": by])
+    try store.save(g)
+    grants[g.id] = g
+    pending[p.id]!.outcome = "approved"; pending[p.id]!.grant = g.id
+    return ["grant": g.id, "state": "allowed"]
+  }
+
+  /// With the lock held.
+  private func issue(_ p: Pending, _ term: String, title: String, _ secrets: Secrets, vault: String?, by: String) throws -> [String: Any] {
+    let until = term == "always" ? now() + idleSeconds : term == "today" ? midnight(after: now()) : now() + 86400
+    let grant = Grant(id: UUID().uuidString.lowercased(), item: p.item, title: title, site: p.site, frames: p.frames,
+      createdAt: now(), expiresAt: until, state: "active", secrets: secrets, fills: [], term: term, project: p.project, vault: vault)
+    // Recorded first: no grant exists without its line in the log.
+    try log.add(now(), ["event": "grant", "grant": grant.id, "site": grant.site, "item": grant.item, "term": term, "project": p.project ?? "", "caller": p.caller, "by": by])
+    try store.save(grant)
+    grants[grant.id] = grant
+    for var old in grants.values where old.id != grant.id && old.item == p.item && old.site == p.site && old.project == p.project && old.secrets != nil {
+      old.state = "revoked"; old.secrets = nil
+      grants[old.id] = old
+      try store.save(old)
+    }
+    pending[p.id]!.outcome = "approved"; pending[p.id]!.grant = grant.id
+    return ["grant": grant.id, "state": "allowed"]
+  }
+
+  /// A phone's public key. The code in the prompt is worked out from the key,
+  /// so a key swapped on the way shows a different code from the phone's.
+  private func pair(_ m: [String: Any]) throws -> [String: Any] {
+    let id = try uuid(m, "device"), name = clean(try text(m, "name"), 40), key = try text(m, "key", 200)
+    guard let raw = Data(base64Encoded: key), raw.count == 65, (try? P256.Signing.PublicKey(x963Representation: raw)) != nil else {
+      throw Fail("bad_request", "key must be a P-256 public key.")
+    }
+    guard pairing.try() else { throw Fail("rate_limited", "Another phone is being paired.") }
+    defer { pairing.unlock() }
+    let code = fingerprint(raw.base64EncodedString())
+    guard person.confirm(String(format: L.pair, name, code)) else { throw Fail("canceled", "Not confirmed.") }
+    lock.lock(); defer { lock.unlock() }
+    var all = try store.devices().filter { $0.id != id }
+    guard all.count < 5 else { throw Fail("rate_limited", "Five phones are paired. Remove one first.") }
+    all.append(Device(id: id, name: name, key: raw.base64EncodedString(), at: now()))
+    try log.add(now(), ["event": "pair", "device": id, "name": name])
+    try store.save(devices: all)
+    return ["device": id, "code": code]
+  }
+
+  private func unpair(_ m: [String: Any]) throws -> [String: Any] {
+    let id = try uuid(m, "device")
+    lock.lock(); defer { lock.unlock() }
+    try store.save(devices: try store.devices().filter { $0.id != id })
+    try log.add(now(), ["event": "unpair", "device": id])
+    return [:]
+  }
+
+  /// The open vault tells what the phone may approve while it is locked, and
+  /// brings changed and deleted logins up to date. Without `rule` nothing is
+  /// widened, so nobody is asked.
+  private func offers(_ m: [String: Any]) throws -> [String: Any] {
+    let vault = try text(m, "vault")
+    var next = try store.offers()
+    guard let raw = m["items"] else { return ["rule": next.rule, "items": next.items.map { $0.item }, "vault": next.vault] }
+    guard let data = try? JSONSerialization.data(withJSONObject: raw), let given = try? JSONDecoder().decode([Offer].self, from: data) else {
+      throw Fail("bad_request", "Invalid items.")
+    }
+    let all: [Offer] = given.compactMap {
+      var o = $0
+      o.item = o.item.lowercased(); o.title = clean(o.title)
+      o.sites = o.sites.filter { origin($0) != nil }
+      if let t = o.totp, Totp(t) == nil { o.totp = nil }
+      return o.sites.isEmpty || o.password.isEmpty ? nil : o
+    }
+    let known = Dictionary(all.map { ($0.item, $0) }, uniquingKeysWith: { a, _ in a })
+    let rule = m["rule"] as? String ?? (next.vault == vault ? next.rule : "off")
+    guard ["off", "chosen", "all"].contains(rule) else { throw Fail("bad_request", "Unknown rule.") }
+    let chosen = Set((m["chosen"] as? [String])?.map { $0.lowercased() } ?? next.items.map { $0.item })
+    let before = next.vault == vault ? Dictionary(next.items.map { ($0.item, Set($0.sites)) }, uniquingKeysWith: { a, _ in a }) : [:]
+    // A sync from another vault leaves this one's choice alone.
+    let mine = next.vault == vault || m["rule"] != nil
+    if mine {
+      let items: [Offer] = rule == "off" ? [] : known.values.compactMap {
+        var o = $0
+        o.sites = o.sites.filter { !onceOnly($0) }
+        // Chosen by hand: a new address on a login needs a new yes.
+        if rule == "chosen", m["rule"] == nil { o.sites = o.sites.filter { before[o.item]?.contains($0) == true } }
+        return o.sites.isEmpty || (rule == "chosen" && !chosen.contains(o.item)) ? nil : o
+      }.sorted { $0.item < $1.item }
+      if m["rule"] != nil, rule != "off" {
+        let wider = next.vault != vault || (rule == "all" && next.rule != "all") || items.contains { !Set($0.sites).isSubset(of: before[$0.item] ?? []) }
+        if wider {
+          guard person.confirm(rule == "all" ? L.offerAll : String(format: L.offerSome, items.count)) else { throw Fail("canceled", "Not confirmed.") }
+        }
+      }
+      next.rejected = next.rejected.filter { item, bad in known[item].map { mark($0.password) == bad } ?? false }
+      next.items = items.filter { next.rejected[$0.item] == nil }
+      if m["rule"] != nil { try log.add(now(), ["event": "offers", "rule": rule, "count": next.items.count]) }
+      next.rule = rule; next.vault = vault
+      try store.save(offers: next)
+    }
+    lock.lock(); defer { lock.unlock() }
+    let complete = m["complete"] as? Bool == true
+    for var g in grants.values where g.vault == vault && g.state != "revoked" && state(g) != "expired" {
+      if let o = known[g.item], o.sites.contains(g.site) {
+        // A new password also mends a permission the old one had ended.
+        if g.state == "stale", let bad = g.rejected, bad != mark(o.password) { g.state = "active"; g.rejected = nil; g.retryAt = now() }
+        else if g.state != "active" || g.term == "once" || (g.secrets?.password == o.password && g.secrets?.username == o.username && g.secrets?.totp == o.totp) { continue }
+        g.secrets = Secrets(username: o.username, password: o.password, totp: o.totp)
+        try log.add(now(), ["event": "update", "grant": g.id, "site": g.site, "item": g.item])
+      } else if complete {
+        g.state = "revoked"; g.secrets = nil
+        try log.add(now(), ["event": "revoke", "grant": g.id, "site": g.site, "item": g.item, "code": "login_removed"])
+      } else { continue }
+      try store.save(g)
+      grants[g.id] = g
+    }
+    return ["rule": next.rule, "items": next.items.map { $0.item }, "vault": next.vault]
   }
 
   private func wait(_ m: [String: Any]) throws -> [String: Any] {
@@ -348,8 +577,8 @@ final class Core {
         guard outcome == "approved", let grant = p.grant else { throw Fail("canceled", "The owner did not allow this.") }
         return ["grant": grant]
       }
-      if !p.deciding && p.at <= now() - pendingSeconds { throw Fail("canceled", "The request timed out.") }
-      if Date() >= until { throw Fail("canceled", "No answer yet.") }
+      if !p.deciding && p.until <= now() { throw Fail("canceled", "The request timed out.") }
+      if Date() >= until { throw Fail("waiting", "No answer yet.") }
       Thread.sleep(forTimeInterval: 0.2)
     }
   }
@@ -358,8 +587,8 @@ final class Core {
     lock.lock(); defer { lock.unlock() }
     return ["grants": grants.values.sorted { $0.createdAt < $1.createdAt }.map {
       ["id": $0.id, "item": $0.item, "title": $0.title, "site": $0.site, "frames": $0.frames, "createdAt": iso($0.createdAt),
-       "expiresAt": iso($0.expiresAt), "state": state($0), "usedToday": today($0),
-       "once": $0.once == true, "totp": $0.secrets?.totp != nil] as [String: Any]
+       "expiresAt": iso($0.expiresAt), "state": state($0), "usedToday": today($0), "term": $0.term,
+       "project": $0.project ?? "", "held": state($0) == "active" ? held($0).map(iso) as Any? ?? NSNull() : NSNull(), "totp": $0.secrets?.totp != nil] as [String: Any]
     }]
   }
 
@@ -387,15 +616,17 @@ final class Core {
     }
     lock.lock(); defer { lock.unlock() }
     holder = connection; appState = state
+    appVault = m["vault"] as? String ?? ""
     index = state == "ready" ? fresh ?? index : nil
     return [:]
   }
 
   private func waiting() -> [String: Any] {
     lock.lock(); defer { lock.unlock() }
-    return ["requests": pending.values.filter { $0.outcome == nil && !$0.deciding && $0.at > now() - pendingSeconds }
+    return ["requests": pending.values.filter { $0.outcome == nil && !$0.deciding && $0.until > now() }
       .sorted { $0.at < $1.at }.map {
-        ["requestId": $0.id, "site": $0.site, "frames": $0.frames, "item": $0.item, "days": $0.days, "caller": $0.caller, "once": $0.once]
+        ["requestId": $0.id, "kind": $0.kind, "site": $0.site, "frames": $0.frames, "item": $0.item, "project": $0.project ?? "", "caller": $0.caller,
+         "reason": $0.reason, "choices": $0.choices, "chosen": $0.chosen ?? ""] as [String: Any]
       }]
   }
 
@@ -407,45 +638,39 @@ final class Core {
     return [:]
   }
 
+  /// From the open app. A phone's answer has been checked already; everything
+  /// else needs Touch ID or the Mac password now.
   private func approve(_ m: [String: Any]) throws -> [String: Any] {
     let id = try uuid(m, "requestId")
+    lock.lock()
+    guard let p = pending[id], p.outcome == nil, !p.deciding, p.until > now() else { lock.unlock(); throw Fail("canceled", "This request has ended.") }
+    lock.unlock()
+    let places = p.frames.joined(separator: ", ")
+    if p.kind == "retry" {
+      guard person.confirm(String(format: L.retry, places)) else { throw Fail("canceled", "Not confirmed.") }
+      lock.lock(); defer { lock.unlock() }
+      guard pending[id]?.outcome == nil else { throw Fail("canceled", "This request has ended.") }
+      return try retry(p, by: "mac")
+    }
     let title = clean(try text(m, "title", 1000))
     let username = try text(m, "username", 1000), password = try text(m, "password", 10000)
+    let term = try p.chosen ?? text(m, "term", 20)
+    guard p.choices.contains(term) else { throw Fail("bad_request", "This choice was not offered.") }
     var seed: String?
     if let t = m["totp"] as? String, !t.isEmpty {
       guard Totp(t) != nil else { throw Fail("unsupported", "This item's one-time code type is not supported.") }
       seed = t
     }
     lock.lock()
-    guard var p = pending[id], p.outcome == nil, !p.deciding, p.at > now() - pendingSeconds else {
-      lock.unlock(); throw Fail("canceled", "This request has ended.")
-    }
-    // The owner may narrow a request, never widen it.
-    if m["once"] as? Bool == true { p.once = true }
-    if p.once { p.days = 1 }
-    p.deciding = true; pending[id] = p
+    guard pending[id]?.outcome == nil, pending[id]?.deciding == false else { lock.unlock(); throw Fail("canceled", "This request has ended.") }
+    pending[id]!.deciding = true
     lock.unlock()
-
-    let places = p.frames.joined(separator: ", ")
-    let yes = person.confirm(p.once ? String(format: L.confirmOnce, clean(username), places) : String(format: L.confirm, clean(username), places, p.days))
-
+    let about = p.project.map { String(format: L.project, $0) } ?? ""
+    let yes = p.chosen != nil || person.confirm(String(format: L.confirm(term), clean(username), places) + about)
     lock.lock(); defer { lock.unlock() }
     pending[id]!.deciding = false
     guard yes, pending[id]!.outcome == nil else { pending[id]!.outcome = "denied"; throw Fail("canceled", "Not confirmed.") }
-    let grant = Grant(id: UUID().uuidString.lowercased(), item: p.item, title: title, site: p.site, frames: p.frames,
-      createdAt: now(), expiresAt: now() + Double(p.days) * 86400, state: "active",
-      secrets: Secrets(username: username, password: password, totp: seed), fills: [], once: p.once)
-    // Recorded first: no grant exists without its line in the log.
-    try log.add(now(), ["event": "grant", "grant": grant.id, "site": grant.site, "item": grant.item, "days": p.days, "once": p.once, "caller": p.caller])
-    try store.save(grant)
-    grants[grant.id] = grant
-    for var old in grants.values where old.id != grant.id && old.item == p.item && old.site == p.site && old.secrets != nil {
-      old.state = "revoked"; old.secrets = nil
-      grants[old.id] = old
-      try store.save(old)
-    }
-    pending[id]!.outcome = "approved"; pending[id]!.grant = grant.id
-    return ["grant": grant.id]
+    return try issue(p, term, title: title, Secrets(username: username, password: password, totp: seed), vault: appVault, by: p.chosen == nil ? "mac" : "phone")
   }
 
   private func fill(_ m: [String: Any]) throws -> [String: Any] {
@@ -456,14 +681,17 @@ final class Core {
       throw Fail("bad_request", "fields must be username and password, or totp alone.")
     }
     let caller = clean(m["caller"] as? String ?? "")
+    let project = (m["project"] as? String).map { clean($0) }
     lock.lock(); defer { lock.unlock() }
     func refuse(_ code: String, _ message: String, _ g: Grant?) throws -> Never {
       try log.add(now(), ["event": "refused", "code": code, "grant": g?.id ?? "", "site": site, "item": item, "caller": caller])
       throw Fail(code, message)
     }
     let mine = grants.values.filter { $0.item == item }.sorted { $0.createdAt > $1.createdAt }
-    guard var g = mine.first(where: { $0.site == site }) else {
+    let here = mine.filter { $0.site == site && sameProject($0, project) }
+    guard var g = here.first(where: { state($0) == "active" }) ?? here.first else {
       if mine.isEmpty { try refuse("no_grant", "The owner has not allowed this item.", nil) }
+      if let one = mine.first(where: { $0.site == site }) { try refuse("no_grant", "This item is allowed for another project.", one) }
       try refuse("site_mismatch", "This item is allowed for another site.", mine[0])
     }
     guard g.frames.contains(frame) else { try refuse("site_mismatch", "The sign-in frame is on a site the owner did not see.", g) }
@@ -491,22 +719,22 @@ final class Core {
       let used = grants.values.contains { $0.site == site && $0.fills.contains { $0.task == task && $0.at > now() - 86400 } }
       if used { try refuse("rate_limited", "This task already signed in to this site once.", g) }
       // By site, not by task: the caller picks the task number.
-      let last = grants.values.filter { $0.site == site }.flatMap { $0.fills }.max { $0.at < $1.at }
-      if let last, last.result != "signed_in", last.at > now() - holdSeconds, last.at > g.createdAt {
-        try refuse("rate_limited", "The last sign-in on this site was not confirmed. Try again after \(iso(last.at + holdSeconds)), or let the owner confirm again.", g)
+      if let until = held(g) {
+        try refuse("held", "The last sign-in on this site was not confirmed. Request it again and the owner can choose to retry, or wait until \(iso(until)).", g)
       }
       if g.fills.count >= 3, g.fills.suffix(3).allSatisfy({ $0.result != "signed_in" && $0.result != "accepted" }) {
-        g.state = "stale"; g.secrets = nil
+        g.state = "stale"; g.rejected = mark(secrets.password); g.secrets = nil
         try store.save(g)
         try refuse("stale", "Three sign-ins in a row were not confirmed. The owner has to confirm again.", g)
       }
-      if g.once == true, !g.fills.isEmpty { try refuse("expired", "This was allowed for one sign-in and has been used.", g) }
+      if g.term == "once", !g.fills.isEmpty { try refuse("expired", "This was allowed for one sign-in and has been used.", g) }
       guard g.fills.count < maxPerDay else { try refuse("rate_limited", "The daily limit was reached.", g) }
       g.fills.append(Fill(request: request, task: task, at: now(), codes: 0, done: false))
       if fields.contains("username") { out["username"] = secrets.username }
       if fields.contains("password") { out["password"] = secrets.password }
-      if g.once == true {
+      if g.term == "once" {
         // Only the code for this same sign-in is left.
+        g.rejected = mark(secrets.password)  // in case the site refuses it
         g.secrets!.password = ""
         g.expiresAt = min(g.expiresAt, now() + codeSeconds)
       }
@@ -528,8 +756,22 @@ final class Core {
     if !g.fills[i].done {
       g.fills[i].done = true
       g.fills[i].result = result
-      if g.once == true, result != "accepted" { g.secrets = nil; g.expiresAt = min(g.expiresAt, now()) }
-      if result == "rejected" && g.state == "active" { g.state = "stale"; g.secrets = nil }
+      if result == "signed_in", g.term == "always", g.state == "active" { g.expiresAt = now() + idleSeconds }
+      if g.term == "once", result != "accepted", result != "rejected" { g.secrets = nil; g.expiresAt = min(g.expiresAt, now()) }
+      if result == "rejected" && g.state == "active" {
+        // The same password must not come back through the phone.
+        let bad = g.term == "once" ? g.rejected : g.secrets.map { mark($0.password) }
+        g.rejected = bad
+        if let bad {
+          var offered = try store.offers()
+          if offered.items.contains(where: { $0.item == g.item && mark($0.password) == bad }) {
+            offered.items.removeAll { $0.item == g.item }
+            offered.rejected[g.item] = bad
+            try store.save(offers: offered)
+          }
+        }
+        g.state = "stale"; g.secrets = nil
+      }
       grants[g.id] = g
       try store.save(g)
       try log.add(now(), ["event": "outcome", "grant": g.id, "site": g.site, "item": g.item, "requestId": request, "outcome": result])
@@ -538,16 +780,34 @@ final class Core {
   }
 }
 
+/// What the phone shows next to the same key: 60 bits, in groups of four.
+func fingerprint(_ key: String) -> String {
+  let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+  let hash = Array(SHA256.hash(data: Data("keytomo-phone-1\n\(key)".utf8)))
+  let letters = hash.prefix(12).map { alphabet[Int($0 & 31)] }
+  return stride(from: 0, to: 12, by: 4).map { String(letters[$0..<$0 + 4]) }.joined(separator: "-")
+}
+
 enum L {
   static let language = Locale.preferredLanguages.first ?? "en"
-  static var confirm: String {
-    if language.hasPrefix("zh") { return "允许 AI 会话在你不在时用 %@ 登录 %@，有效 %d 天" }
-    if language.hasPrefix("ja") { return "不在時に AI セッションが %@ で %@ にサインインすることを %d 日間許可" }
-    return "let AI sessions sign in as %@ on %@ while you are away, for %d days"
+  static func pick(_ zh: String, _ en: String, _ ja: String) -> String {
+    language.hasPrefix("zh") ? zh : language.hasPrefix("ja") ? ja : en
   }
-  static var confirmOnce: String {
-    if language.hasPrefix("zh") { return "允许 AI 会话用 %@ 登录 %@，只限一次" }
-    if language.hasPrefix("ja") { return "AI セッションが %@ で %@ に一度だけサインインすることを許可" }
-    return "let AI sessions sign in as %@ on %@, one time only"
+  static func confirm(_ term: String) -> String {
+    switch term {
+    case "always": return pick("允许 AI 会话以后都用 %@ 登录 %@，可以随时收回", "let AI sessions sign in as %@ on %@ from now on, until you take it back",
+      "AI セッションが今後 %@ で %@ にサインインすることを許可（いつでも取り消せます）")
+    case "today": return pick("允许 AI 会话今天用 %@ 登录 %@", "let AI sessions sign in as %@ on %@ today", "AI セッションが今日 %@ で %@ にサインインすることを許可")
+    default: return pick("允许 AI 会话用 %@ 登录 %@，只限一次", "let AI sessions sign in as %@ on %@, one time only", "AI セッションが %@ で %@ に一度だけサインインすることを許可")
+    }
   }
+  static var project: String { pick("（会话自称项目：%@）", " (project, as the session calls it: %@)", "（セッションの申告によるプロジェクト：%@）") }
+  static var retry: String { pick("让 AI 会话在 %@ 再试一次登录", "let AI sessions try to sign in on %@ again", "AI セッションが %@ でもう一度サインインを試すことを許可") }
+  static var pair: String { pick("以后可以用手机“%@”批准登录。请核对手机上显示的代码：%@", "approve sign-ins from the phone “%@”. The phone must show this code: %@",
+    "スマートフォン「%@」でサインインを承認できるようにします。電話に表示されたコードと一致するか確認してください：%@") }
+  static var offerAll: String { pick("KeyTomo 锁着时，也能在手机上批准除银行、付款、密码库以外的所有登录，包括以后新加的",
+    "approve any login except banks, payments and password vaults from your phone, also while KeyTomo is locked and for logins added later",
+    "KeyTomo のロック中でも、銀行・決済・パスワード保管庫以外のすべてのログイン（今後追加するものを含む）をスマートフォンで承認できるようにします") }
+  static var offerSome: String { pick("KeyTomo 锁着时，也能在手机上批准选中的 %d 条登录", "approve the %d chosen logins from your phone, also while KeyTomo is locked",
+    "KeyTomo のロック中でも、選んだ %d 件のログインをスマートフォンで承認できるようにします") }
 }

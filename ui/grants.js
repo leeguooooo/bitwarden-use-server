@@ -27,6 +27,16 @@ export function accountIndex(items) {
   })
 }
 
+/** What the agent keeps for the phone, or for a permission that exists. */
+export function offerItems(items, wanted) {
+  return items.filter(item => !item.deletedDate && !item.reprompt && (!wanted || wanted.has(item.id.toLowerCase()))).flatMap(item => {
+    const sites = itemSites(item)
+    if (!sites.length || !item.login.password) return []
+    return [{ item: item.id, title: item.name || sites[0], sites, username: item.login.username ?? '', password: item.login.password,
+      ...(item.login.totp && { totp: item.login.totp }) }]
+  })
+}
+
 export async function tell(op, values = {}) {
   if (!supported()) throw Error('unreachable')
   let reply
@@ -46,11 +56,24 @@ export function approval(request, items) {
     password: item.login.password, ...(item.login.totp && { totp: item.login.totp }) } }
 }
 
-export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) {
+export function setupGrants({ $, getVault, getItems, getAccount, el, button, say, ask, t }) {
   let timer, shown
+  const vaultId = () => getVault().origin + ' ' + getAccount()
   async function sync(state) {
     if (!supported()) return
-    try { await tell('app_state', { state, ...(state === 'ready' && { accounts: accountIndex(getItems()) }) }) } catch { /* Not turned on. */ }
+    try {
+      if (state !== 'ready') return void await tell('app_state', { state })
+      const active = getVault(), vault = vaultId(), items = getItems()
+      await tell('app_state', { state, vault, accounts: accountIndex(items) })
+      // Changed and deleted logins follow. Only what the agent already holds
+      // is sent again, unless the owner chose to keep every login ready.
+      const { rule, items: kept, vault: keptFor } = await tell('offers', { vault })
+      const { grants: rows } = await tell('list')
+      const wanted = new Set([...(keptFor === vault ? kept : []), ...rows.map(row => row.item)])
+      if (getVault() !== active) return
+      if (wanted.size || (rule === 'all' && keptFor === vault))
+        await tell('offers', { vault, items: offerItems(items, rule === 'all' && keptFor === vault ? null : wanted), complete: true })
+    } catch { /* Not turned on. */ }
   }
   function decide(request) {
     const { item, values, problem } = approval(request, getItems())
@@ -58,22 +81,30 @@ export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) 
     const active = getVault()
     let answered = false
     const places = request.frames.join(', ')
+    const retry = request.kind === 'retry'
     const detail = problem ? t(problem, { site: request.site })
-      : t(request.once ? 'grantAskOnce' : 'grantAsk', { name: item.name, user: item.login.username, site: places, days: request.days })
-        + (request.caller ? '\n' + t('grantCaller', { caller: request.caller }) : '')
+      : [t(retry ? 'grantAskRetry' : 'grantAsk', { name: item.name, user: item.login.username, site: places }),
+        request.project && t('grantProject', { project: request.project }),
+        request.reason && t('grantReason', { reason: request.reason }),
+        request.caller && t('grantCaller', { caller: request.caller })].filter(Boolean).join('\n')
+    if (!problem && request.chosen) {
+      // Answered on the phone; the agent has checked that. Hand the login over.
+      tell('approve', values).then(() => say(t('grantDone')), () => {}).finally(() => { shown = null })
+      return
+    }
     ask(t('grantTitle'), detail, async event => {
       answered = true
-      const once = request.once || $('grantOnce').checked
+      const term = $('grantTerm').value
       if (!event?.isTrusted || getVault() !== active) return refuse()
       // The agent asks for Touch ID or the Mac password now. Without it nothing is stored.
       try {
-        await tell('approve', { ...values, once })
+        await tell('approve', { ...values, ...(!retry && { term }) })
         say(t('grantDone'))
       } catch (e) { say(t(e.code === 'canceled' ? 'grantCanceled' : 'grantFailed')) }
     })
     if (problem) $('yes').hidden = true
-    $('grantOnce').checked = false
-    $('grantOnceLabel').hidden = !!problem || request.once
+    $('grantTerm').replaceChildren(...request.choices.filter(term => term !== 'retry').map(term => new Option(t('grantTerm_' + term), term)))
+    $('grantTermLabel').hidden = !!problem || retry
     $('confirm').addEventListener('close', () => setTimeout(() => { shown = null; if (!answered) void refuse() }), { once: true })
   }
   async function poll() {
@@ -99,7 +130,9 @@ export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) 
       if (row.state === 'revoked') continue
       const card = el('section', null, 'historyRow')
       card.append(el('h3', row.title), el('p', row.site),
-        el('p', t('grantState_' + row.state) + ' · ' + (row.once ? t('grantOnceShort') : t('grantUntil', { date: row.expiresAt.slice(0, 10) }))))
+        el('p', t('grantState_' + row.state) + ' · ' + (row.term === 'today' ? t('grantUntil', { date: row.expiresAt.slice(0, 10) }) : t('grantTerm_' + row.term))))
+      if (row.project) card.append(el('p', t('grantProject', { project: row.project })))
+      if (row.held) card.append(el('p', t('grantHeld')))
       card.append(button(t('grantRevoke'), async () => {
         await tell('revoke', { grant: row.id })
         await show()
@@ -107,6 +140,51 @@ export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) 
       root.append(card)
     }
     if (rows && !root.childElementCount) root.append(el('p', t('grantEmpty')))
+    $('grantPhone').hidden = !rows
+    if (rows) await showPhone()
+  }
+  async function showPhone() {
+    const vault = vaultId()
+    const [{ devices }, kept] = await Promise.all([tell('devices'), tell('offers', { vault })])
+    const mine = kept.vault === vault
+    $('grantRule').value = mine ? kept.rule : 'off'
+    $('grantDevices').replaceChildren(...devices.map(device => {
+      const card = el('section', null, 'historyRow')
+      card.append(el('h3', device.name), el('p', device.code), button(t('grantUnpair'), async () => {
+        await tell('unpair', { device: device.id })
+        await show()
+      }))
+      return card
+    }))
+    if (!devices.length) $('grantDevices').append(el('p', t('grantNoPhone')))
+    const chosen = new Set(mine ? kept.items : [])
+    $('grantPick').replaceChildren(...offerItems(getItems()).map(item => {
+      const label = el('label'), box = el('input')
+      box.type = 'checkbox'
+      box.value = item.item
+      box.checked = chosen.has(item.item.toLowerCase())
+      label.append(box, el('span', item.title + ' · ' + item.username))
+      return label
+    }))
+    $('grantPick').hidden = $('grantRule').value !== 'chosen'
+    $('grantRuleSave').hidden = true
+  }
+  $('grantRule').onchange = () => {
+    $('grantPick').hidden = $('grantRule').value !== 'chosen'
+    $('grantRuleSave').hidden = false
+  }
+  $('grantPick').onchange = () => { $('grantRuleSave').hidden = false }
+  $('grantRuleSave').onclick = async event => {
+    if (!event.isTrusted) return
+    const rule = $('grantRule').value
+    const chosen = [...$('grantPick').querySelectorAll('input:checked')].map(box => box.value.toLowerCase())
+    const rows = (await tell('list')).grants
+    const wanted = rule === 'all' ? null : new Set([...chosen, ...rows.map(row => row.item)])
+    try {
+      await tell('offers', { vault: vaultId(), rule, chosen, items: offerItems(getItems(), wanted), complete: true })
+      say(t('grantRuleSaved'))
+    } catch (e) { say(t(e.code === 'canceled' ? 'grantCanceled' : 'grantFailed')) }
+    await show()
   }
   $('grants').onclick = async () => {
     await show()

@@ -548,6 +548,21 @@
       <p data-i18n="grantHint"></p>
       <button id="grantOn" class="primary" data-i18n="grantOn" hidden></button>
       <div id="grantRows"></div>
+      <section id="grantPhone" hidden>
+        <h3 data-i18n="grantPhone"></h3>
+        <p data-i18n="grantPhoneHint"></p>
+        <div id="grantDevices"></div>
+        <label
+          ><span data-i18n="grantRule"></span
+          ><select id="grantRule">
+            <option value="off" data-i18n="grantRule_off"></option>
+            <option value="all" data-i18n="grantRule_all"></option>
+            <option value="chosen" data-i18n="grantRule_chosen"></option></select
+        ></label>
+        <p data-i18n="grantRuleHint"></p>
+        <div id="grantPick" hidden></div>
+        <button id="grantRuleSave" class="primary" data-i18n="save" hidden></button>
+      </section>
       <button id="grantClose" data-i18n="back"></button>
     </dialog>
     <dialog id="draftDialog" aria-labelledby="draftTitle" aria-describedby="draftReviewHint">
@@ -655,8 +670,8 @@
         </dl>
       </div>
       <p id="explain"></p>
-      <label id="grantOnceLabel" hidden
-        ><input type="checkbox" id="grantOnce" /><span data-i18n="grantOnce"></span
+      <label id="grantTermLabel" hidden
+        ><span data-i18n="grantTerm"></span><select id="grantTerm"></select
       ></label>
       <label id="mapLabel" hidden
         ><input type="checkbox" id="folders" /><span data-i18n="mapFolders"

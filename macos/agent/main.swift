@@ -45,6 +45,21 @@ final class Keychain: Store {
 
   func save(_ grant: Grant) throws { try put("grant", grant.id, try JSONEncoder().encode(grant)) }
 
+  // One record each, so a change is written whole or not at all.
+  private func read<T: Decodable>(_ service: String, _ none: T) throws -> T {
+    var q = query(service, "all")
+    q[kSecReturnData] = true
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(q as CFDictionary, &result)
+    if status == errSecItemNotFound { return none }
+    guard status == errSecSuccess, let data = result as? Data else { throw Fail("internal", "Keychain read failed (\(status)).") }
+    return try JSONDecoder().decode(T.self, from: data)
+  }
+  func offers() throws -> Offers { try read("offers", Offers()) }
+  func save(offers: Offers) throws { try put("offers", "all", try JSONEncoder().encode(offers)) }
+  func devices() throws -> [Device] { try read("devices", []) }
+  func save(devices: [Device]) throws { try put("devices", "all", try JSONEncoder().encode(devices)) }
+
   func logKey() throws -> Data {
     var q = query("log", "key")
     q[kSecReturnData] = true
@@ -200,6 +215,11 @@ do {
     func all() -> [String: Grant] { (try? JSONDecoder().decode([String: Grant].self, from: Data(contentsOf: URL(fileURLWithPath: file)))) ?? [:] }
     func load() -> [Grant] { Array(all().values) }
     func save(_ g: Grant) throws { var a = all(); a[g.id] = g; try JSONEncoder().encode(a).write(to: URL(fileURLWithPath: file)) }
+    func side<T: Decodable>(_ name: String, _ none: T) -> T { (try? JSONDecoder().decode(T.self, from: Data(contentsOf: URL(fileURLWithPath: file + name)))) ?? none }
+    func offers() -> Offers { side(".offers", Offers()) }
+    func save(offers: Offers) throws { try JSONEncoder().encode(offers).write(to: URL(fileURLWithPath: file + ".offers")) }
+    func devices() -> [Device] { side(".devices", []) }
+    func save(devices: [Device]) throws { try JSONEncoder().encode(devices).write(to: URL(fileURLWithPath: file + ".devices")) }
     func logKey() -> Data { Data(repeating: 7, count: 32) }
   }
   struct Scripted: Person {

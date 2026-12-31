@@ -186,7 +186,7 @@ function ask(title, detail, action) {
     $('yes').hidden = false
     $('folders').onchange = null
     $('mapLabel').hidden = true
-    $('grantOnceLabel').hidden = true
+    $('grantTermLabel').hidden = true
     $('folders').checked = false
   }
   $('confirm').showModal()
@@ -200,7 +200,7 @@ let sessionCheck, sessionEpoch = 0
 const { invalidateArchive, concealBackupCheck } = setupBackupDialog({
   $, getVault: () => vault, say, ask, el, refresh,
 })
-const grants = setupGrants({ $, getVault: () => vault, getItems: () => items, el, button, say, ask, t })
+const grants = setupGrants({ $, getVault: () => vault, getItems: () => items, getAccount: () => account, el, button, say, ask, t })
 function lock(automatic = false) {
   if (vault) grants.closed()
   clearSearchPanel()

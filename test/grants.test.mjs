@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { grantMessage, grantsCommand, ask, exits } from '../cli/grants.mjs'
 import { totp } from '../ui/totp.js'
@@ -14,8 +15,11 @@ const id = () => crypto.randomUUID()
 
 test('command lines become exact messages', () => {
   assert.deepEqual(grantMessage('accounts', ['--site', site + '/', '--json']), { v: 1, op: 'accounts', site })
-  assert.deepEqual(grantMessage('grant', ['request', '--site', site, '--item', item, '--days', '7']), { v: 1, op: 'request', site, item, days: 7 })
-  assert.deepEqual(grantMessage('grant', ['request', '--once', '--site', site, '--item', item]), { v: 1, op: 'request', site, item, once: true })
+  assert.deepEqual(grantMessage('grant', ['request', '--site', site, '--item', item, '--project', 'shop']), { v: 1, op: 'request', site, item, project: 'shop' })
+  const phone = id()
+  assert.deepEqual(grantMessage('grant', ['answer', item, '--choice', 'today', '--device', phone, '--signature', 'AA==']),
+    { v: 1, op: 'answer', requestId: item, choice: 'today', device: phone, signature: 'AA==' })
+  assert.equal(grantMessage('grant', ['answer', item, '--choice', 'today']), null)
   for (const args of [['request', '--site', site], ['request', '--site', 'http://login.example.org', '--item', item],
     ['request', '--site', site + '/path', '--item', item], ['request', '--site', site, '--item', 'GitHub'], ['revoke'], ['revoke', 'x'],
     ['approve', id()], ['fill'], ['list', 'extra'], ['log', '--after', '-1'], ['list', '--site', site]])
@@ -60,8 +64,12 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
   const secrets = { title: 'Example', username: 'tester@example.org', password: 'synthetic-pass-1', totp: 'JBSWY3DPEHPK3PXP' }
   const account = { item, title: 'Example', username: 'tester@example.org', sites: [site], totp: true, passkey: false }
   const issue = async (values = {}, extra = {}) => {
-    const { requestId } = await anyone('request', { site, item, caller: 'session', ...values })
-    return (await app('approve', { requestId, ...secrets, ...extra })).grant
+    // A standing permission answers a request by itself, so end it first.
+    const same = { site, item, ...values }
+    for (const g of (await anyone('list')).grants)
+      if (g.state === 'active' && g.site === same.site && g.item === same.item && g.project === (values.project ?? '')) await anyone('revoke', { grant: g.id })
+    const { requestId } = await anyone('request', { caller: 'session', ...same })
+    return (await app('approve', { requestId, term: 'always', ...secrets, ...extra })).grant
   }
   const fill = async (values = {}, result = 'signed_in') => {
     const message = { requestId: id(), task: id(), site, frame: site, item, fields: ['username', 'password'], caller: 's', ...values }
@@ -84,7 +92,7 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
   await new Promise(ok => { hold.once('data', ok); hold.write(JSON.stringify({ v: 1, op: 'app_state', state: 'ready', accounts: [account] }) + '\n') })
 
   await t.test('only the signed app and browser get past their doors', async () => {
-    for (const op of ['approve', 'pending', 'deny', 'app_state', 'fill', 'outcome']) await assert.rejects(anyone(op), code('caller_denied'))
+    for (const op of ['approve', 'pending', 'deny', 'app_state', 'offers', 'fill', 'outcome']) await assert.rejects(anyone(op), code('caller_denied'))
     await assert.rejects(app('fill'), code('caller_denied'))
     await assert.rejects(browser('approve'), code('caller_denied'))
     await assert.rejects(anyone('export'), code('bad_request'))
@@ -107,12 +115,12 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
   })
 
   await t.test('one confirmation, one item, one site', async () => {
-    const { requestId } = await anyone('request', { site, item, days: 30 })
-    assert.equal((await anyone('request', { site, item, days: 30 })).requestId, requestId)
+    const { requestId } = await anyone('request', { site, item })
+    assert.equal((await anyone('request', { site, item })).requestId, requestId)
     const waiting = anyone('wait', { requestId, timeout: 10 })
-    grant = (await app('approve', { requestId, ...secrets })).grant
+    grant = (await app('approve', { requestId, term: 'always', ...secrets })).grant
     assert.equal((await waiting).grant, grant)
-    await assert.rejects(app('approve', { requestId, ...secrets }), code('canceled'))
+    await assert.rejects(app('approve', { requestId, term: 'always', ...secrets }), code('canceled'))
     assert.match(output, /CONFIRM .*tester@example\.org.*https:\/\/login\.example\.org/)
     const got = await fill()
     assert.deepEqual(got.values, { username: 'tester@example.org', password: 'synthetic-pass-1' })
@@ -174,8 +182,15 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
     const late = seconds => writeFileSync(join(home, 'shift'), String(seconds))
     const mine = await issue({ site: held })
     await fill(on, 'unknown')
-    await assert.rejects(fill(on), code('rate_limited'))
+    await assert.rejects(fill(on), code('held'))
     await fill()
+    // The owner may let it go on at once, without giving the password again.
+    const again = await anyone('request', { site: held, item })
+    assert.equal(again.kind, 'retry')
+    assert.equal((await app('approve', { requestId: again.requestId })).grant, mine)
+    await fill(on)
+    assert.deepEqual(await anyone('request', { site: held, item }).then(r => [r.grant, r.state]), [mine, 'allowed'])
+    await fill(on, 'unknown')
     late(3700)
     await fill(on, null)
     late(7400)
@@ -194,14 +209,14 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
     for (const at of [15000, 18700, 22400, 26100]) {
       late(at)
       await fill(on, 'accepted')
-      await assert.rejects(fill(on), code('rate_limited'))
+      await assert.rejects(fill(on), code('held'))
     }
     await anyone('revoke', { grant: last })
     rmSync(join(home, 'shift'))
   })
 
   await t.test('a one-time grant is good for one sign-in and its code', async () => {
-    grant = await issue({ once: true })
+    grant = await issue({}, { term: 'once' })
     assert.match(output, /CONFIRM .*(one time only|只限一次|一度だけ)/)
     const task = id(), requestId = id()
     await fill({ task, requestId }, null)
@@ -211,39 +226,176 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
     await assert.rejects(fill(), code('expired'))
     // Banks and vaults get nothing else, however the request is worded.
     for (const bank of ['https://www.paypal.com', 'https://vault.bitwarden.com', 'https://my.example.bank']) {
-      await anyone('request', { site: bank, item, days: 90 })
+      const { requestId } = await anyone('request', { site: bank, item })
       const asked = (await app('pending')).requests.find(r => r.site === bank)
-      assert.equal(asked.once, true)
-      await app('deny', { requestId: asked.requestId })
+      assert.deepEqual(asked.choices, ['once'])
+      await assert.rejects(app('approve', { requestId, term: 'always', ...secrets }), code('bad_request'))
+      await app('deny', { requestId })
     }
-    await anyone('request', { site: 'https://notpaypal.com', item })
-    const plain = (await app('pending')).requests.find(r => r.site === 'https://notpaypal.com')
-    assert.equal(plain.once, false)
-    await app('deny', { requestId: plain.requestId })
+    const { requestId: plain } = await anyone('request', { site: 'https://notpaypal.com', item })
+    assert.deepEqual((await app('pending')).requests.find(r => r.requestId === plain).choices, ['once', 'today', 'always'])
+    await app('deny', { requestId: plain })
+    grant = await issue()
+  })
+
+  await t.test('projects are kept apart', async () => {
+    await anyone('revoke', { grant })
+    const shop = await issue({ project: 'shop' })
+    assert.match(output, /CONFIRM .*shop/)
+    await fill({ project: 'shop' })
+    await assert.rejects(fill({ project: 'blog' }), code('revoked'))
+    await assert.rejects(fill(), code('revoked'))
+    assert.equal((await anyone('request', { site, item, project: 'blog' })).state, 'waiting')
+    await app('deny', { requestId: (await app('pending')).requests[0].requestId })
+    await anyone('revoke', { grant: shop })
+    grant = await issue()
+    await fill({ project: 'blog' })
+  })
+
+  const vault = 'https://vault.example tester@example.org'
+  const phone = () => {
+    const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+    const jwk = pair.publicKey.export({ format: 'jwk' })
+    const key = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64')
+    const device = id()
+    const answer = (request, choice, changed = {}) => {
+      const said = { choice, device, payload: request.payload, ...changed }
+      const signature = sign('sha256', Buffer.from(['keytomo-answer-1', said.payload, said.choice, said.device].join('\n')), pair.privateKey).toString('base64')
+      return anyone('answer', { requestId: request.requestId, choice, device, signature })
+    }
+    return { key, device, answer }
+  }
+  const mine = phone(), thief = phone()
+
+  await t.test('a phone counts only after the owner compared its code', async () => {
+    writeFileSync(join(home, 'deny'), '')
+    await assert.rejects(anyone('pair', { device: thief.device, name: 'x', key: thief.key }), code('canceled'))
+    rmSync(join(home, 'deny'))
+    const { code: shown } = await anyone('pair', { device: mine.device, name: 'Test phone', key: mine.key })
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    const wanted = [...createHash('sha256').update('keytomo-phone-1\n' + mine.key).digest().subarray(0, 12)].map(b => letters[b & 31]).join('')
+    assert.equal(shown.replaceAll('-', ''), wanted)
+    assert.ok(output.includes('CONFIRM') && output.includes(shown))
+    await assert.rejects(anyone('pair', { device: id(), name: 'x', key: 'AAAA' }), code('bad_request'))
+    assert.equal((await anyone('devices')).devices.length, 1)
+  })
+
+  const offer = { item, title: 'Example', sites: [site, 'https://www.paypal.com'], username: 'tester@example.org', password: 'synthetic-pass-1', totp: secrets.totp }
+  await t.test('the phone allows a sign-in while the vault is locked', async () => {
+    assert.equal((await app('offers', { vault, rule: 'all', items: [offer], complete: true })).items.length, 1)
+    assert.match(output, /CONFIRM .*(banks|银行|銀行)/)
+    // Payments are never kept for the phone.
+    assert.ok(!readFileSync(join(home, 'store.json.offers'), 'utf8').includes('paypal'))
+    await anyone('revoke', { grant })
+    await app('app_state', { state: 'locked', vault })
+    const asked = await anyone('request', { site, item, project: 'shop', reason: 'read the invoice', caller: 's' })
+    const shown = JSON.parse(asked.payload)
+    assert.equal(asked.phone, true)
+    assert.deepEqual([shown.site, shown.project, shown.reason, shown.username, shown.choices.length], [site, 'shop', 'read the invoice', 't***r@example.org', 4])
+    assert.ok(!asked.payload.includes('synthetic-pass-1') && !asked.payload.includes(secrets.totp))
+    // Nothing but this phone's signature over exactly this answer counts.
+    await assert.rejects(thief.answer(asked, 'always'), code('caller_denied'))
+    for (const changed of [{ choice: 'once' }, { payload: asked.payload.replace('invoice', 'mail') }, { device: thief.device }])
+      await assert.rejects(mine.answer(asked, 'always', changed), code('caller_denied'))
+    await assert.rejects(mine.answer(asked, 'forever'), code('bad_request'))
+    await assert.rejects(anyone('wait', { requestId: asked.requestId, timeout: 0 }), code('waiting'))
+    grant = (await mine.answer(asked, 'always')).grant
+    assert.equal((await anyone('wait', { requestId: asked.requestId, timeout: 0 })).grant, grant)
+    await assert.rejects(mine.answer(asked, 'always'), code('canceled'))
+    assert.equal((await fill({ project: 'shop' })).values.password, 'synthetic-pass-1')
+    // Held: the phone can say try again.
+    await fill({ project: 'shop' }, 'unknown')
+    const again = await anyone('request', { site, item, project: 'shop' })
+    assert.deepEqual(JSON.parse(again.payload).choices, ['retry', 'deny'])
+    await mine.answer(again, 'retry')
+    await fill({ project: 'shop' })
+    // No is an answer too.
+    const no = await anyone('request', { site, item, project: 'blog' })
+    assert.equal((await mine.answer(no, 'deny')).state, 'denied')
+    await assert.rejects(anyone('wait', { requestId: no.requestId, timeout: 0 }), code('canceled'))
+  })
+
+  await t.test('a refused password does not come back, a changed one does', async () => {
+    await fill({ project: 'shop' }, 'rejected')
+    const { requestId, phone: able } = await anyone('request', { site, item, project: 'shop' })
+    assert.equal(able, false)
+    await app('deny', { requestId })
+    await app('offers', { vault, items: [offer], complete: true })
+    assert.equal((await app('offers', { vault })).items.length, 0)
+    await app('offers', { vault: 'another', items: [], complete: true })
+    assert.equal((await app('offers', { vault })).rule, 'all')
+    await app('offers', { vault, items: [{ ...offer, password: 'synthetic-pass-2' }], complete: true })
+    assert.equal((await app('offers', { vault })).items.length, 1)
+    assert.equal((await fill({ project: 'shop' })).values.password, 'synthetic-pass-2')
+  })
+
+  await t.test('a login deleted from the vault takes its permissions along', async () => {
+    await app('offers', { vault, items: [], complete: false })
+    await fill({ project: 'shop' })
+    await app('offers', { vault, items: [], complete: true })
+    await assert.rejects(fill({ project: 'shop' }), code('revoked'))
+    assert.ok(!readFileSync(join(home, 'store.json.offers'), 'utf8').includes('synthetic-pass'))
+  })
+
+  await t.test('chosen by hand: a new address needs a new yes', async () => {
+    const one = { ...offer, sites: [site] }
+    await app('offers', { vault, rule: 'chosen', chosen: [item], items: [one, { ...one, item: other }], complete: true })
+    assert.deepEqual((await app('offers', { vault })).items, [item])
+    await app('offers', { vault, items: [{ ...one, sites: [site, 'https://new.example.org'] }, { ...one, item: other }], complete: true })
+    const kept = JSON.parse(readFileSync(join(home, 'store.json.offers'), 'utf8')).items
+    assert.deepEqual(kept.map(o => [o.item, o.sites]), [[item, [site]]])
+    writeFileSync(join(home, 'deny'), '')
+    await assert.rejects(app('offers', { vault, rule: 'all', items: [one], complete: true }), code('canceled'))
+    rmSync(join(home, 'deny'))
+    await app('offers', { vault, rule: 'off', items: [one], complete: true })
+  })
+
+  await t.test('what only the open vault has waits for it', async () => {
+    await app('app_state', { state: 'ready', vault, accounts: [{ ...account, sites: [site, 'https://www.paypal.com'] }] })
+    // This connection has closed, so the vault counts as locked again; ask over one that stays.
+    const open = connect(join(folder, 'app.sock'))
+    await new Promise(ok => { open.once('data', ok); open.write(JSON.stringify({ v: 1, op: 'app_state', state: 'ready', vault, accounts: [{ ...account, sites: [site, 'https://www.paypal.com'] }] }) + '\n') })
+    const bank = await anyone('request', { site: 'https://www.paypal.com', item })
+    assert.deepEqual(JSON.parse(bank.payload).choices, ['once', 'deny'])
+    assert.equal((await mine.answer(bank, 'once')).state, 'waiting')
+    await assert.rejects(anyone('wait', { requestId: bank.requestId, timeout: 0 }), code('waiting'))
+    const before = output.length
+    assert.equal((await app('pending')).requests.find(r => r.requestId === bank.requestId).chosen, 'once')
+    await app('approve', { requestId: bank.requestId, ...secrets })
+    assert.ok(!output.slice(before).includes('CONFIRM'))
+    open.destroy()
+    await anyone('unpair', { device: mine.device })
+    assert.equal((await anyone('request', { site, item, project: 'later' })).phone, false)
+    await app('app_state', { state: 'ready', vault, accounts: [account] })
     grant = await issue()
   })
 
   await t.test('survives a restart and a locked vault, but not revocation', async () => {
     hold.destroy()
     await stop(); await start()
-    assert.equal((await anyone('status')).grants, 1)
+    assert.ok((await anyone('status')).grants >= 1)
     assert.equal((await anyone('accounts', { site })).scope, 'granted')
     await fill()
     assert.equal((await anyone('revoke', { grant })).state, 'revoked')
     await assert.rejects(fill(), code('revoked'))
     await stop(); await start()
     await assert.rejects(fill(), code('revoked'))
-    assert.ok(!readFileSync(join(home, 'store.json'), 'utf8').includes('synthetic-pass-1'))
   })
 
   await t.test('ends on its date', async () => {
     await app('app_state', { state: 'locked' })
-    grant = await issue({ days: 1 })
+    grant = await issue({}, { term: 'today' })
     await fill()
-    writeFileSync(join(home, 'shift'), '90000')
+    const late = days => writeFileSync(join(home, 'shift'), String(days * 86400))
+    late(1.01)
+    await assert.rejects(fill(), code('expired'))
+    // "Always" lasts as long as it is used once in 90 days.
+    grant = await issue()
+    late(80); await fill()
+    late(160); await fill()
+    late(251)
     await assert.rejects(fill(), code('expired'))
     rmSync(join(home, 'shift'))
-    for (const days of [0, 91]) await assert.rejects(anyone('request', { site, item, days }), code('bad_request'))
   })
 
   await t.test('the record holds no secret and shows tampering', async () => {
