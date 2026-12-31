@@ -11,6 +11,7 @@ import { shelfCommand, validShelfArgs } from './shelf.mjs'
 import { attachment, validAttachmentArgs, createDocument, validDocumentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { referenceCommand, validReferenceArgs } from './reference.mjs'
+import { grantsCommand } from './grants.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
 import { recoveryCommand } from './recovery.mjs'
 import { login, account } from './account.mjs'
@@ -20,7 +21,7 @@ import { Writable } from 'node:stream'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readImport, importPreview, maxImportBytes } from '../ui/migration.js'
-import { openSync, closeSync, readSync, fstatSync, constants, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
+import { existsSync, openSync, closeSync, readSync, fstatSync, constants, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs'
 import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { totp } from '../ui/totp.js'
@@ -157,6 +158,9 @@ function help() {
   console.log('  trash list | trash move <ID> | trash restore <ID> | trash purge <ID>')
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
+  console.log('  status [--json] | accounts --site <https://…> [--json]')
+  console.log('  grant request --site <https://…> --item <UUID> [--days 30] [--frame <https://…>] [--caller NAME]')
+  console.log('  grant wait <REQUEST_ID> [--timeout 120] | grant list | grant revoke <ID> | grant log [--after N]')
   console.log('  sessions | revoke-session <ID>')
   console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N | --failures] [--json]')
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
@@ -219,6 +223,10 @@ function readExport(path) {
 
 async function main() {
   if (['help', '--help', '-h'].includes(cmd)) return help()
+  if (['status', 'accounts', 'grant'].includes(cmd)) {
+    process.exitCode = await grantsCommand(cmd, args, { lang, safe, configured: existsSync(profile) })
+    return
+  }
   if (cmd === 'verify-backup') {
     if (args.length!==1 || !args[0] || args[0].startsWith('-')) throw new CliError(t('invalid'))
     const data=readExport(args[0])
