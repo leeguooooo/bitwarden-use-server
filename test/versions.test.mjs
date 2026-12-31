@@ -205,3 +205,42 @@ test('HTTP history refuses caller-supplied snapshots, emits metadata separately,
   assert.equal((await request(path, 'DELETE', saved.revisionDate)).status, 200)
   assert.equal((await request(entryPath)).status, 404)
 })
+
+test('compatible writes cannot flatten restricted records into personal ciphers',async t=>{
+  const {request,add,first,count,run,route}=await setup(t)
+  const id=add()
+  const {revisionDate}=await route('POST',id,null,iso)
+  run("INSERT INTO files VALUES (?,?,'opaque-file','opaque-key',65,'opaque-data',NULL,NULL)",crypto.randomUUID(),id)
+  const original=first('SELECT * FROM entries WHERE id=?',id)
+  const payload={name:opaque(3),key:opaque(2),type:1,reprompt:0,collectionIds:[],organizationId:null,
+    viewPassword:true,edit:true,organizationUseTotp:false,deletedDate:null}
+  const restricted=[{organizationId:crypto.randomUUID()},{collectionIds:[crypto.randomUUID()]},
+    {collectionIds:{}},{collectionIds:'bad'},{viewPassword:false},{viewPassword:0},
+    {reprompt:1},{reprompt:'0'},{edit:false},{deletedDate:iso},{organizationUseTotp:true}]
+  for(const flags of restricted){
+    const item={...payload,...flags}
+    for(const [path,method,data] of [
+      ['/api/ciphers/create','POST',{...flags,cipher:payload}],
+      ['/api/ciphers/create','POST',{collectionIds:[],cipher:item}],
+      ['/api/ciphers','POST',item],
+      ['/api/ciphers/'+id,'PUT',item],
+      ['/v1/items','POST',item],
+      ['/v1/items/'+id,'PUT',item],
+    ]) {
+      const result=await request(path,method,method==='PUT'?original.updated:undefined,data)
+      assert.equal(result.status,422,path+' '+Object.keys(flags)[0])
+    }
+  }
+  assert.equal((await request('/api/ciphers/create','POST',null,{cipher:payload,encryptedFor:crypto.randomUUID()})).status,403)
+  assert.equal((await request('/api/ciphers/create','POST',null,{collectionIds:[]})).status,422)
+  assert.equal(count('entries'),1)
+  assert.equal(count('entry_versions'),0)
+  assert.deepEqual(first('SELECT * FROM entries WHERE id=?',id),original)
+  assert.equal(first('SELECT data FROM files WHERE entry_id=?',id).data,'opaque-data')
+  const ok=await request('/api/ciphers/create','POST',null,{collectionIds:[],cipher:payload})
+  assert.equal(ok.status,200)
+  assert.equal((await ok.json()).name,payload.name)
+  assert.equal((await request('/api/ciphers/'+id,'PUT',original.updated,payload)).status,200)
+  assert.equal(count('entry_versions'),1)
+  assert.ok(revisionDate)
+})

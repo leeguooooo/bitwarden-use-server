@@ -33,6 +33,41 @@ const bw = (...args) => run(process.env.BW_BIN || '.local/bw', ...args)
 const bwu = (...args) => run('bwu', ...args)
 let tls, restored
 const v = new Vault(host)
+const draftName='KeyTomo offline receipt'
+const draftSecret=crypto.randomUUID()
+async function checkOfflineInterop(encode) {
+  const records=new Map()
+  const store={getItem:k=>records.get(k)??null,setItem:(k,value)=>records.set(k,value),removeItem:k=>records.delete(k)}
+  const client=new Vault(host,store)
+  try {
+    await client.unlock(email,pass)
+    await client.enableOffline()
+    await client.lock()
+    await client.unlockOffline(email,pass)
+    await client.drafts().stage({type:1,name:draftName,login:{username:'local',password:draftSecret,
+      uris:[{uri:'https://draft.example.invalid/path',match:3}]}})
+    const [draft]=await client.drafts().list(await client.list())
+    await client.lock()
+    await client.unlock(email,pass)
+    assert.ok(!(await client.list()).some(row=>row.name===draftName))
+    await client.drafts().apply(draft.id,draft.version)
+    const [created]= (await v.list()).filter(row=>row.name===draftName)
+    assert.ok(created?.login.password===draftSecret)
+    await bw('sync')
+    const copy=JSON.parse(await bw('get','item',created.id))
+    assert.ok(copy.login.password===draftSecret && copy.login.username==='local')
+    assert.equal(copy.login.uris[0].match,3)
+    copy.notes='Edited by the official client'
+    await bw('edit','item',created.id,encode(copy))
+    const rows=(await v.list()).filter(row=>row.name===draftName)
+    assert.equal(rows.length,1)
+    assert.equal(rows[0].id,created.id)
+    assert.equal(rows[0].notes,copy.notes)
+    assert.ok(rows[0].login.password===draftSecret)
+    assert.equal(rows[0].login.uris[0].match,3)
+    console.log('bw synchronized and edited a confirmed offline login, preserving its exact URI rule')
+  } finally { await client.lock();records.clear() }
+}
 try {
   await v.setup(email, pass, env.SETUP)
   await v.unlock(email, pass)
@@ -152,6 +187,7 @@ try {
       restored=await restoreForInterop(v)
       await restored.official(bw,encode)
     }
+    await checkOfflineInterop(encode)
     if (!process.argv.includes('--bwu')) await bw('logout')
   }
   if (process.argv.includes('--bwu')) {
@@ -180,7 +216,8 @@ try {
       await bwu('sync')
       assert.equal((await v.list()).find((i) => i.name === 'Sample').login.username, 'official-change')
       assert.equal(await bwu('get', 'Sample', '--reveal'), 'synthetic-only')
-      console.log('Shared record survived edits from all three clients')
+      assert.ok((await bwu('get',draftName,'--reveal'))===draftSecret)
+      console.log('Shared record survived edits from all three clients; bwu read the confirmed offline login')
       if (restored) await restored.legacy(bwu,bw,dir)
       await bw('logout')
     }

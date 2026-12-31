@@ -1,3 +1,4 @@
+import { personalAccess } from '../ui/personal-access.js'
 import { attachments, replacementFiles, documentEnvelope, documentFile, meta } from './storage.js'
 
 const cipher = (row, files) => ({
@@ -36,13 +37,16 @@ export async function list(db,id) {
   }
   return items.map(row=>cipher(row,files))
 }
+// Reject restricted metadata before converting compatible requests to the
+// personal storage format, which has no representation for those permissions.
+export function requirePersonalWrite(b, user) {
+  if (!personalAccess(b) || (b.edit != null && b.edit !== true)) throw 422
+  if (b.encryptedFor != null && b.encryptedFor !== user.id) throw 403
+}
 function validate(b, user) {
-  if (b.encryptedFor && b.encryptedFor !== user.id) throw 403
+  requirePersonalWrite(b,user)
   if (
-    b.organizationId ||
     (b.folderId != null && (typeof b.folderId !== 'string' || !/^[a-f0-9-]{36}$/.test(b.folderId))) ||
-    b.collectionIds?.length ||
-    b.reprompt ||
     ![1, 2, 3, 4, 5].includes(b.type) ||
     typeof b.name !== 'string'
   )

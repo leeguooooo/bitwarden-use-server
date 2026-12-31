@@ -12,7 +12,7 @@ import { recoveryPreview, recoveryReady, recoveryAlerts, kickRecoveryAlerts, dra
 import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
-import { list, entries, createDraftItem, createDocument, stageAttachment, commitAttachments } from './entries.js'
+import { list, entries, requirePersonalWrite, createDraftItem, createDocument, stageAttachment, commitAttachments } from './entries.js'
 import { folders, folderRoute, fileRoute, downloadTicket } from './storage.js'
 async function body(req, limit = 262144) {
   const reader = req.body?.getReader()
@@ -405,7 +405,11 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       ciphers: await list(db),
       userDecryptionOptions: profile(u).userDecryptionOptions,
     }
-  if (p === '/api/ciphers/create' && m === 'POST') return write(m, null, JSON.parse(await body(req)).cipher)
+  if (p === '/api/ciphers/create' && m === 'POST') {
+    const envelope=JSON.parse(await body(req))
+    requirePersonalWrite(envelope,u)
+    return write(m,null,envelope.cipher)
+  }
   const match = p.match(/^\/(api\/ciphers|v1\/items)(?:\/([a-f0-9-]{36}))?$/)
   if (match) {
     const b = ['POST', 'PUT'].includes(m) ? JSON.parse(await body(req)) : {}
