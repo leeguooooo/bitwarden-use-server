@@ -6,6 +6,12 @@
 
 [首次互通测试 e46cce8](https://github.com/leeguooooo/bitwarden-use-server/tree/e46cce8258f9e922ffbee9fad12b1cfc8e852608) 使用官方 bw 2026.11.2 读取离线新建条目成功，编辑返回 409。用固定时钟重现毫秒被省略的问题。[5fbae6a](https://github.com/leeguooooo/bitwarden-use-server/tree/5fbae6a7750ee5062dfd1a106c92efd884dcb270) 统一创建时间精度，旧版迁移按原始回执和时间戳限定范围。9 项本机版本测试通过，覆盖跨年、重复迁移、普通条目、已编辑记录、陈旧版本拒绝和加密正文保留。
 
+### 0.6.0 原库就地升级
+
+`node --test test/upgrade-060.mjs` 从公开包标记的源提交读取旧版 Worker、数据库结构和客户端。在临时回环服务里创建账户、文件夹、含二进制附件的文档和两份离线草稿。旧版提交其中一份并在同一秒编辑，重现省略毫秒时返回 409。在同一数据库中执行 [新版迁移](https://github.com/leeguooooo/bitwarden-use-server/tree/1b5f5d10cfcdcf639acb3fd075d0530f5c73e85f) 两次后，核对账户标识与密钥封装、条目密文、创建时间、文件夹、附件、会话和新建回执均未改变。两个旧会话继续可用，整秒格式编辑成功，旧修订号被拒绝。新客户端读回密码与备注，核对附件字节，确认剩余草稿后旧客户端读到唯一新增条目。
+
+这次演练使用内存 SQLite 和匹配历史提交的客户端模块。它没有更新公网服务，也不能替代实际官方 CLI 和 Wrangler D1 复测。
+
 ## iOS 密码、验证码与通行密钥 · 2026-12-31
 
 [提交 e46cce8](https://github.com/leeguooooo/bitwarden-use-server/tree/e46cce8258f9e922ffbee9fad12b1cfc8e852608) 在隔离的 macOS ARM64 目录用 Xcode 27.2、iOS Simulator SDK 27.2 执行 `node test/ios-native.mjs`。首先用 clang 对 iOS 扩展源码做语法检查，再用 macOS SDK 编译和运行合成数据测试。通过的范围包括原库解密、网址与权限筛选、取消后不再返回凭据、密码与验证码请求隔离、SHA-1/256/512 三组公开验证码样例、过期时间及七个时间边界条件。另有 5 项配置和源码检查通过。

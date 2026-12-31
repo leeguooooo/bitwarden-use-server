@@ -15,6 +15,20 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
+      - name: Pin the previous public CLI source for the upgrade rehearsal
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 41cb8fe78f9b22b0a54fde4b987ecb36645faa2d
+          path: .local/previous-060
+          sparse-checkout: |
+            ui
+            worker
+            test
+          persist-credentials: false
+      - name: Upgrade 0.6.0 data using old and current clients
+        env:
+          KEYTOMO_PREVIOUS_SOURCE: ${{ github.workspace }}/.local/previous-060
+        run: node --test test/upgrade-060.mjs
       - name: Check application entry points before browser tests
         run: |
           for module in ui/*.js cli/*.mjs worker/*.js; do node --check "$module"; done
