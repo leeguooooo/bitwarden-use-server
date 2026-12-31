@@ -310,3 +310,47 @@ test('doctor separates legacy service checks from rollout consistency and reject
     await assert.rejects(command([mark,mark,mark],i),/no-store/)
   }
 })
+
+test('mail binding is opt-in, pinned across upgrades and removable without changing the database',async t=>{
+  const {options,state}=fixture(t)
+  const from='share@example.invalid'
+  const path=join(options.dir,'.local','cloud',id,'wrangler.json')
+  const config=()=>JSON.parse(readFileSync(path))
+  const first=await deploy({},options)
+  assert.equal(config().send_email,undefined)
+  const upgrade={account:id,upgradeOrigin:first.origin,database:uuid}
+  state.registration=false
+  await assert.rejects(deploy({...upgrade,shareFrom:'not an address'},options))
+  await assert.rejects(deploy({...upgrade,shareFrom:from,disableShareMail:true},options))
+  await deploy({...upgrade,shareFrom:from},options)
+  await deploy(upgrade,options)
+  assert.deepEqual(config().send_email,[{name:'SHARE_MAIL'}])
+  assert.equal(config().vars.SHARE_FROM,from)
+  await deploy({...upgrade,disableShareMail:true},options)
+  assert.equal(config().send_email,undefined)
+  assert.equal(config().vars.SHARE_FROM,undefined)
+  assert.equal(state.dbs.length,1)
+})
+
+test('failed mail deployment or probe preserves the previously verified configuration',async t=>{
+  const {options,state}=fixture(t)
+  const first=await deploy({},options)
+  const path=join(options.dir,'.local','cloud',id)
+  const local=()=>JSON.parse(readFileSync(join(path,'state.json')))
+  const config=()=>JSON.parse(readFileSync(join(path,'wrangler.json')))
+  const upgrade={account:id,upgradeOrigin:first.origin,database:uuid}
+  state.registration=false
+  const shareFrom='share@example.invalid'
+  const fail={...options,check:async()=>{throw Error('probe failure')}}
+  await assert.rejects(deploy({...upgrade,shareFrom},fail),/probe failure/)
+  assert.equal(local().shareFrom,undefined)
+  assert.equal(local().mailChangePending,config().vars.KEYTOMO_DEPLOY_ID)
+  await deploy(upgrade,options)
+  assert.equal(local().mailChangePending,undefined)
+  assert.equal(config().send_email,undefined)
+  await deploy({...upgrade,shareFrom},options)
+  await assert.rejects(deploy({...upgrade,disableShareMail:true},fail),/probe failure/)
+  assert.equal(local().shareFrom,shareFrom)
+  await deploy(upgrade,options)
+  assert.equal(config().vars.SHARE_FROM,shareFrom)
+})

@@ -1,3 +1,4 @@
+import {mailReady,mailShareAction} from './share-mail.js'
 export { VaultEvents } from './notifications.js'
 import { ownerMachines, machineOperation } from './machines.js'
 import { memberTasksRoute, ownerTasksRoute } from './tasks.js'
@@ -144,6 +145,18 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       return memberTasksRoute(db,match[1],m,p,req.headers.get('if-match'))
     return memberTeam(db,match[1],m,p,req.headers.get('if-match'))
   }
+  const emailShare=p.match(/^\/v1\/shares\/([a-f0-9]{64})\/(request-code|claim-code)$/)
+  if (emailShare) {
+    const proof=/^ShareMail ([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') || '')
+    if (!proof || m!=='POST' || searchParams.size || req.headers.get('content-type')!=='application/json' ||
+        (req.headers.has('origin') && req.headers.get('origin')!==origin)) throw 404
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({
+      key:'share-mail/'+(req.headers.get('cf-connecting-ip') || 'local'),
+    })).success) throw 429
+    let input
+    try { input=JSON.parse(await body(req,1024)) } catch { throw 404 }
+    return mailShareAction(db,env,ctx,emailShare[1],emailShare[2],proof[1],input)
+  }
   const bound=p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim-bound$/)
   if (bound) {
     const proof=/^Share ([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') || '')
@@ -261,13 +274,16 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       throw error
     }
   }
+  if (p==='/v1/share-options' && m==='GET' && !searchParams.size) {
+    return {email:await mailReady(db,env)}
+  }
   const share = p.match(/^\/v1\/shares(?:\/([a-f0-9]{64}))?$/)
   if (share) {
     if (searchParams.size) throw 400
     let input
     if (m === 'POST') input = JSON.parse(await body(req,90000))
     else if (await body(req,0)) throw 400
-    return sharesRoute(db,u,m,share[1],input)
+    return sharesRoute(db,u,m,share[1],input,env)
   }
   if (p==='/v1/login-denials') {
     if (m!=='GET') throw 405

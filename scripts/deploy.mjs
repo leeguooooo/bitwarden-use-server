@@ -1,3 +1,4 @@
+import { shareAddress } from '../worker/share-mail.js'
 import { language, translator } from '../cli/language.mjs'
 import { spawnSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
@@ -97,7 +98,7 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep,
 }
 
 export async function deploy(
-  { account, device = false, upgradeOrigin, database },
+  { account, device = false, upgradeOrigin, database, shareFrom, disableShareMail=false },
   { run = wrangler, dir = root, select = choose, check = probe } = {},
 ) {
   if (account && !accountPattern.test(account)) throw new DeployError(t('cfInvalid'))
@@ -149,6 +150,10 @@ export async function deploy(
   )
     throw new DeployError(t('cfMismatch'))
   // Only an existing, explicitly configured installation may have a custom domain.
+  if (shareFrom!==undefined && disableShareMail) throw new DeployError(t('cfInvalid'))
+  const candidateFrom=disableShareMail?undefined:shareFrom??state.shareFrom
+  if (candidateFrom!==undefined && !shareAddress(candidateFrom))
+    throw new DeployError(t('cfInvalid'))
   const alias = state.publicOrigin
   if (alias !== undefined && (!state.database || !state.origin ||
       typeof alias !== 'string' || alias.length > 261 || alias.endsWith('.workers.dev') ||
@@ -181,13 +186,19 @@ export async function deploy(
   save(config, {
     ...template,
     ...(alias ? { routes: [{ pattern: new URL(alias).hostname, custom_domain: true }] } : {}),
-    vars: { ...template.vars, KEYTOMO_DEPLOY_ID: deployment },
+    ...(candidateFrom ? {send_email:[{name:'SHARE_MAIL'}]}:{}),
+    vars: { ...template.vars, KEYTOMO_DEPLOY_ID: deployment,
+      ...(candidateFrom?{SHARE_FROM:candidateFrom}:{}) },
     name: state.name,
     account_id: account,
     d1_databases: [{ binding: 'DB', database_name: name, database_id: db.uuid }],
     ratelimits: [{ name: 'AUTH_LIMIT', namespace_id: state.namespace, simple: { limit: 15, period: 60 } }],
   })
   cf('d1', 'execute', 'DB', '--config', config, '--remote', '--yes', '--file', join(dir, 'worker/schema.sql'))
+  if (candidateFrom!==state.shareFrom || state.mailChangePending) {
+    state.mailChangePending=deployment
+    save(stateFile,state)
+  }
   const out = cf(
     'deploy',
     '--config',
@@ -203,6 +214,11 @@ export async function deploy(
   const setup = (await check(origin, deployment)) ? secrets.SETUP : null
   if (alias && (await check(alias, deployment)) !== Boolean(setup)) throw new DeployError(t('cfHost'))
   if (upgrading && setup) throw new DeployError(t('cfNotReady'))
+  // Keep the last confirmed setting if publication or probing fails.
+  // The next ordinary upgrade uses it, never the unconfirmed candidate.
+  if (candidateFrom) state.shareFrom=candidateFrom
+  else delete state.shareFrom
+  delete state.mailChangePending
   state.origin = origin
   save(stateFile, state)
   return { origin, setup, secretFile }
@@ -217,13 +233,16 @@ async function main() {
       account: { type: 'string' },
       'upgrade-origin': { type: 'string' },
       database: { type: 'string' },
+      'share-from': {type:'string'},
+      'disable-share-mail': {type:'boolean'},
     },
   })
   if (!values.apply || values.plan) {
     console.log(t('cfPlan') + '\nnpm run deploy -- --apply [--device] [--account ID]')
     return
   }
-  const { origin, setup, secretFile } = await deploy({ ...values, upgradeOrigin: values['upgrade-origin'] })
+  const { origin, setup, secretFile } = await deploy({ ...values, upgradeOrigin: values['upgrade-origin'],
+    shareFrom:values['share-from'],disableShareMail:values['disable-share-mail'] })
   console.log(t('cfReady'), origin)
   if (process.send) process.send({ origin, setup })
   else if (setup) console.log(t('cfSetup'), secretFile)

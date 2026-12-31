@@ -126,3 +126,30 @@ export async function unlockBoundShare(origin,token,privateKey) {
     return {secret:pair[1],proof:pair[2]}
   } finally { bytes.fill(0) }
 }
+
+// Email shares use a separate, independent capability to request verification.
+// Only the recipient page receives the decryption key in the fragment.
+export async function prepareMailShare(origin,fields,recipientEmail) {
+  if (typeof recipientEmail!=='string' || !recipientEmail || recipientEmail!==recipientEmail.trim())
+    throw Error('Invalid recipient')
+  const {ciphertext,secret}=await sealShare(origin,fields)
+  const raw=random(32)
+  const request=encode(raw)
+  raw.fill(0)
+  const requestHash=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',utf8.encode(request))))
+  return {body:{ciphertext,requestHash,recipientEmail},fragment:async row=>{
+    if (row?.emailBound!==true || row.recipientBound || typeof row.id!=='string' ||
+        !/^[a-f0-9]{64}$/.test(row.id)) throw Error('Invalid share')
+    return '#v3.'+row.id+'.'+secret+'.'+request
+  }}
+}
+
+export function parseMailShare(hash) {
+  const match=/^#v3\.([a-f0-9]{64})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(hash)
+  if (!match) return null
+  try {
+    decode(match[2]).fill(0)
+    decode(match[3]).fill(0)
+  } catch { return null }
+  return {id:match[1],secret:match[2],request:match[3]}
+}

@@ -1,3 +1,4 @@
+import {storeMailShare} from './share-mail.js'
 import {digest} from './auth.js'
 // The service validates only the transport framing. Only the recipient can
 // authenticate/decrypt the selected data using the separate client-held key.
@@ -6,7 +7,8 @@ const isId = (id) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
 
 function validate(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).length !== (Object.hasOwn(input,'proofHash') ? 4 : 3) ||
+      Object.keys(input).length !== (Object.hasOwn(input,'proofHash') ? 4 :
+        Object.hasOwn(input,'recipientEmail') && Object.hasOwn(input,'requestHash') ? 5 : 3) ||
       !['ciphertext', 'ttlSeconds', 'maxViews'].every((key) => Object.hasOwn(input, key))) throw 400
   const { ciphertext, ttlSeconds, maxViews } = input
   if (Object.hasOwn(input,'proofHash') && (typeof input.proofHash!=='string' ||
@@ -25,7 +27,7 @@ async function assertOwner(db, owner) {
   if (!owner || !(await db.read('SELECT 1 AS ok FROM owner WHERE id=?', owner).first())) throw 401
 }
 
-export async function sharesRoute(db, u, method, id, input) {
+export async function sharesRoute(db, u, method, id, input, env) {
   const owner = u?.id
   await assertOwner(db, owner)
   if (id != null && !isId(id)) throw 404
@@ -42,37 +44,40 @@ export async function sharesRoute(db, u, method, id, input) {
   if (method === 'GET') {
     const { results } = await db.read(
       `SELECT id,created_at AS createdAt,expires_at AS expiresAt,
-              max_views AS maxViews,remaining_views AS remainingViews,substr(ciphertext,1,3)='v2.' AS restricted
+              max_views AS maxViews,remaining_views AS remainingViews,substr(ciphertext,1,3) AS mode
        FROM shares WHERE owner_id=? AND expires_at>${now} AND remaining_views>0
        ORDER BY created_at DESC,id`,
       owner,
     ).all()
-    const data = results.map(({ id, createdAt, expiresAt, maxViews, remainingViews, restricted }) => ({
-      id, createdAt, expiresAt, maxViews, remainingViews, ...(restricted?{recipientBound:true}:{}),
+    const data = results.map(({ id, createdAt, expiresAt, maxViews, remainingViews, mode }) => ({
+      id, createdAt, expiresAt, maxViews, remainingViews, ...(mode==='v2.'?{recipientBound:true}:mode==='v3.'?{emailBound:true}:{}),
     }))
     return { data }
   }
   const { ciphertext, ttlSeconds, maxViews } = input
   // A dot cannot appear in the canonical v1 base64url payload. Store the
   // claim verifier and encrypted fields as one inseparable, expiring row.
-  const stored=input.proofHash ? 'v2.'+input.proofHash+'.'+ciphertext : ciphertext
+  const email=Object.hasOwn(input,'recipientEmail')
+  if (email && typeof input.requestHash!=='string') throw 422
+  const stored=email?'v3.'+input.requestHash:input.proofHash ? 'v2.'+input.proofHash+'.'+ciphertext : ciphertext
   const created = Date.now()
   const createdAt = new Date(created).toISOString()
   const expiresAt = new Date(created + ttlSeconds * 1000).toISOString()
   const shareId = Array.from(crypto.getRandomValues(new Uint8Array(32)),
     (value) => value.toString(16).padStart(2, '0')).join('')
   // No read-then-insert quota race. Recheck the caller in this same statement.
-  const result = await db.authorized(
+  const parent = db.authorized(
     `INSERT INTO shares(id,owner_id,ciphertext,created_at,expires_at,max_views,remaining_views)
      SELECT ?,id,?,?,?,?,? FROM owner WHERE id=? AND ?>${now}
      AND (SELECT count(*) FROM shares WHERE owner_id=?)<50`,
     shareId, stored, createdAt, expiresAt, maxViews, maxViews, owner, expiresAt, owner,
-  ).run()
+  )
+  const result=email?await storeMailShare(db,env,parent,shareId,input):await parent.run()
   if (!result.meta.changes) {
     await assertOwner(db, owner)
     throw 429
   }
-  return { id: shareId, createdAt, expiresAt, maxViews, remainingViews: maxViews, ...(input.proofHash?{recipientBound:true}:{}) }
+  return { id: shareId, createdAt, expiresAt, maxViews, remainingViews: maxViews, ...(email?{emailBound:true}:input.proofHash?{recipientBound:true}:{}) }
 }
 
 export async function claimShare(db, id, proof) {

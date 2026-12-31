@@ -588,3 +588,22 @@ CREATE TABLE IF NOT EXISTS login_denials (
 CREATE TRIGGER IF NOT EXISTS login_denial_retention AFTER INSERT ON login_denials BEGIN
  DELETE FROM login_denials WHERE owner_id=NEW.owner_id AND bucket<NEW.bucket-671*900;
 END;
+
+-- The legacy parent contains a marker and request verifier only. Older
+-- Workers cannot serve the actual ciphertext through their public route.
+CREATE TABLE IF NOT EXISTS share_mail (
+ share_id TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
+ recipient_hash TEXT NOT NULL, payload TEXT NOT NULL,
+ challenge TEXT, code_hash TEXT, valid_until INTEGER,
+ sent INTEGER NOT NULL DEFAULT 0 CHECK(sent BETWEEN 0 AND 20),
+ next_send INTEGER NOT NULL DEFAULT 0,
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5),
+ consumed INTEGER NOT NULL DEFAULT 0 CHECK(consumed IN (0,1))
+);
+CREATE TRIGGER IF NOT EXISTS share_mail_redeem AFTER UPDATE OF consumed ON share_mail
+ WHEN NEW.consumed=1 AND OLD.consumed=0 BEGIN
+ UPDATE shares SET remaining_views=remaining_views-1
+ WHERE id=NEW.share_id AND remaining_views>0 AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ AND substr(ciphertext,1,3)='v3.';
+ SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'share unavailable') END;
+END;

@@ -1,7 +1,7 @@
 import {activityLabels,denialCount} from './activity.js'
 import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
-import { prepareShare, checkReceiver } from './share.js'
+import { prepareShare, prepareMailShare, checkReceiver } from './share.js'
 import { duplicateItem } from './backup.js'
 import { locale, t } from './i18n.js'
 
@@ -568,7 +568,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     if (!data.length) main.append(element('p', labels.emptyShelf))
     for (const share of data) {
       if (!/^[a-f0-9]{64}$/.test(share.id)) continue
-      const tag = '#' + share.id.slice(0,12)+(share.recipientBound===true
+      const tag = '#' + share.id.slice(0,12)+(share.emailBound===true ? ' · '+text('需要验证邮箱','Email verification required','メール確認が必要') : share.recipientBound===true
         ? ' · '+text('指定浏览器','Selected browser','指定ブラウザー') : '')
       const card = element('div',null,{ className:'shelfRow' })
       card.append(element('strong',tag), element('small',new Date(share.createdAt).toLocaleString(locale)),
@@ -605,6 +605,18 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       ['browser',text('指定浏览器','Selected browser','指定ブラウザー')],
     ])
     audience.id='shareAudience'
+    const mailLabel=text('指定邮箱','Email verification','メール確認')
+    const mailOption=new Option(mailLabel,'email')
+    mailOption.disabled=true
+    audience.add(mailOption)
+    const mail=element('label',text('收件人邮箱','Recipient email','受取人のメールアドレス'),{hidden:true})
+    const addressInput=element('input',null,{id:'shareEmail',type:'email',maxLength:254,autocomplete:'off',
+      spellcheck:false,dir:'ltr',disabled:true})
+    mail.append(addressInput)
+    form.append(mail)
+    v.request('/v1/share-options').then(options=>{
+      if (live() && options?.email===true) mailOption.disabled=false
+    }).catch(()=>{ /* No implicit downgrade when the server cannot send codes. */ })
     const setup=element('section',null,{id:'recipientSetup',hidden:true})
     const address=v.origin+'/share'
     const code=element('textarea',null,{id:'recipientCode',rows:3,maxLength:1100,
@@ -636,7 +648,17 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     audience.onchange=()=>{
       clearReceiver()
       code.value=''
+      mail.hidden=audience.value!=='email'
+      addressInput.disabled=mail.hidden
+      addressInput.required=!mail.hidden
+      addressInput.value=''
       setup.hidden=audience.value!=='browser'
+      if (!mail.hidden) {
+        message.textContent=text('请核对邮箱。收件人申请时，服务器和邮件服务会处理该地址并发送验证码。请用其他渠道传递链接。撤销不能收回已读取的内容。',
+          'Check the address. When a code is requested, the server and mail provider process this email. Send the link separately. Revocation cannot recall copies.',
+          '宛先を確認してください。コード申請時にサーバーとメール配信事業者がアドレスを処理します。リンクは別の経路で送ってください。取得済みのコピーは回収できません。')
+        return
+      }
       message.textContent=setup.hidden ? text(
         '完整链接包含解密密钥，转发后其他人也能领取。修改原条目不会更新分享，撤销无法收回副本。',
         'The link contains the decryption key. Anyone with it can read the copy. Edits do not update it and revocation cannot recall copies.',
@@ -686,11 +708,15 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       if (!selected.length) return say(text('请勾选要分享的内容','Select at least one field','共有する項目を選択してください'))
       const maxViews = Number(views.value), ttlSeconds = Number(expiry.value)
       const bound=audience.value==='browser'
-      if (!['any','browser'].includes(audience.value) ||
+      const byMail=audience.value==='email'
+      if (byMail && (mailOption.disabled || addressInput.disabled || !addressInput.value || !addressInput.validity.valid))
+        return say(text('请核对收件人邮箱','Check the recipient email.','宛先を確認してください。'))
+      if (!['any','browser','email'].includes(audience.value) ||
           (bound && (!approvedCode || !verified.checked || verified.disabled || approvedCode!==code.value.trim())))
         return say(text('请先核对接收码指纹','Verify the receiving code fingerprint first.','受取コードの指紋を確認してください。'))
       const view=revision
-      const share=await prepareShare(v.origin,selected,bound?approvedCode:null)
+      const share=byMail ? await prepareMailShare(v.origin,selected,addressInput.value) :
+        await prepareShare(v.origin,selected,bound?approvedCode:null)
       if (!live() || view!==revision) return
       let link,record
       try {
@@ -699,6 +725,10 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
         link=v.origin+'/share'+await share.fragment(record)
       } catch (error) {
         if (!live()) return
+        if (byMail && [400,404,405,422,503].includes(error?.httpStatus))
+          return say(text('请核对邮箱格式及服务端邮件配置。未改发普通链接。',
+            'Check the address and server mail settings. No public link was requested.',
+            'メールアドレスとサーバー設定を確認してください。通常リンクには切り替えていません。'))
         if (bound && [400,404,405].includes(error?.httpStatus)) {
           return say(text('服务端拒绝了指定浏览器分享，请核对版本。未改为普通链接。',
             'The server rejected browser-bound sharing. Check its version. No public link was requested.',
@@ -713,7 +743,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       if (!live() || view!==revision) return
       const output=element('input',null,{readOnly:true,value:link,autocomplete:'off',spellcheck:false})
       output.setAttribute('aria-label',labels.share)
-      main.replaceChildren(element('strong','#'+record.id.slice(0,12)+(bound
+      main.replaceChildren(element('strong','#'+record.id.slice(0,12)+(byMail?' · '+mailLabel:bound
         ? ' · '+text('指定浏览器','Selected browser','指定ブラウザー') : '')),element('p',text(
         '关闭后无法再次查看链接。可在管理中撤销。','The link is shown only once. Revoke it from Settings.',
         'この画面を閉じるとリンクを再表示できません。設定から取り消せます。')),

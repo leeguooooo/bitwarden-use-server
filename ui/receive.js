@@ -1,11 +1,11 @@
 import {receiverKey,forgetReceiver} from './receiver-key.js'
-import { parseShare, openShare, parseBoundShare, unlockBoundShare, receivingCode, checkReceiver } from './share.js'
+import { parseShare, parseMailShare, openShare, parseBoundShare, unlockBoundShare, receivingCode, checkReceiver } from './share.js'
 
 const lang = navigator.language.split('-')[0]
 const text = (en,zh,ja) => lang === 'zh' ? zh : lang === 'ja' ? ja : en
 document.documentElement.lang = text('en','zh-CN','ja')
 const setup=!location.hash && !location.search
-let token = parseShare(location.hash) || parseBoundShare(location.hash)
+let token = parseShare(location.hash) || parseBoundShare(location.hash) || parseMailShare(location.hash)
 history.replaceState(null, '', location.pathname)
 const info = document.querySelector('#info')
 const data = document.querySelector('dl')
@@ -53,13 +53,16 @@ if (token?.wrapped) info.textContent=text(
   'Only the browser that created the receiving code can open this link. Opening uses one view. Do not enter a password.',
   '请用生成接收码的浏览器打开。领取会消耗一次查看次数，无需输入密码。',
   '受取コードを作成したブラウザーで開いてください。表示回数を1回消費します。パスワードは不要です。')
+let mailTimer
 if (setup) setupReceiver()
+else if (token?.request) setupMail()
 function wipe() {
   ended = true
   displayed=null
   changes?.close()
   token = null
   clearTimeout(timer)
+  clearTimeout(mailTimer)
   data.replaceChildren()
   tools.replaceChildren()
   claim.hidden = clear.hidden = true
@@ -75,7 +78,7 @@ window.addEventListener('hashchange', () => {
 })
 document.addEventListener('visibilitychange',()=>{if (document.hidden && claim.disabled) wipe()})
 claim.onclick = async event => {
-  if (!event.isTrusted || !token || document.hidden || ended || claim.disabled) return
+  if (!event.isTrusted || !token || token.request || document.hidden || ended || claim.disabled) return
   claim.disabled = true
   const link=token
   const {id}=link
@@ -104,17 +107,7 @@ claim.onclick = async event => {
     })
     if (!response.ok) throw Error()
     const fields = await openShare(location.origin,secret,(await response.json()).ciphertext)
-    if (ended || document.hidden) return wipe()
-    for (const [label,value] of fields) {
-      const name = document.createElement('dt'), content = document.createElement('dd')
-      name.textContent = label
-      content.textContent = value
-      name.dir = content.dir = 'auto'
-      data.append(name,content)
-    }
-    clear.hidden = false
-    info.textContent = text('Clears in 60 seconds or when you leave.', '60 秒后或离开页面时清除。','60 秒後またはページを離れると消去されます。')
-    timer = setTimeout(wipe,60000)
+    showFields(fields)
   } catch {
     if (!ended) info.textContent = unavailable
   } finally { claim.hidden = true }
@@ -183,4 +176,126 @@ function setupReceiver() {
     })
     forget.className='remove'
   })
+}
+
+function showFields(fields) {
+    if (ended || document.hidden) return wipe()
+    for (const [label,value] of fields) {
+      const name = document.createElement('dt'), content = document.createElement('dd')
+      name.textContent = label
+      content.textContent = value
+      name.dir = content.dir = 'auto'
+      data.append(name,content)
+    }
+    clear.hidden = false
+    info.textContent = text('Clears in 60 seconds or when you leave.', '60 秒后或离开页面时清除。','60 秒後またはページを離れると消去されます。')
+    timer = setTimeout(wipe,60000)
+}
+
+function setupMail() {
+  claim.hidden=true
+  info.textContent=text(
+    'Enter the email the sender chose. Only request a code on a site you trust. Never enter your vault password.',
+    '请输入分享人指定的邮箱。只在可信网站申请验证码。不要在这里输入密码库主密码。',
+    '送信者が指定したメールアドレスを入力してください。信頼できるサイトでのみコードを申請し、マスターパスワードは入力しないでください。')
+  function field(label,type,id) {
+    const group=document.createElement('label'),input=document.createElement('input')
+    input.type=type
+    input.id=id
+    input.dir='ltr'
+    input.required=true
+    input.spellcheck=false
+    input.autocomplete='off'
+    group.textContent=label
+    group.append(input)
+    tools.append(group)
+    return input
+  }
+  function button(label,id) {
+    const node=document.createElement('button')
+    node.textContent=label
+    node.type='button'
+    node.id=id
+    tools.append(node)
+    return node
+  }
+  const email=field(text('Recipient email','收件邮箱','受取メールアドレス'),'email','mailAddress')
+  email.maxLength=254
+  const send=button(text('Send verification code','发送验证码','確認コードを送信'),'sendCode')
+  const code=field(text('8-digit code','8 位验证码','8桁の確認コード'),'text','mailCode')
+  code.inputMode='numeric'
+  code.maxLength=8
+  code.pattern='[0-9]{8}'
+  code.autocomplete='one-time-code'
+  const open=button(claim.textContent,'mailOpen')
+  code.parentNode.hidden=open.hidden=true
+  let requestId,waiting=false
+  const post=(link,op,body)=>fetch('/v1/shares/'+link.id+'/'+op,{
+    method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'same-origin',
+    signal:AbortSignal.timeout(15000),
+    headers:{authorization:'ShareMail '+link.request,'content-type':'application/json'},
+    body:JSON.stringify(body),
+  })
+  send.onclick=async event=>{
+    if (!event.isTrusted || ended || !token || document.hidden || send.disabled || waiting ||
+        !email.reportValidity()) return
+    const link=token
+    waiting=send.disabled=email.disabled=true
+    open.hidden=code.parentNode.hidden=true
+    requestId=null
+    code.value=''
+    try {
+      const result=await post(link,'request-code',{email:email.value,language:['zh','ja'].includes(lang)?lang:'en'})
+      if (!result.ok) throw Error()
+      const {challenge}=await result.json()
+      if (typeof challenge!=='string' || !/^[a-f0-9-]{36}$/.test(challenge)) throw Error()
+      if (ended || link!==token) return
+      requestId=challenge
+      email.disabled=false
+      code.parentNode.hidden=open.hidden=false
+      info.textContent=text(
+        'If the address matches and delivery is available, check your inbox. Use the latest code within 10 minutes. Wait 60 seconds before requesting another. Opening spends one view.',
+        '若地址匹配且邮件可投递，请查收验证码。最新验证码 10 分钟内有效，60 秒后可重新申请。成功领取会消耗一次查看次数。',
+        'アドレスが一致し配信できる場合はメールが届きます。最新コードは10分有効、再申請は60秒後です。受け取りで表示回数を1回消費します。')
+    } catch {
+      if (!ended) { info.textContent=unavailable; email.disabled=false }
+    } finally {
+      waiting=false
+      if (!ended) mailTimer=setTimeout(()=>{ if (!ended) send.disabled=false },60000)
+    }
+  }
+  email.oninput=()=>{
+    requestId=null
+    code.value=''
+    open.hidden=code.parentNode.hidden=true
+  }
+  open.onclick=async event=>{
+    if (!event.isTrusted || !requestId || waiting || !token || ended || document.hidden || !code.reportValidity()) return
+    const link=token
+    waiting=claim.disabled=true
+    tools.inert=true
+    const entered=code.value
+    code.value=''
+    try {
+      const response=await post(link,'claim-code',{challenge:requestId,code:entered})
+      if (response.status===404 || response.status===429) {
+        if (!ended) info.textContent=text('Code or link unavailable. Check the latest email or request a new code after the wait.',
+          '验证码或链接不可用。请核对最新邮件，或稍后重新申请。','コードまたはリンクが無効です。最新のメールを確認するか、後で再申請してください。')
+        return
+      }
+      if (!response.ok) throw Error()
+      const fields=await openShare(location.origin,link.secret,(await response.json()).ciphertext)
+      if (ended || token!==link || document.hidden) return wipe()
+      token=null
+      clearTimeout(mailTimer)
+      tools.replaceChildren()
+      showFields(fields)
+    } catch {
+      wipe()
+      info.textContent=text('Delivery uncertain. Check with the sender before retrying.',
+        '无法确认是否已领取，请先联系分享人核对次数。','受け取り状況を確認できません。再試行前に送信者に確認してください。')
+    } finally {
+      if (!ended && token===link) waiting=claim.disabled=tools.inert=false
+    }
+  }
 }

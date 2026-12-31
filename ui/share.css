@@ -13,3 +13,6 @@ button:disabled { opacity:.65; }
 #receiving textarea { display:block; width:100%; height:6rem; font:13px/1.5 ui-monospace,monospace; resize:vertical; border-radius:12px; padding:10px; margin:6px 0 12px; }
 #receiving code { display:block; padding:10px; font-size:16px; overflow-wrap:anywhere; text-align:center; background:#f3f1fc; border-radius:10px; }
 #receiving .remove { margin-top:1rem; background:none; color:#932846; }
+#receiving label:not([hidden]) { display:block; margin-block:16px 8px; }
+#receiving input { display:block; width:100%; border:1px solid #a9a0d4; border-radius:12px; padding:12px; font:inherit; margin-top:6px; }
+#mailCode { letter-spacing:.25em; font-variant-numeric:tabular-nums; }

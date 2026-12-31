@@ -12,7 +12,7 @@ const durable = ['owner','mfa','folders','entries','files','shelf_entries','shel
   'team_members','team_resources','team_groups','team_group_versions','team_resource_direct','team_versions','team_events','team_changes',
   'mfa_window','login_denials','session_events','recovery_alerts','team_tasks','team_task_starts','team_machines','team_machine_runs']
 const ephemeral = ['sessions','session_devices','session_channels','recovery_sessions','file_tickets','shares',
-  'file_stages','owner_recovery','team_group_guard']
+  'share_mail','file_stages','owner_recovery','team_group_guard']
 const schema = readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8')
 
 async function sandbox(t) {

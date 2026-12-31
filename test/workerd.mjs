@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:net'
+import {createServer as inboxServer} from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { exerciseFiles } from './attachment-restore.mjs'
@@ -27,11 +28,40 @@ const port = listen.address().port
 await new Promise((r) => listen.close(r))
 const host = 'http://127.0.0.1:' + port
 let proc
+// Synthetic mail binding in a generated local-only entrypoint. The dummy
+// mailbox is a loopback socket with no relay or external delivery code.
+const mailbox=[]
+const inbox=inboxServer((req,res)=>{
+  let body=''
+  req.on('data',bytes=>{body+=bytes})
+  req.on('end',()=>{
+    if(req.method!=='POST' || req.headers.authorization!==setup) { res.writeHead(403);res.end();return }
+    mailbox.push(JSON.parse(body))
+    res.writeHead(204)
+    res.end()
+  })
+})
+await new Promise(resolve=>inbox.listen(0,'127.0.0.1',resolve))
 try {
+  writeFileSync(join(dir,'entry.mjs'),`
+    import app from '../../../worker/index.js'
+    export {VaultEvents} from '../../../worker/index.js'
+    export default {...app,fetch(req,env,ctx) {
+      const fixture=Object.create(env)
+      fixture.SHARE_FROM='test@example.invalid'
+      fixture.SHARE_MAIL={send:async mail=>{
+        const response=await fetch('http://127.0.0.1:${inbox.address().port}/',{
+          method:'POST',redirect:'error',headers:{authorization:env.SETUP},body:JSON.stringify(mail)})
+        if(!response.ok)throw Error('Fixture unavailable')
+      }}
+      return app.fetch(req,fixture,ctx)
+    }}`)
+
   writeFileSync(
     file,
     JSON.stringify({
       ...config,
+      main:'entry.mjs',
       name: 'keytomo-local',
       vars: { KEYTOMO_DEPLOY_ID: 'a'.repeat(32), ...(drill ? {KEYTOMO_RECOVERY_PREVIEW:'1'} : {}) },
       d1_databases: [{ binding: 'DB', database_id: crypto.randomUUID(), database_name: 'test-db' }],
@@ -153,6 +183,21 @@ try {
   await verifyBoundShares(v)
   console.log('D1 recipient browser binding, denied downgrade and one-view concurrency OK')
   const { sealShare, openShare } = await import('../ui/share.js')
+  const {prepareMailShare,parseMailShare}=await import('../ui/share.js')
+  const mail=await prepareMailShare(host,[['Test','synthetic']],'receiver@example.invalid')
+  const metadataMail=await v.request('/v1/shares','POST',{...mail.body,ttlSeconds:300,maxViews:1})
+  const linkMail=parseMailShare(await mail.fragment(metadataMail))
+  const mailAction=(verb,payload)=>fetch(host+'/v1/shares/'+linkMail.id+'/'+verb,{
+    method:'POST',headers:{authorization:'ShareMail '+linkMail.request,'content-type':'application/json'},
+    body:JSON.stringify(payload)})
+  const ticketMail=await (await mailAction('request-code',{email:'receiver@example.invalid',language:'en'})).json()
+  for(let i=0;i<50&&!mailbox.length;i++)await delay(100)
+  assert.equal(mailbox.length,1)
+  const claimMail=()=>mailAction('claim-code',{challenge:ticketMail.challenge,code:mailbox[0].text.slice(0,8)})
+  const pair=await Promise.all([claimMail(),claimMail()])
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,404])
+  assert.deepEqual(await openShare(host,linkMail.secret,(await pair.find(r=>r.ok).json()).ciphertext),[['Test','synthetic']])
+  console.log('D1 mail verification and one-view delivery with loopback-only outbox OK')
   const sealed = await sealShare(host, [['Sample', 'test']])
   const shared = await v.request('/v1/shares', 'POST', {ciphertext:sealed.ciphertext, ttlSeconds:60, maxViews:1})
   const claim = () => fetch(host + '/v1/shares/' + shared.id + '/claim', {method:'POST'})
@@ -369,6 +414,7 @@ try {
     }
   }
 } finally {
+  inbox.close()
   if (proc?.pid && proc.exitCode == null) {
     process.kill(-proc.pid, 'SIGTERM')
     await new Promise((r) => proc.once('exit', r))
