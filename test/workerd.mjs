@@ -100,12 +100,7 @@ try {
   assert.equal(activity.data[0].current,true)
   assert.equal(activity.gap,false)
   assert.deepEqual((await v.loginDenials()).data,[])
-  await assert.rejects(new Vault(host,null).unlock(email,crypto.randomUUID()))
-  const denied=await v.loginDenials()
-  assert.equal(denied.data.length,1)
-  assert.equal(denied.data[0].credentials,1)
-  assert.equal(denied.data[0].secondFactor,0)
-  console.log('D1 sign-in history, current session and isolated failure counts OK')
+  console.log('D1 sign-in history and current session correlation OK')
   const atomic = await v.saveDocument({type:2,secureNote:{type:0},name:'Document'},
     new File(['document bytes'],'sample.bin'))
   const [documentRow] = await v.list()
@@ -270,6 +265,12 @@ try {
   await v.changePassword(pass, next)
   await assert.rejects(v.unlock(email, pass))
   await v.unlock(email, next)
+  // Reuse the preceding spent recovery code and superseded password. The
+  // normal MFA challenge must not count, even over a quarter-hour boundary.
+  const denied=await v.loginDenials()
+  assert.equal(denied.data.reduce((n,row)=>n+row.credentials,0),1)
+  assert.equal(denied.data.reduce((n,row)=>n+row.secondFactor,0),1)
+  console.log('D1 counted one rejected password and one rejected second factor without counting the MFA challenge')
   assert.equal((await v.list())[0].login.password, 'synthetic')
   await v.shelve(reverted, 'archive')
   assert.deepEqual((await v.request('/api/sync')).ciphers, [])
