@@ -244,3 +244,22 @@ test('compatible writes cannot flatten restricted records into personal ciphers'
   assert.equal(count('entry_versions'),1)
   assert.ok(revisionDate)
 })
+
+test('offline creation accepts the official CLI second precision once and blocks stale edits',async t=>{
+  const {request}=await setup(t)
+  const clock=Date.now()
+  t.mock.timers.enable({apis:['Date'],now:Math.floor(clock/1000)*1000+637})
+  const path='/v1/draft-items/'+crypto.randomUUID()
+  const data={type:1,name:opaque(6),key:opaque(2)}
+  const created=await request(path,'PUT',null,data)
+  assert.equal(created.status,200)
+  const {id}=await created.json()
+  const url='/api/ciphers/'+id
+  const item=await (await request(url)).json()
+  const lastKnownRevisionDate=item.revisionDate.replace(/\.\d{3}Z$/,'Z')
+  const save=()=>request(url,'PUT',null,{...data,name:opaque(7),lastKnownRevisionDate})
+  assert.equal((await save()).status,200)
+  assert.equal((await save()).status,409)
+  assert.equal(item.revisionDate,lastKnownRevisionDate.replace('Z','.000Z'))
+  assert.equal((await (await request(path)).json()).id,id)
+})
