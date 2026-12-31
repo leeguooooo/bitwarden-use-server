@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## iPhone 和 iPad 真机包 · TestFlight 1.0（5）· 2026-12-31
+
+[构建输入 9cdec40](https://github.com/leeguooooo/bitwarden-use-server/tree/9cdec40cd32128438afae265a4c23b985a4c31ba) 包含开发分支的筛选、账户活动和自动填充取消处理。与 GitHub 0.5.0-preview.1 中的 iOS 模拟器包分开验证。账户活动和失败统计需要配套服务端与数据库升级。
+
+- 在隔离的 macOS 构建目录比对原生输入与提交的 Git 对象，使用 Xcode 27.2、Rust 1.101.0 和 Tauri CLI 2.13.1 构建。宿主与凭据扩展均为 iphoneos ARM64，检查了 App Store 图标。原生合成测试验证取消后不交付候选，已返回的候选无法继续取得密码，正常完成路径可交付。
+- 在签名机导出分发包，两个目标都核对版本 1.0（5）、分发证书与描述文件、AutoFill、通行密钥声明和调试权限。签名检查见 [iOS 分发说明](../IOS.md)。Apple 校验成功。上传工具曾打印本地路径错误，App Store Connect 最终回读上传状态 COMPLETE，处理结果无错误、无警告，构建为 VALID。
+- 完成出口合规答复并分配给既有内部测试组。核对 TestFlight 内部状态 IN_BETA_TESTING，未提交外部测试或更改商店审核构建。内部组可用不代表已在设备上安装。真机自动填充、系统生物识别、通行密钥注册和 App Store 审核仍需单独验收。
+
 ## 失败登录统计 · 2026-12-31
 
 - [13d297c](https://github.com/leeguooooo/bitwarden-use-server/tree/13d297c09f99eacf80869a4a5dea391ffdb4f498) 通过伪终端、隔离浏览器和 383 项 Node 测试。首次 D1 联调的新增请求触发 15 次认证操作的限流。没有调整服务端额度。
