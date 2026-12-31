@@ -345,11 +345,32 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
-    main.append(button(labels.sessions, sessions), button(activityLabels(locale).title,activity),
-      button(activityLabels(locale).denials,unsuccessful))
+    const copy=activityLabels(locale)
+    const reviewDenials=button(copy.denials,unsuccessful)
+    main.append(button(labels.sessions, sessions), button(copy.title,activity),reviewDenials)
     if (status.canResetAccess)
       main.append(button(labels.resetAccess, () => securityAction('resetAccess', status), 'danger'))
     main.append(button(labels.erase, () => eraseAccount(status), 'danger'))
+    // Keep the session controls usable even if an older server lacks history.
+    // Append the notice after the actions to avoid moving a focused button.
+    const notice=element('p',null,{id:'factorNotice',role:'status',hidden:true})
+    main.append(notice)
+    Promise.resolve().then(()=>v.loginDenials()).then(({currentBucket,data})=>{
+      if (!live()) return
+      const recent=data.find(row=>row.secondFactor && row.at>=currentBucket-95*900000)
+      if (!recent) return
+      const interval=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'})
+      notice.textContent=copy.factorWarning+' '+interval.formatRange(new Date(recent.at),new Date(recent.at+900000))+
+        ' · '+denialCount(recent.secondFactor)
+      notice.hidden=false
+      reviewDenials.setAttribute('aria-label',copy.denials)
+      reviewDenials.setAttribute('aria-describedby',notice.id)
+      reviewDenials.classList.add('reviewDenials')
+    }).catch(()=>{
+      if (!live()) return
+      notice.textContent=copy.failed
+      notice.hidden=false
+    })
   }
   function eraseAccount(status) {
     const { main, v, live } = view(labels.erase)

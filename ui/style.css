@@ -2029,3 +2029,7 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
   .search { gap:5px; }
   .search kbd { display:none; }
 }
+
+#vaultTools .reviewDenials { background:#fff0dd; color:#753708; }
+#vaultTools .reviewDenials::before { content:'!'; font-weight:800; }
+#factorNotice { color:#753708; overflow-wrap:anywhere; }
