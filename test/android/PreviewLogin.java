@@ -99,16 +99,19 @@ public class PreviewLogin extends Activity {
       }
     });
     code.setOnFocusChangeListener((view, focused) -> {
-      if (!focused) return;
-      android.util.Log.i("KeyTomoTest","code field focused");
-      code.setOnFocusChangeListener(null);
-      code.postDelayed(() -> {
-        if (!sawOffer && resumed && code.isFocused() && hasWindowFocus()) {
-          android.util.Log.i("KeyTomoTest","single fallback request");
-          manager.requestAutofill(code);
-        }
-      }, 5000);
+      if (focused) android.util.Log.i("KeyTomoTest","code field focused");
     });
+    code.setOnClickListener(view -> android.util.Log.i("KeyTomoTest","code field clicked"));
+    // The initial focus may already have been granted before the listener
+    // was registered. Observe the live field, including that case.
+    code.postDelayed(() -> {
+      android.util.Log.i("KeyTomoTest","code state focus="+code.isFocused()+
+          " window="+hasWindowFocus()+" enabled="+manager.isEnabled()+" offered="+sawOffer);
+      if (!sawOffer && resumed && code.isFocused() && hasWindowFocus()) {
+        android.util.Log.i("KeyTomoTest","single fallback request");
+        manager.requestAutofill(code);
+      }
+    },8000);
   }
   // Public RFC 6238 sample, local test only. No code or seed in logging.
   private boolean matchesCode(CharSequence value) {
