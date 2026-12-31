@@ -41,8 +41,16 @@ public final class Observe extends Instrumentation {
             "com.leeguooooo.bwupreview".contentEquals(String.valueOf(node.getPackageName()))) {
             nodes++;
             for (int i = 0; i < labels.length; i++) {
-                if (!labels[i].equals(String.valueOf(node.getText())) &&
-                    !labels[i].equals(String.valueOf(node.getContentDescription()))) continue;
+                String text = String.valueOf(node.getText());
+                String description = String.valueOf(node.getContentDescription());
+                // The unlocked vault is never opened. The login page's single
+                // select may expose only its HTML id or combined list label.
+                boolean language = i == 1 && (
+                    "language".equals(node.getViewIdResourceName()) ||
+                    "android.widget.Spinner".equals(String.valueOf(node.getClassName())) ||
+                    "Language, Auto".equals(text) || "Language, Auto".equals(description) ||
+                    "Auto, Language".equals(text) || "Auto, Language".equals(description));
+                if (!language && !labels[i].equals(text) && !labels[i].equals(description)) continue;
                 Rect bounds = new Rect();
                 node.getBoundsInScreen(bounds);
                 if (bounds.isEmpty()) continue;
