@@ -26,6 +26,7 @@ for (const f of [
   'backup.js',
   'backup-dialog.js',
   'biometric.js',
+  'grants.js',
   'crypto.js',
   'migration.js',
   'import-csv.js',

@@ -1,4 +1,6 @@
 #[cfg(target_os = "macos")]
+mod agent;
+#[cfg(target_os = "macos")]
 mod biometric;
 
 use tauri::{Url, WebviewWindowBuilder};
@@ -21,7 +23,11 @@ fn local_document(url: &Url) -> bool {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
-    let builder = builder.invoke_handler(tauri::generate_handler![biometric::biometric]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        biometric::biometric,
+        agent::agent,
+        agent::agent_enable
+    ]);
     builder
         .setup(|app| {
             let window = &app.config().app.windows[0];

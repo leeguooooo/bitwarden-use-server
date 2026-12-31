@@ -752,4 +752,89 @@ export const messages = {
   folderName: ['文件夹名称无效', 'Invalid folder name', 'フォルダー名が正しくありません。'],
   largeAttachment: ['附件超过 1 MiB', 'Attachment exceeds 1 MiB', '添付ファイルが 1 MiB を超えています。'],
   badAttachment: ['附件无效', 'Invalid attachment', '添付ファイルが正しくありません。'],
+  grantTitle: [
+    'AI 登录授权',
+    'AI sign-in access',
+    'AI のサインイン許可',
+  ],
+  grantHint: [
+    '允许这台 Mac 上的 AI 会话在你不在时登录指定网站。密码由 KeyTomo 交给 chrome-use 填写，正常流程里不经过 AI。',
+    'Let AI sessions on this Mac sign in to sites you choose while you are away. KeyTomo hands the password to chrome-use to fill in. In the normal flow it does not pass through the AI.',
+    'この Mac の AI セッションが、不在時に指定サイトへサインインできるようにします。パスワードは KeyTomo が chrome-use に渡して入力します。通常の流れでは AI を経由しません。',
+  ],
+  grantOn: [
+    '在这台 Mac 上开启',
+    'Turn on for this Mac',
+    'この Mac で有効にする',
+  ],
+  grantAllow: [
+    '请在系统设置的登录项里允许 KeyTomo',
+    'Allow KeyTomo under Login Items in System Settings.',
+    'システム設定のログイン項目で KeyTomo を許可してください。',
+  ],
+  grantAsk: [
+    '允许 AI 会话用“{name}”（{user}）登录 {site}，有效 {days} 天？接下来需要触控 ID 或 Mac 登录密码。',
+    'Let AI sessions sign in to {site} with “{name}” ({user}) for {days} days? Touch ID or your Mac password comes next.',
+    'AI セッションが「{name}」（{user}）で {site} に {days} 日間サインインすることを許可しますか？次に Touch ID または Mac のパスワードが必要です。',
+  ],
+  grantCaller: [
+    '申请方自称：{caller}（未核实）',
+    'Requested by: {caller} (not verified)',
+    '申請元の自称：{caller}（未確認）',
+  ],
+  grantDone: [
+    '已授权，可随时收回',
+    'Allowed. You can revoke it at any time.',
+    '許可しました。いつでも取り消せます。',
+  ],
+  grantCanceled: [
+    '没有授权',
+    'Nothing was allowed.',
+    '許可しませんでした。',
+  ],
+  grantFailed: [
+    '授权没有成功，请重试',
+    'That did not work. Try again.',
+    'うまくいきませんでした。もう一度お試しください。',
+  ],
+  grantNoItem: [
+    '有会话申请登录 {site}，但它指定的条目不存在，或不能用于无人值守登录。',
+    'A session asked to sign in to {site}, but its item does not exist or cannot be used unattended.',
+    '{site} へのサインイン申請がありましたが、指定された項目がないか、無人では使えません。',
+  ],
+  grantWrongSite: [
+    '有会话申请用一个条目登录 {site}，但这个条目没有保存该网址，已拒绝。',
+    'A session asked to use an item on {site}, but the item does not list that address. It was refused.',
+    '{site} で項目を使う申請がありましたが、その項目にこのアドレスは登録されていません。拒否しました。',
+  ],
+  grantState_active: [
+    '有效',
+    'Active',
+    '有効',
+  ],
+  grantState_expired: [
+    '已到期',
+    'Expired',
+    '期限切れ',
+  ],
+  grantState_stale: [
+    '密码被网站拒绝，需要重新确认',
+    'The site rejected the password. Confirm again.',
+    'パスワードが拒否されました。もう一度確認が必要です。',
+  ],
+  grantUntil: [
+    '到 {date}',
+    'until {date}',
+    '{date} まで',
+  ],
+  grantRevoke: [
+    '收回',
+    'Revoke',
+    '取り消す',
+  ],
+  grantEmpty: [
+    '还没有授权',
+    'Nothing allowed yet.',
+    '許可はまだありません。',
+  ],
 }

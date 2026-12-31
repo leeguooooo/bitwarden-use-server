@@ -19,10 +19,24 @@ fn main() {
             .file("src/biometric.m")
             .flag("-fobjc-arc")
             .compile("keytuft_touch");
-        for framework in ["Foundation", "Security", "LocalAuthentication"] {
+        println!("cargo:rerun-if-changed=src/agent.m");
+        cc::Build::new()
+            .file("src/agent.m")
+            .flag("-fobjc-arc")
+            .compile("keytomo_agent");
+        for framework in [
+            "Foundation",
+            "Security",
+            "LocalAuthentication",
+            "ServiceManagement",
+        ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
-        attrs = attrs.app_manifest(tauri_build::AppManifest::new().commands(&["biometric"]));
+        attrs = attrs.app_manifest(tauri_build::AppManifest::new().commands(&[
+            "biometric",
+            "agent",
+            "agent_enable",
+        ]));
     }
     tauri_build::try_build(attrs).expect("Tauri build setup failed");
 }

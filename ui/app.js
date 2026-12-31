@@ -4,6 +4,7 @@ import { canDraft } from './drafts.js'
 import { linkGraph, structure } from './fields.js'
 import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
 import { setupExtras } from './extras.js'
+import { setupGrants } from './grants.js'
 import { brandName, brandTitle } from './brand.js'
 import { icon, emblem } from './icons.js'
 import { totp } from './totp.js'
@@ -198,7 +199,9 @@ let sessionCheck, sessionEpoch = 0
 const { invalidateArchive, concealBackupCheck } = setupBackupDialog({
   $, getVault: () => vault, say, ask, el, refresh,
 })
+const grants = setupGrants({ $, getVault: () => vault, getItems: () => items, el, button, say, ask, t })
 function lock(automatic = false) {
+  if (vault) grants.closed()
   clearSearchPanel()
   $('searchOptions').classList.remove('filtered')
   clearTags()
@@ -445,6 +448,7 @@ async function enter() {
   for (const id of ['import', 'organizeTags', 'add', 'refresh', 'restore']) $(id).hidden = !!vault.offline
   if (!matchMedia('(max-width:680px)').matches) $('query').focus()
   await refresh()
+  if (vault === active) grants.opened()
   if (live()) void extras.checkRecovery(active)
 }
 async function refresh() {
@@ -462,6 +466,7 @@ async function refresh() {
   if (v !== vault) return
   items = data
   links = linkGraph(items)
+  grants.changed()
   $('organizeTags').disabled = false
   report = review(items)
   await loadDrafts(v)
@@ -1639,6 +1644,7 @@ async function renderSettings() {
   $('pinProfile').textContent = t(pinned ? 'unpinProfile' : 'pinProfile')
   $('cache').textContent = enabled ? t('clearCache') : t('enableCache')
   $('touch').hidden = !Vault.touchSupported?.() || v.offline || v.touchEnabled?.()
+  $('grants').hidden = !grants.supported() || v.offline
   $('export').hidden = (!web && !extension) || !!v.offline
   if (!$('preferences').open) $('preferences').showModal()
 }

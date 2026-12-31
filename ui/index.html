@@ -384,6 +384,7 @@
       <button id="draftReview" hidden></button>
       <button id="guides" data-i18n="guideTitle"></button>
       <button id="cache"><span data-i18n="enableCache">开启离线查看</span></button>
+      <button id="grants" data-i18n="grantTitle" hidden></button>
       <button id="touch" hidden><span data-i18n="touch">启用 Touch ID</span></button>
       <button id="export"><span data-i18n="export">创建加密备份</span></button>
       <button id="restore"><span data-i18n="restore">从加密备份恢复</span></button>
@@ -541,6 +542,13 @@
       <p data-i18n="guideHint"></p>
       <div id="guideRows"></div>
       <button type="button" id="guideClose" data-i18n="close"></button>
+    </dialog>
+    <dialog id="grantDialog" aria-labelledby="grantHeading">
+      <h2 id="grantHeading" data-i18n="grantTitle"></h2>
+      <p data-i18n="grantHint"></p>
+      <button id="grantOn" class="primary" data-i18n="grantOn" hidden></button>
+      <div id="grantRows"></div>
+      <button id="grantClose" data-i18n="back"></button>
     </dialog>
     <dialog id="draftDialog" aria-labelledby="draftTitle" aria-describedby="draftReviewHint">
       <h2 id="draftTitle" data-i18n="draftTitle"></h2>

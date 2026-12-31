@@ -65,7 +65,7 @@ class PackagingTests(unittest.TestCase):
 
     def test_localized_guides(self):
         packaging.copy_source(self.work, '0' * 40, ROOT)
-        self.assertEqual([p.name for p in self.work.rglob('*.md')], [])
+        self.assertEqual([p.name for p in self.work.rglob('*.md')], ['LICENSE-SHIKIGAMI.md'])
         self.assertIn('PolyForm Strict License 1.0.0', (self.work / 'LICENSE').read_text())
         guides = ['README.md', 'README.zh-CN.md', 'README.ja.md']
         for guide in guides:

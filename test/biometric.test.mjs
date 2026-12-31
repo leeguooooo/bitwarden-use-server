@@ -7,7 +7,7 @@ test('macOS touch access is only granted to the local main window', () => {
   const read = (path) => readFileSync(new URL('../src-tauri/' + path, import.meta.url), 'utf8')
   const config = JSON.parse(read('tauri.macos.conf.json'))
   assert.deepEqual(config.app.security.capabilities, [
-    { identifier: 'macos-touch', windows: ['main'], local: true, permissions: ['allow-biometric'] },
+    { identifier: 'macos-touch', windows: ['main'], local: true, permissions: ['allow-biometric', 'allow-agent', 'allow-agent-enable'] },
   ])
   assert.match(read('src/biometric.m'), /kSecAccessControlBiometryCurrentSet/)
   assert.match(read('src/biometric.m'), /kSecAttrAccessibleWhenUnlockedThisDeviceOnly/)
