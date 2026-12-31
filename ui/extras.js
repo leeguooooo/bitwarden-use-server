@@ -692,13 +692,29 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       const view=revision
       const share=await prepareShare(v.origin,selected,bound?approvedCode:null)
       if (!live() || view!==revision) return
-      const record=await v.request('/v1/shares','POST',{...share.body,maxViews,ttlSeconds})
-      if (!live() || view!==revision) return
-      const link=v.origin+'/share'+await share.fragment(record)
+      let link,record
+      try {
+        record=await v.request('/v1/shares','POST',{...share.body,maxViews,ttlSeconds})
+        if (!live() || view!==revision) return
+        link=v.origin+'/share'+await share.fragment(record)
+      } catch (error) {
+        if (!live()) return
+        if (bound && [400,404,405].includes(error?.httpStatus)) {
+          return say(text('服务端拒绝了指定浏览器分享，请核对版本。未改为普通链接。',
+            'The server rejected browser-bound sharing. Check its version. No public link was requested.',
+            'サーバーがブラウザー指定共有を拒否しました。バージョンを確認してください。通常リンクには切り替えていません。'))
+        }
+        if (error?.httpStatus && error.httpStatus<500) throw error
+        main.replaceChildren(element('p',text('未能确认创建结果，请先检查有效分享，再决定是否重试。',
+          'Creation could not be confirmed. Check active shares before retrying.',
+          '作成結果を確認できません。再試行する前に有効な共有を確認してください。')),button(labels.shares,shares))
+        return
+      }
       if (!live() || view!==revision) return
       const output=element('input',null,{readOnly:true,value:link,autocomplete:'off',spellcheck:false})
       output.setAttribute('aria-label',labels.share)
-      main.replaceChildren(element('strong','#'+record.id.slice(0,12)),element('p',text(
+      main.replaceChildren(element('strong','#'+record.id.slice(0,12)+(bound
+        ? ' · '+text('指定浏览器','Selected browser','指定ブラウザー') : '')),element('p',text(
         '关闭后无法再次查看链接。可在管理中撤销。','The link is shown only once. Revoke it from Settings.',
         'この画面を閉じるとリンクを再表示できません。設定から取り消せます。')),
         output,button(labels.copyLink,async () => {

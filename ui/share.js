@@ -68,7 +68,7 @@ export function parseShare(hash) {
 const receiverAlgorithm={name:'RSA-OAEP',hash:'SHA-256'}
 const label=(origin,id)=>{
   params(origin,new Uint8Array(12))
-  if (!/^[a-f0-9]{64}$/.test(id)) throw Error('Invalid share')
+  if (typeof id!=='string' || !/^[a-f0-9]{64}$/.test(id)) throw Error('Invalid share')
   return {name:'RSA-OAEP',label:utf8.encode('KeyTomo recipient v2\n'+origin+'\n'+id)}
 }
 export async function newReceiver() {
@@ -94,7 +94,7 @@ export async function checkReceiver(origin,code) {
 }
 export async function prepareShare(origin,fields,receiver) {
   const {ciphertext,secret}=await sealShare(origin,fields)
-  if (!receiver) return {body:{ciphertext},fragment:async row=>{
+  if (receiver==null) return {body:{ciphertext},fragment:async row=>{
     if (!/^[a-f0-9]{64}$/.test(row?.id) || row.recipientBound) throw Error('Invalid share')
     return '#v1.'+row.id+'.'+secret
   }}

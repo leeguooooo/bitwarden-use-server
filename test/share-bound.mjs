@@ -14,6 +14,7 @@ export async function verifyBoundShares(v) {
   await assert.rejects(checkReceiver('https://other.example.invalid',code))
   await assert.rejects(checkReceiver(origin,code+'.'))
   const fields=[['Example','synthetic-'+crypto.randomUUID()]]
+  await assert.rejects(prepareShare(origin,fields,''))
   const prepared=await prepareShare(origin,fields,code)
   const input={...prepared.body,ttlSeconds:300,maxViews:1}
   const path='/v1/shares'

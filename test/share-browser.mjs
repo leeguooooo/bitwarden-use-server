@@ -28,7 +28,8 @@ try {
   const parsed=new URL(url)
   assert.equal(parsed.origin,host)
   assert.match(parsed.hash,/^#v1\.[a-f0-9]{64}\.[a-zA-Z0-9_-]{43}$/)
-  const recipient=await browser.newPage({locale:'en-US'})
+  const receiverContext=await browser.newContext({locale:'en-US'})
+  const recipient=await receiverContext.newPage()
   recipient.setDefaultTimeout(10000)
   let claims=0
   const leaks=[]
@@ -55,7 +56,7 @@ try {
   await recipient.click('#claim')
   await recipient.getByText('This link is invalid, expired or unavailable.').waitFor()
   assert.equal(await recipient.locator('dd').count(),0)
-  const setup=await recipient.context().newPage()
+  const setup=await receiverContext.newPage()
   setup.setDefaultTimeout(15000)
   await setup.goto(host+'/share')
   await setup.getByRole('button',{name:'Get receiving code'}).click()
@@ -84,6 +85,20 @@ try {
   assert.equal((await v.request('/v1/shares')).data.length,0)
   await owner.fill('#recipientCode',code)
   await owner.check('#recipientConfirmed')
+  let rejected=0
+  const rejectOld=async route=>{
+    const input=route.request().postDataJSON()
+    assert.deepEqual(Object.keys(input).sort(),['ciphertext','maxViews','proofHash','ttlSeconds'])
+    assert.ok(!JSON.stringify(input).includes(code))
+    rejected++
+    return route.fulfill({status:400,contentType:'application/json',body:'{}'})
+  }
+  await owner.route(host+'/v1/shares',rejectOld)
+  await owner.click('#vaultTools form .primary')
+  await owner.getByText(/No public link was requested/).waitFor()
+  assert.equal(rejected,1)
+  assert.equal((await v.request('/v1/shares')).data.length,0)
+  await owner.unroute(host+'/v1/shares',rejectOld)
   await owner.click('#vaultTools form .primary')
   const bound=await owner.inputValue('#vaultTools input[readonly]')
   assert.equal(new URL(bound).hash.split('.')[0],'#v2')
@@ -99,12 +114,12 @@ try {
   await forwarded.getByText(/No view was spent/).waitFor()
   assert.equal(attempts,0)
   assert.equal((await v.request('/v1/shares')).data[0].remainingViews,1)
-  const chosen=await recipient.context().newPage()
+  const chosen=await receiverContext.newPage()
   const claimRequests=[]
   chosen.on('request',request=>{
     if (!request.url().endsWith('/claim-bound')) return
-    const h=request.headers()
-    claimRequests.push({origin:h.origin,referrer:h.referer,fragment:request.url().includes('#'),proof:h.authorization?.startsWith('Share ')})
+    claimRequests.push(request.allHeaders().then(h=>({origin:h.origin,referrer:h.referer,
+      fragment:request.url().includes('#'),proof:h.authorization?.startsWith('Share ')})))
   })
   await chosen.goto(bound)
   assert.equal(new URL(chosen.url()).hash,'')
@@ -112,11 +127,11 @@ try {
   assert.equal((await v.request('/v1/shares')).data[0].remainingViews,1)
   await chosen.click('#claim')
   await chosen.waitForSelector('dd',{timeout:9000})
-  assert.deepEqual(claimRequests,[{origin:host,referrer:host+'/share',fragment:false,proof:true}])
+  assert.deepEqual(await Promise.all(claimRequests),[{origin:host,referrer:host+'/share',fragment:false,proof:true}])
   assert.equal(await chosen.textContent('dd'),'<img src=x onerror=bad()>')
   assert.equal(await chosen.locator('dl img').count(),0)
   assert.equal((await v.request('/v1/shares')).data.length,0)
-  const mirror=await recipient.context().newPage()
+  const mirror=await receiverContext.newPage()
   await mirror.goto(host+'/share')
   await mirror.getByRole('button',{name:'Get receiving code'}).click()
   assert.equal(await mirror.inputValue('#receiving textarea'),code)
