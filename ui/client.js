@@ -209,6 +209,12 @@ export class Vault {
   security() {
     return this.request('/v1/security')
   }
+  async sessionEvents(options) {
+    const generation=this.#generation
+    const active=()=>generation===this.#generation && !!this.#key && !!this.#token && !this.offline
+    const {readActivity}=await import('./activity.js')
+    return readActivity(path=>this.request(path),active,options)
+  }
   async sessions() {
     if (!this.#token || !this.#key) throw Error('请先在线登录')
     const result = await this.request('/v1/devices')

@@ -95,6 +95,11 @@ try {
   await v.unlock(email, pass)
   await serverCommand('doctor', host, { lang: 'en' })
   assert.equal(await probe(host, info.deployment),false)
+  const activity=await v.sessionEvents()
+  assert.equal(activity.data[0].kind,'signed_in')
+  assert.equal(activity.data[0].current,true)
+  assert.equal(activity.gap,false)
+  console.log('D1 sign-in history and current session correlation OK')
   const atomic = await v.saveDocument({type:2,secureNote:{type:0},name:'Document'},
     new File(['document bytes'],'sample.bin'))
   const [documentRow] = await v.list()

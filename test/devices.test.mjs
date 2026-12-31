@@ -195,3 +195,64 @@ test('refresh immediately before delete follows target but denies a rotated call
   assert.equal((await request('/v1/security', rotatedTarget.access_token)).status, 401)
   await rejectedGrant(await refresh(rotatedTarget))
 })
+
+test('owner event history records successful sign-ins, rotations and removal without private data',async t=>{
+  const {login,refresh,actor,request,db}=await setup(t)
+  const a=await login(), b=await login()
+  const caller=await actor(a)
+  const [self,other]=await caller.list()
+  const path='/v1/session-events'
+  assert.equal((await request(path)).status,401)
+  for (const q of ['?after=-1','?before=1','?through=0','?after=1&after=2','?until=4&from=4','?from=NaN','?foo=1'])
+    assert.equal((await request(path+q,a.access_token)).status,400,q)
+  assert.equal((await request(path,a.access_token,'POST','{}')).status,405)
+  const newAuth=await (await refresh(b)).json()
+  assert.equal((await refresh(b)).status,400)
+  await caller.invoke('DELETE',other.id)
+  assert.equal((await request(path,newAuth.access_token)).status,401)
+  const res=await request(path,a.access_token)
+  assert.equal(res.status,200)
+  assert.equal(res.headers.get('cache-control'),'no-store')
+  const result=await res.json()
+  assert.deepEqual(result.data.map(e=>[e.kind,e.sessionId,e.current]),[
+    ['removed',other.id,false],['renewed',other.id,false],['signed_in',other.id,false],['signed_in',self.id,true],
+  ])
+  assert.equal(result.before,null)
+  assert.equal(result.droppedThrough,0)
+  assert.equal(result.through,result.data[0].seq)
+  for(const event of result.data) {
+    assert.deepEqual(Object.keys(event).sort(),['at','current','kind','seq','sessionId'])
+    assert.ok(Number.isSafeInteger(event.at) && event.at>0)
+  }
+  const text=JSON.stringify(result)
+  for(const forbidden of [a.access_token,b.refresh_token,newAuth.access_token,'192.0.2.42','synthetic-agent','synthetic@example.invalid',
+    ...Object.values(db.prepare('SELECT access,refresh FROM sessions').get())]) assert.ok(!text.includes(forbidden))
+  const later=await (await request(path+'?after='+result.data[1].seq,a.access_token)).json()
+  assert.deepEqual(later.data,result.data.slice(0,1))
+  const earlier=await (await request(path+'?until='+result.data.at(-1).at,a.access_token)).json()
+  assert.deepEqual(earlier.data,[])
+})
+
+test('bounded event history reports retention gaps and prevents a moving page boundary',async t=>{
+  const {login,owner,request,db}=await setup(t)
+  const a=await login()
+  const path='/v1/session-events'
+  const read=(suffix='')=>request(path+suffix,a.access_token)
+  const add=db.prepare("INSERT INTO session_events(owner_id,kind) VALUES(?,'reset')")
+  for(let i=0;i<60;i++) add.run(owner.id)
+  const first=await (await read()).json()
+  assert.equal(first.data.length,40)
+  assert.equal(first.before,first.data.at(-1).seq)
+  add.run(owner.id)
+  const cursor='?before='+first.before+'&through='+first.through
+  const page=await (await read(cursor)).json()
+  assert.equal(page.data.length,21)
+  assert.ok(page.data.every(row=>row.seq<first.before))
+  assert.equal(page.before,null)
+  for(let i=0;i<460;i++) add.run(owner.id)
+  assert.equal(db.prepare('SELECT count(*) n FROM session_events').get().n,501)
+  assert.equal((await read(cursor)).status,409)
+  const limited=await (await read()).json()
+  assert.equal(limited.droppedThrough,limited.through-500)
+  assert.equal((await read('?after='+(limited.through+1))).status,409)
+})

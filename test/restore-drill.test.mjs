@@ -10,7 +10,7 @@ import { sealShare } from '../ui/share.js'
 
 const durable = ['owner','mfa','folders','entries','files','shelf_entries','shelf_files','version_policies','entry_versions',
   'team_members','team_resources','team_groups','team_group_versions','team_resource_direct','team_versions','team_events','team_changes',
-  'mfa_window','recovery_alerts','team_tasks','team_task_starts','team_machines','team_machine_runs']
+  'mfa_window','session_events','recovery_alerts','team_tasks','team_task_starts','team_machines','team_machine_runs']
 const ephemeral = ['sessions','session_devices','session_channels','recovery_sessions','file_tickets','shares',
   'file_stages','owner_recovery','team_group_guard']
 const schema = readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8')

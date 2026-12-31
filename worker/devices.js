@@ -42,3 +42,40 @@ export async function devicesRoute(db, u, access, method, id) {
   if (!actor) throw 401
   throw actor.public_id === id ? 409 : 404
 }
+
+// One read snapshot for the cursor boundary, current session and page. The
+// first row outside the public window is a gap marker, never returned as data.
+export async function sessionEvents(db,u,access,params) {
+  if (!u?.id || !access) throw 401
+  const options=new Map()
+  for (const [key,value] of params) {
+    if (!['after','before','through','from','until'].includes(key) || options.has(key) ||
+        !/^(0|[1-9][0-9]{0,15})$/.test(value) || !Number.isSafeInteger(Number(value))) throw 400
+    options.set(key,Number(value))
+  }
+  const after=options.get('after') ?? 0
+  const before=options.get('before'),through=options.get('through')
+  const from=options.get('from') ?? 0,until=options.get('until') ?? 253402300800000
+  if (from>=until || until>253402300800000 || (before===undefined)!==(through===undefined) ||
+      (before!==undefined && (before<=after || before>through))) throw 400
+  const {results}=await db.read(`WITH bounds AS (
+      SELECT d.public_id AS actor,
+        coalesce((SELECT max(seq) FROM session_events WHERE owner_id=d.owner_id),0) AS high,
+        coalesce((SELECT seq FROM session_events WHERE owner_id=d.owner_id
+          ORDER BY seq DESC LIMIT 1 OFFSET 500),0) AS dropped
+      FROM session_devices d WHERE d.owner_id=? AND d.access=?
+    )
+    SELECT b.high,b.dropped,e.seq,e.kind,e.occurred_at,e.session_id,e.session_id=b.actor AS is_current
+    FROM bounds b LEFT JOIN session_events e ON e.owner_id=?
+      AND e.seq>max(b.dropped,?) AND e.seq<=coalesce(?,b.high)
+      AND (? IS NULL OR e.seq<?) AND e.occurred_at>=? AND e.occurred_at<?
+    ORDER BY e.seq DESC LIMIT 41`,
+    u.id,access,u.id,after,through??null,before??null,before??null,from,until).all()
+  if (!results.length) throw 401
+  const {high,dropped}=results[0]
+  if (after>high || (through!==undefined && (through>high || dropped>after))) throw 409
+  const data=results.slice(0,40).filter(row=>row.seq!=null).map(row=>({
+    seq:row.seq,kind:row.kind,at:row.occurred_at,sessionId:row.session_id,current:row.is_current===1,
+  }))
+  return {through:through??high,droppedThrough:dropped,before:results.length>40?data.at(-1).seq:null,data}
+}

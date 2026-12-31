@@ -531,3 +531,47 @@ CREATE INDEX IF NOT EXISTS stages_expiry ON file_stages(expires);
 CREATE TRIGGER IF NOT EXISTS file_stages_refresh BEFORE UPDATE OF access ON sessions WHEN NEW.access<>OLD.access BEGIN
  DELETE FROM file_stages WHERE session_hash=OLD.access;
 END;
+
+-- Successful transitions only. Never store request headers, bearer values,
+-- login names, token digests or user-supplied device labels in the journal.
+CREATE TABLE IF NOT EXISTS session_events (
+ seq INTEGER PRIMARY KEY AUTOINCREMENT,
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL CHECK(kind IN ('signed_in','renewed','removed','credentials','reset','mfa_on','mfa_off')),
+ session_id TEXT,
+ occurred_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s','now') AS INTEGER)*1000+
+   CAST(substr(strftime('%f','now'),4,3) AS INTEGER)),
+ CHECK((kind IN ('signed_in','renewed','removed') AND session_id IS NOT NULL
+   AND length(session_id)=32 AND session_id NOT GLOB '*[^a-f0-9]*')
+   OR (kind NOT IN ('signed_in','renewed','removed') AND session_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS session_event_owner ON session_events(owner_id,seq);
+-- A single owner per database. Keep one extra row to detect a truncated
+-- time window without creating a second counter on every sign-in.
+CREATE TRIGGER IF NOT EXISTS session_event_bound AFTER INSERT ON session_events
+ WHEN NEW.seq>500 BEGIN
+ DELETE FROM session_events WHERE seq<=NEW.seq-501;
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_login AFTER INSERT ON session_devices
+ WHEN NEW.signed_in_at IS NOT NULL BEGIN
+ INSERT INTO session_events(owner_id,kind,session_id) VALUES(NEW.owner_id,'signed_in',NEW.public_id);
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_refresh AFTER UPDATE OF access ON session_devices
+ WHEN NEW.access<>OLD.access BEGIN
+ INSERT INTO session_events(owner_id,kind,session_id) VALUES(NEW.owner_id,'renewed',NEW.public_id);
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_removed AFTER DELETE ON session_devices BEGIN
+ INSERT INTO session_events(owner_id,kind,session_id)
+ SELECT id,'removed',OLD.public_id FROM owner WHERE id=OLD.owner_id;
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_reset AFTER UPDATE OF stamp ON owner
+ WHEN NEW.stamp<>OLD.stamp BEGIN
+ INSERT INTO session_events(owner_id,kind) VALUES(NEW.id,
+   CASE WHEN NEW.verifier<>OLD.verifier OR NEW.wrapped<>OLD.wrapped THEN 'credentials' ELSE 'reset' END);
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_mfa_on AFTER INSERT ON mfa BEGIN
+ INSERT INTO session_events(owner_id,kind) SELECT id,'mfa_on' FROM owner;
+END;
+CREATE TRIGGER IF NOT EXISTS session_event_mfa_off AFTER DELETE ON mfa BEGIN
+ INSERT INTO session_events(owner_id,kind) SELECT id,'mfa_off' FROM owner;
+END;

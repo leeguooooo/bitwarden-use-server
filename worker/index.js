@@ -4,7 +4,7 @@ import { memberTasksRoute, ownerTasksRoute } from './tasks.js'
 import { ownerTeam, memberTeam, teamEvents, teamChanges } from './teams.js'
 import { sharesRoute, claimShare } from './shares.js'
 import { versionsRoute } from './versions.js'
-import { devicesRoute } from './devices.js'
+import { devicesRoute, sessionEvents } from './devices.js'
 import { shelfRoute } from './shelf.js'
 import { teamAuditRoute } from './team-audit.js'
 import { recoveryPreview, recoveryReady, recoveryAlerts, kickRecoveryAlerts, drainRecoveryAlerts } from './recovery-alerts.js'
@@ -260,6 +260,11 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     if (m === 'POST') input = JSON.parse(await body(req,90000))
     else if (await body(req,0)) throw 400
     return sharesRoute(db,u,m,share[1],input)
+  }
+  if (p==='/v1/session-events') {
+    if (m!=='GET') throw 405
+    if (await body(req,0)) throw 400
+    return sessionEvents(db,u,access,searchParams)
   }
   const device = p.match(/^\/v1\/devices(?:\/([a-f0-9]{32}))?$/)
   const history = p.match(/^\/v1\/items\/([a-f0-9-]{36})\/versions(?:\/([a-f0-9]{32}))?$/)

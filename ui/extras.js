@@ -1,3 +1,4 @@
+import {activityLabels} from './activity.js'
 import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
 import { sealShare } from './share.js'
@@ -150,9 +151,55 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       }
     })
   }
+  async function activity() {
+    const copy=activityLabels(locale)
+    const {main,v,live}=view(copy.title)
+    const range=element('select',null,{id:'activityRange'})
+    for (const key of ['all','day','week']) range.append(new Option(copy[key],key))
+    const label=element('label',copy.range)
+    label.append(range)
+    const notice=element('p',copy.note)
+    const results=element('div',null,{id:'activityRows'})
+    const gap=element('p',copy.gap,{hidden:true})
+    const older=button(copy.more,()=>draw(false))
+    older.hidden=true
+    main.append(notice,button(labels.sessions,sessions),label,gap,results,older)
+    let history,visible=0
+    function draw(reset=true) {
+      if (!live() || !history) return
+      const days=range.value==='day'?1:range.value==='week'?7:0
+      const start=days ? Date.now()-days*86400000 : 0
+      const rows=history.data.filter(row=>row.at>=start)
+      if (reset) visible=0
+      const end=Math.min(visible+25,rows.length)
+      results.replaceChildren()
+      if (!rows.length) results.append(element('p',copy.none))
+      for (const row of rows.slice(0,end)) {
+        const card=element('div',null,{className:'shelfRow'})
+        card.append(element('strong',copy[row.kind]),
+          element('small',new Date(row.at).toLocaleString(locale)))
+        if (row.sessionId) card.append(element('small',
+          (row.current?labels.currentSession+' · ':'')+'#'+row.sessionId.slice(0,12)))
+        results.append(card)
+      }
+      older.hidden=end>=rows.length
+      visible=end
+    }
+    range.disabled=true
+    try { history=await v.sessionEvents() }
+    catch {
+      if (live()) results.append(element('p',copy.failed,{role:'alert'}))
+      return
+    }
+    if (!live()) return
+    range.disabled=false
+    gap.hidden=!history.gap
+    range.onchange=()=>draw()
+    draw()
+  }
   async function sessions() {
     const { main, v, live } = view(labels.sessions)
-    main.append(element('p', labels.sessionNote))
+    main.append(element('p', labels.sessionNote),button(activityLabels(locale).title,activity))
     const rows = await v.sessions()
     if (!live()) return
     for (const row of rows) {
@@ -266,7 +313,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
-    main.append(button(labels.sessions, sessions))
+    main.append(button(labels.sessions, sessions), button(activityLabels(locale).title,activity))
     if (status.canResetAccess)
       main.append(button(labels.resetAccess, () => securityAction('resetAccess', status), 'danger'))
     main.append(button(labels.erase, () => eraseAccount(status), 'danger'))

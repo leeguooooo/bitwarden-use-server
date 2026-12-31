@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {activityOptions,activityCommand} from './activity.mjs'
 import { generateCommand, generateHelp } from './generate.mjs'
 import { taskCommand, validTaskArgs, validMemberTaskArgs, memberTaskCommand } from './tasks.mjs'
 import { machineCommand, machineProfile, validMachineArgs } from './machines.mjs'
@@ -156,6 +157,7 @@ function help() {
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  sessions | revoke-session <ID>')
+  console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N] [--json]')
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
   console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log(teamHelp(lang))
@@ -232,6 +234,7 @@ async function main() {
     'sessions',
   ]
   const ok =
+    (cmd === 'activity' && !!activityOptions(args)) ||
     (cmd === 'revoke-session' && args.length === 1 && /^[a-f0-9]{32}$/.test(args[0])) ||
     (cmd === 'server' && args.length === 1 && ['status', 'doctor', 'upgrade'].includes(args[0])) ||
     (noArgs.includes(cmd) && args.length === 0) ||
@@ -292,6 +295,7 @@ async function main() {
   if (cmd === 'links') return linkCommand(args,vault,{ask,safe,t})
   if (cmd === 'versions') return versionCommand(args, vault, { ask, safe, t })
   if (cmd === 'archive' || cmd === 'trash') return shelfCommand(cmd, args, vault, { ask, safe, t })
+  if (cmd === 'activity') return activityCommand(vault,args,{lang,t})
   if (cmd === 'sessions' || cmd === 'revoke-session') {
     const rows = await vault.sessions()
     if (cmd === 'sessions') {

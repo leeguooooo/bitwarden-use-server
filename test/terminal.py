@@ -169,6 +169,11 @@ with tempfile.TemporaryDirectory() as home:
             guide = drive(['review','--options'],auth,'https://docs.github.com/')
             assert b'sensitive-example' not in guide and b'nobody' not in guide
             print('CLI fixed sign-in guide and privacy check OK')
+            logs=drive(['activity'],auth,'登录成功')
+            assert '会话已移除'.encode() in logs and master.encode() not in logs
+            report=drive(['activity','--json','--after','0'],auth,'"droppedThrough"')
+            assert b'"kind":"signed_in"' in report and b'"current":true' in report
+            assert b'example.org' not in report and b'BW_SESSION' not in report
             drive(['security'], auth, '两步验证')
             drive(['reset-access'],auth + [('输入 RESET 确认','RESET')], '全部链接和会话已撤销')
             drive(['get','Demo','--reveal'], auth, value)

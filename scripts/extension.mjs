@@ -18,6 +18,7 @@ for (const f of [
   'extras.js',
   'storage.js',
   'client.js',
+  'activity.js',
   'review.js',
   'totp.js',
   'offline.js',
