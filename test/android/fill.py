@@ -33,7 +33,7 @@ def ui(*, windows=False):
         return snapshot(adb, windows=True)
     result = adb('shell','am','instrument','-w','-r','-e','label','picker','org.example.ktobserve/.Observe')
     assert 'INSTRUMENTATION_CODE: 0' in result
-    frame_info.update(re.findall(r'^INSTRUMENTATION_RESULT: (missing|hiddenFields)=(\d+)$', result, re.M))
+    frame_info.update(re.findall(r'^INSTRUMENTATION_RESULT: (missing|hiddenFields|recovered)=(\d+)$', result, re.M))
     encoded = re.findall(r'^INSTRUMENTATION_RESULT: tree=([A-Za-z0-9+/=]+)$', result, re.M)
     assert len(encoded) == 1
     elements = list(ET.fromstring(base64.b64decode(encoded[0], validate=True)).iter('node'))
@@ -49,6 +49,8 @@ def ui(*, windows=False):
         if parent.get('text')=='Find matching accounts' and parent.get('class')=='android.widget.Button':
             parent.set('resource-id','unlock')
     fields=[n for n in elements if n.get('package')=='com.leeguooooo.bwupreview' and n.get('class')=='android.widget.EditText']
+    # A recovered focused input is appended last; restore the visual order.
+    fields.sort(key=lambda n:int(re.findall(r'-?\d+',n.get('bounds'))[1]))
     if len(fields)==4 and [n.get('password') for n in fields]==['false','false','true','true']:
         for n,key in zip(fields,('server','email','pass','code')):
             if not n.get('resource-id'):n.set('resource-id',key)
@@ -108,6 +110,8 @@ def focus_field(key):
         nodes = initial if key == 'server' and attempt == 0 else ui()
         fields = [n for n in nodes if owned(n) and n.get('class') == 'android.widget.EditText']
         focused = [n for n in fields if n.get('focused')=='true']
+        if frame_info.get('recovered') == '1':
+            print('Recovered the focused input missing from the WebView tree')
         if len(focused) == 1 and by_id(key)(focused[0]):
             assert focused[0].get('password') == ('true' if key=='pass' else 'false')
             return

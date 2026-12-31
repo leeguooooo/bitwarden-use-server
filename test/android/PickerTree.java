@@ -13,6 +13,9 @@ final class PickerTree {
     private int fields;
     private int missing;
     private int hiddenFields;
+    private int recovered;
+    private Rect focus;
+    private boolean focusSeen;
 
     Bundle read(UiAutomation ui) {
         int previous = -1;
@@ -22,12 +25,31 @@ final class PickerTree {
             fields = 0;
             missing = 0;
             hiddenFields = 0;
+            recovered = 0;
+            focus = null;
+            focusSeen = false;
             // On the API 35 test image an incomplete WebView subtree can
             // remain cached even after refreshing its root. Read each child
             // synchronously and do not carry virtual nodes across frames.
             if (i > 0) ui.clearCache();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
-            if (root != null && root.refresh()) walk(root);
+            if (root != null && root.refresh()) {
+                // WebView can leave the input that just received focus out of
+                // its parent's children. Ask for the focused node directly.
+                AccessibilityNodeInfo held = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                boolean input = held != null && held.isVisibleToUser() &&
+                    "com.leeguooooo.bwupreview".equals(String.valueOf(held.getPackageName())) &&
+                    "android.widget.EditText".equals(String.valueOf(held.getClassName()));
+                if (input) {
+                    focus = new Rect();
+                    held.getBoundsInScreen(focus);
+                }
+                walk(root);
+                if (input && !focusSeen) {
+                    recovered = 1;
+                    walk(held);
+                }
+            }
             // Chromium can publish the heading before any of the inputs.
             // A child that is announced but unreadable means a partial frame:
             // keep reading instead of reporting a form without that input.
@@ -39,6 +61,7 @@ final class PickerTree {
         byte[] data = xml.append("</hierarchy>").toString().getBytes(StandardCharsets.UTF_8);
         out.putInt("missing", missing);
         out.putInt("hiddenFields", hiddenFields);
+        out.putInt("recovered", recovered);
         out.putString("tree", android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP));
         return out;
     }
@@ -53,11 +76,16 @@ final class PickerTree {
             if ("android.widget.EditText".equals(String.valueOf(node.getClassName()))) fields++;
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
+            boolean focused = node.isFocused();
+            if (focus != null && "android.widget.EditText".equals(String.valueOf(node.getClassName()))) {
+                focused = bounds.equals(focus);
+                focusSeen |= focused;
+            }
             xml.append("<node package='com.leeguooooo.bwupreview'");
             attr("class", node.getClassName());
             attr("resource-id", node.getViewIdResourceName());
             attr("text", node.isPassword() ? "" : node.getText());
-            attr("focused", Boolean.toString(node.isFocused()));
+            attr("focused", Boolean.toString(focused));
             attr("password", Boolean.toString(node.isPassword()));
             attr("bounds", bounds.toShortString());
             xml.append(">");
