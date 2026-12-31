@@ -1,5 +1,12 @@
 # KeyTomo 验证记录
 
+## 账户活动与登录会话 · 2026-12-31
+
+- [2d8b19c](https://github.com/leeguooooo/bitwarden-use-server/tree/2d8b19cf5d2967a3f2f1d3e62fcbfdebd2b428e0) 在隔离的 Wrangler 本地 D1 上验证当前会话和首次登录记录，另通过账户删除、会话失效和多附件恢复。真实终端初测发现登录提示仍带邮箱。
+- [6397b2d](https://github.com/leeguooooo/bitwarden-use-server/tree/6397b2de022269dd1fdac58bdd103015056aae67) 的活动命令只提示服务根地址。远端 macOS 通过 380 项 Node 测试，无跳过。伪终端分别核对提示和可解析 JSON，检查邮箱、主密码及合成条目秘密未进入输出。Chromium 验证撤销其他会话后查看移除记录、切换时间范围，另通过恢复提醒、扩展模拟弹窗和语言回归。
+- [5141cb8](https://github.com/leeguooooo/bitwarden-use-server/tree/5141cb8f63d3011dbbb79b2f9b9b179affe8b864) 追加翻页并发校验。3 项活动专项测试通过。已处理范围内的记录淘汰不再打断增量导出，仍拒绝影响当前读取范围的截断。未在公网、真实用户账户或商店安装版启用活动表，未纳入 0.5.0-preview.1 草稿。
+
+
 ## 组合筛选和排序 · 2026-12-31
 
 [0459caf](https://github.com/leeguooooo/bitwarden-use-server/tree/0459caf35a2ef42475f5256ca5e1b5c4349cbb08) 在隔离的远端 macOS 目录运行 375 项 Node 测试，全部通过，无跳过。真实终端按附件名和排除条件定位跨库恢复后的登录项，结果没有打印文件名。浏览器验证组合查询、命中数、取消、重置、锁定清空、页面布局、安全设置和扩展模拟弹窗。
