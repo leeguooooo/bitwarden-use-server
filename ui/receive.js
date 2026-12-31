@@ -20,7 +20,35 @@ info.textContent = token ? text('Opening uses one view. Never enter a password h
   '表示回数を1回消費します。ここにパスワードは入力せず、共有内容をよく確認してください。') : unavailable
 claim.hidden = !token
 const tools=document.querySelector('#receiving')
-let ended = false, timer
+let ended = false, timer, displayed
+let changes
+if (setup && typeof BroadcastChannel==='function') {
+  try {
+    changes=new BroadcastChannel('keytomo-share-key-change')
+    changes.onmessage=()=>{ if (displayed) void refreshReceiver(displayed) }
+  } catch { /* Focus and copy checks do not depend on this optimization. */ }
+}
+async function refreshReceiver(version) {
+  if (ended || !version || displayed!==version) return false
+  const pair=await receiverKey().catch(()=>null)
+  if (ended || displayed!==version) return false
+  if (pair?.version!==version) {
+    displayed=null
+    tools.replaceChildren()
+    setupReceiver()
+    info.textContent=text('The receiving key changed. Get the current code before sharing it.',
+      '接收密钥已变化，请重新获取接收码。','受取鍵が変更されました。受取コードを再取得してください。')
+    return false
+  }
+  return true
+}
+window.addEventListener('focus',()=>{ if (displayed) void refreshReceiver(displayed) })
+document.addEventListener('visibilitychange',async()=>{
+  if (!setup || ended) return
+  if (document.hidden) { tools.hidden=true; return }
+  if (displayed) await refreshReceiver(displayed)
+  if (!ended && !document.hidden) tools.hidden=false
+})
 if (token?.wrapped) info.textContent=text(
   'Only the browser that created the receiving code can open this link. Opening uses one view. Do not enter a password.',
   '请用生成接收码的浏览器打开。领取会消耗一次查看次数，无需输入密码。',
@@ -28,6 +56,8 @@ if (token?.wrapped) info.textContent=text(
 if (setup) setupReceiver()
 function wipe() {
   ended = true
+  displayed=null
+  changes?.close()
   token = null
   clearTimeout(timer)
   data.replaceChildren()
@@ -117,6 +147,8 @@ function setupReceiver() {
     const code=await receivingCode(location.origin,pair.publicKey)
     const {fingerprint}=await checkReceiver(location.origin,code)
     if (ended || document.hidden) return
+    displayed=pair.version
+    if (!await refreshReceiver(pair.version) || document.hidden) return
     const label=document.createElement('label')
     const value=document.createElement('textarea')
     const compare=document.createElement('p')
@@ -132,15 +164,22 @@ function setupReceiver() {
     digits.textContent=fingerprint
     tools.replaceChildren(label)
     button(text('Copy code','复制接收码','コードをコピー'),async()=>{
+      if (!await refreshReceiver(pair.version) || document.hidden) return
       await navigator.clipboard.writeText(code)
-      if (!ended) info.textContent=text('Code copied.','接收码已复制。','コピーしました。')
+      if (!ended && displayed===pair.version) info.textContent=text('Code copied.','接收码已复制。','コピーしました。')
     })
     tools.append(compare,digits)
     const forget=button(text('Delete receiving key','删除接收密钥','受取鍵を削除'),async()=>{
       if (!confirm(text('Existing links for this key will stop working. Delete it?',
         '删除后当前密钥对应的链接将无法打开。确定删除？','この鍵のリンクが開けなくなります。削除しますか？'))) return
+      if (!await refreshReceiver(pair.version)) return
       await forgetReceiver(pair)
-      if (!ended) { tools.replaceChildren(); setupReceiver() }
+      if (!ended) {
+        displayed=null
+        changes?.postMessage('changed')
+        tools.replaceChildren()
+        setupReceiver()
+      }
     })
     forget.className='remove'
   })
