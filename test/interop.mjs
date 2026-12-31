@@ -33,6 +33,7 @@ const bw = (...args) => run(process.env.BW_BIN || '.local/bw', ...args)
 const bwu = (...args) => run('bwu', ...args)
 let tls, restored
 const v = new Vault(host)
+const offlineCreate=!process.argv.includes('--legacy-no-draft-create')
 const draftName='KeyTomo offline receipt'
 const draftSecret=crypto.randomUUID()
 async function checkOfflineInterop(encode) {
@@ -187,7 +188,7 @@ try {
       restored=await restoreForInterop(v)
       await restored.official(bw,encode)
     }
-    await checkOfflineInterop(encode)
+    if (offlineCreate) await checkOfflineInterop(encode)
     if (!process.argv.includes('--bwu')) await bw('logout')
   }
   if (process.argv.includes('--bwu')) {
@@ -216,8 +217,11 @@ try {
       await bwu('sync')
       assert.equal((await v.list()).find((i) => i.name === 'Sample').login.username, 'official-change')
       assert.equal(await bwu('get', 'Sample', '--reveal'), 'synthetic-only')
-      assert.ok((await bwu('get',draftName,'--reveal'))===draftSecret)
-      console.log('Shared record survived edits from all three clients; bwu read the confirmed offline login')
+      if (offlineCreate) {
+        assert.ok((await bwu('get',draftName,'--reveal'))===draftSecret)
+        console.log('bwu read the confirmed offline login')
+      }
+      console.log('Shared record survived edits from all three clients')
       if (restored) await restored.legacy(bwu,bw,dir,server)
       await bw('logout')
     }

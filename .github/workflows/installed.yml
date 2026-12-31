@@ -20,7 +20,7 @@ env:
 jobs:
   candidate:
     # Resolve once, before any candidate checkout or executable runs.
-    if: contains(fromJSON('["edge","brave","firefox","mac-cli","all"]'), inputs.platform)
+    if: contains(fromJSON('["edge","brave","firefox","mac-cli","legacy","all"]'), inputs.platform)
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -360,6 +360,10 @@ jobs:
           "$RUNNER_TEMP/firefox-test/bin/pip" install --quiet selenium==4.36.0
           "$RUNNER_TEMP/firefox-test/bin/python" -B ../test/firefox-installed.py --candidate
   legacy:
+    needs: candidate
+    env:
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+      CHECKSUMS_SHA: ${{ needs.candidate.outputs.checksums }}
     # Draft download only, with checkout credentials disabled.
     permissions:
       contents: write
@@ -379,11 +383,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
-          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern 'keytomo-server.tar.gz*'
-          shasum -a 256 -c keytomo-server.tar.gz.sha256
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern 'keytomo-server.tar.gz*' --pattern SHA256SUMS
+          echo "$CHECKSUMS_SHA  SHA256SUMS" | shasum -a 256 -c -
+          awk '$2=="keytomo-server.tar.gz" {print $1 "  keytomo-server.tar.gz"}' SHA256SUMS | shasum -a 256 -c -
+      - name: Check the packaged server and test dependencies before running the CLIs
+        run: |
           tar -xzf keytomo-server.tar.gz
           test "$(head -1 keytomo/RELEASE)" = "$VERSION"
-          cp test/legacy-profile.py test/interop.mjs test/interop-files.mjs keytomo/test/
+          test "$(sed -n '2p' keytomo/RELEASE)" = "$CANDIDATE_SHA"
+          cp test/legacy-profile.py test/interop.mjs test/interop-files.mjs test/legacy-download.mjs keytomo/test/
+          node --input-type=module -e "await import('./keytomo/test/interop-files.mjs')"
       - name: Verify signed bitwarden-use and official Bitwarden CLI releases
         run: |
           cd "$RUNNER_TEMP"
@@ -410,6 +419,9 @@ jobs:
           case "$VERSION" in
             v0.[0-3].*|v0.4.0-preview.1|v0.4.1-preview.1) ;;
             *) flags+=(--attached) ;;
+          esac
+          case "$VERSION" in
+            v0.[0-5].*) flags+=(--legacy-no-draft-create) ;;
           esac
           BW_BIN="$RUNNER_TEMP/official/bw" node test/interop.mjs "${flags[@]}"
   mac-cli:
