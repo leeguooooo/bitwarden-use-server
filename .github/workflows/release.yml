@@ -32,6 +32,7 @@ jobs:
           python3 test/agent-terminal.py
           python3 -B test/task-terminal.py
           python3 test/packaging.py
+          python3 -B test/stage-release.py
       - name: Package exact checkout
         env:
           VERSION: ${{ inputs.version }}

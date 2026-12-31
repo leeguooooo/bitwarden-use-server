@@ -5,6 +5,4 @@ set -euo pipefail
 [[ "${GITHUB_REF:-}" == 'refs/heads/rewrite' ]]
 [[ "${VERSION:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]
 [[ $# -gt 0 ]]
-target=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq 'select(.isDraft==true) | .targetCommitish')
-[[ "$target" == "$GITHUB_SHA" ]] || { echo "Missing draft for this exact revision"; exit 1; }
-gh release upload "$VERSION" "$@" --repo "$GITHUB_REPOSITORY" --clobber
+exec python3 -B "$(dirname "$0")/stage-release.py" "$@"

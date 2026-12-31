@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto'
 import {
   createReadStream,
   globSync,
+  lstatSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -70,6 +72,57 @@ const targets = {
   'ios-device': 'aarch64-apple-ios',
   android: 'aarch64-linux-android',
 }
+async function fileDigest(path) {
+  const hash=createHash('sha256')
+  for await (const chunk of createReadStream(path)) hash.update(chunk)
+  return hash.digest('hex')
+}
+
+// Write the binary last. A killed build may leave metadata that only the
+// exact same artifact can resume. Never unlink or overwrite a prior build.
+export async function storeNativeArtifact(file, destination, revision) {
+  const name=basename(file)
+  if (!/^[0-9a-f]{40}$/.test(revision) || !/^KeyTomo-[A-Za-z0-9.-]+-unsigned[.](apk|ipa|aab|tar[.]gz)$/.test(name))
+    throw Error('Invalid native release identity')
+  const input=lstatSync(file)
+  if (!input.isFile() || !input.size) throw Error('Expected a nonempty native artifact')
+  mkdirSync(destination,{recursive:true})
+  if (!lstatSync(destination).isDirectory()) throw Error('Invalid native release directory')
+  const stage=mkdtempSync(join(destination,'.pending-'))
+  try {
+    const staged=join(stage,name)
+    copyFileSync(file,staged)
+    const digest=await fileDigest(staged)
+    if (lstatSync(staged).size!==input.size || digest!==await fileDigest(file))
+      throw Error('Native artifact changed while staging')
+    writeFileSync(join(stage,'revision.txt'),revision+'\n')
+    writeFileSync(staged+'.sha256',digest+'  '+name+'\n')
+    const names=['revision.txt',name+'.sha256',name]
+    async function present(member) {
+      const path=join(destination,member)
+      const info=lstatSync(path,{throwIfNoEntry:false})
+      if (!info) return false
+      if (!info.isFile() || info.size!==lstatSync(join(stage,member)).size ||
+          (member===name ? (await fileDigest(path))!==digest :
+            !readFileSync(path).equals(readFileSync(join(stage,member)))))
+        throw Error('Refusing to replace existing native output: '+member)
+      return true
+    }
+    const existing=new Set()
+    for(const member of names) if(await present(member)) existing.add(member)
+    for(const member of names) {
+      if(existing.has(member)) continue
+      try { linkSync(join(stage,member),join(destination,member)) }
+      catch(error) {
+        if(error.code!=='EEXIST' || !(await present(member))) throw error
+      }
+    }
+    return join(destination,name)
+  } finally {
+    rmSync(stage,{recursive:true,force:true})
+  }
+}
+
 export async function pack(platform) {
   if (!Object.hasOwn(targets, platform)) throw Error('Choose macos, ios, ios-device or android')
   const bundle = platform === 'android' && process.env.KEYTOMO_ANDROID_BUNDLE === '1'
@@ -221,13 +274,7 @@ export async function pack(platform) {
       }
     }
     if (!original.equals(readFileSync(lock))) throw Error('Build modified Cargo.lock')
-    const hash = createHash('sha256')
-    for await (const chunk of createReadStream(file)) hash.update(chunk)
-    mkdirSync(destination, { recursive: true })
-    const artifact = join(destination, basename(file))
-    copyFileSync(file, artifact)
-    writeFileSync(artifact + '.sha256', hash.digest('hex') + '  ' + basename(file) + '\n')
-    writeFileSync(join(destination, 'revision.txt'), rev + '\n')
+    const artifact=await storeNativeArtifact(file,destination,rev)
     console.log('Unsigned development artifact:', artifact)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
