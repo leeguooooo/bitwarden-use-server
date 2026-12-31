@@ -575,3 +575,16 @@ END;
 CREATE TRIGGER IF NOT EXISTS session_event_mfa_off AFTER DELETE ON mfa BEGIN
  INSERT INTO session_events(owner_id,kind) SELECT id,'mfa_off' FROM owner;
 END;
+
+-- Keep untrusted failed attempts separate from the successful-event journal.
+-- A single owner, two saturated counters per UTC quarter-hour, no source data.
+CREATE TABLE IF NOT EXISTS login_denials (
+ owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ bucket INTEGER NOT NULL CHECK(bucket>=0 AND bucket%900=0),
+ credentials INTEGER NOT NULL CHECK(credentials BETWEEN 0 AND 64),
+ second_factor INTEGER NOT NULL CHECK(second_factor BETWEEN 0 AND 64),
+ PRIMARY KEY(owner_id,bucket)
+) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS login_denial_retention AFTER INSERT ON login_denials BEGIN
+ DELETE FROM login_denials WHERE owner_id=NEW.owner_id AND bucket<NEW.bucket-671*900;
+END;

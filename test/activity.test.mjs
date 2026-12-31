@@ -94,3 +94,23 @@ test('real vault keeps the retained window, binds cursors to a session and erase
   await v.deleteAccount(password,'DELETE')
   assert.equal(db.prepare('SELECT count(*) n FROM session_events').get().n,0)
 })
+
+test('failed-sign-in display rejects malformed buckets, mixed cursor usage and unknown properties',async()=>{
+  const {readDenials}=await import('../ui/activity.js')
+  const currentBucket=Date.UTC(2026,0,2)
+  const latest={at:currentBucket,credentials:64,secondFactor:1}
+  const read=data=>readDenials({currentBucket,data})
+  for (const invalid of [{at:currentBucket-1},{at:currentBucket+900000},{at:currentBucket-672*900000},
+     {credentials:65},{secondFactor:-1},{credentials:0,secondFactor:0},{email:'untrusted'}])
+    assert.throws(()=>read([{...latest,...invalid}]))
+  assert.throws(()=>read([latest,latest]))
+  assert.equal(activityOptions(['--failures','--after','0']),null)
+  const lines=[]
+  const vault={loginDenials:()=>read([latest,{at:currentBucket-900000,credentials:1,secondFactor:0}])}
+  const opts={lang:'en',t:translator('en'),print:s=>lines.push(s)}
+  await activityCommand(vault,['--failures'],opts)
+  assert.ok(lines.some(line=>line.includes('64+')))
+  assert.ok(lines.some(line=>line.includes('change your master password')))
+  await activityCommand(vault,['--failures','--json','--from','2026-01-02'],opts)
+  assert.deepEqual(JSON.parse(lines.at(-1)),{currentBucket,cap:64,intervalMs:900000,data:[latest]})
+})

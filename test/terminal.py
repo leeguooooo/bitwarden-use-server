@@ -182,6 +182,11 @@ with tempfile.TemporaryDirectory() as home:
             assert dest.encode() in prompts and dest.encode() not in report
             for private in (master.encode(),value.encode(),b'example.org',b'BW_SESSION'):
                 assert private not in report and private not in prompts
+            with tempfile.TemporaryFile() as out:
+                drive(['activity','--failures','--json'],auth,None,output=out)
+                out.seek(0)
+                denials=json.load(out)
+            assert denials['intervalMs']==900000 and denials['cap']==64 and denials['data']==[]
             print('Session history, private prompts and parseable JSON OK')
             drive(['security'], auth, '两步验证')
             drive(['reset-access'],auth + [('输入 RESET 确认','RESET')], '全部链接和会话已撤销')

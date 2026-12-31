@@ -209,6 +209,15 @@ export class Vault {
   security() {
     return this.request('/v1/security')
   }
+  async loginDenials() {
+    const generation=this.#generation
+    if (!this.#key || !this.#token || this.offline) throw Error('请先在线登录')
+    const {readDenials}=await import('./activity.js')
+    if (generation!==this.#generation) throw Error('已锁定')
+    const result=await this.request('/v1/login-denials')
+    if (generation!==this.#generation) throw Error('已锁定')
+    return readDenials(result)
+  }
   async sessionEvents(options) {
     const generation=this.#generation
     const active=()=>generation===this.#generation && !!this.#key && !!this.#token && !this.offline

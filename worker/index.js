@@ -261,6 +261,18 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
     else if (await body(req,0)) throw 400
     return sharesRoute(db,u,m,share[1],input)
   }
+  if (p==='/v1/login-denials') {
+    if (m!=='GET') throw 405
+    if (searchParams.size || await body(req,0)) throw 400
+    const {results}=await db.read(`SELECT unixepoch()/900*900 AS current_bucket,
+        d.bucket,d.credentials,d.second_factor
+      FROM owner o LEFT JOIN login_denials d ON d.owner_id=o.id
+        AND d.bucket BETWEEN (unixepoch()/900-671)*900 AND unixepoch()/900*900
+      WHERE o.id=? ORDER BY d.bucket DESC LIMIT 672`,u.id).all()
+    if (!results.length) throw 401
+    return {currentBucket:results[0].current_bucket*1000,data:results.filter(row=>row.bucket!=null)
+      .map(row=>({at:row.bucket*1000,credentials:row.credentials,secondFactor:row.second_factor}))}
+  }
   if (p==='/v1/session-events') {
     if (m!=='GET') throw 405
     if (await body(req,0)) throw 400

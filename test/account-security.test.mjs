@@ -90,7 +90,9 @@ test('MFA requires an active authenticator and rejects reuse, including simultan
   assert.ok(!stored.recovery.includes(enrollment.recoveryCodes[0]))
   await assert.rejects(other.list())
   await assert.rejects(v.unlock(email, pass), (e) => e.code === 'MFA_REQUIRED')
+  assert.equal(db.prepare('SELECT count(*) n FROM login_denials').get().n,0)
   await assert.rejects(v.unlock(email, pass, initial))
+  assert.equal(db.prepare('SELECT sum(second_factor) n FROM login_denials').get().n,1)
   const { hash } = await identity(email, pass)
   async function grant(params) {
     return fetch(url + '/identity/connect/token', {
@@ -99,6 +101,7 @@ test('MFA requires an active authenticator and rejects reuse, including simultan
     })
   }
   const challenge = await (await grant({})).json()
+  assert.equal(db.prepare('SELECT sum(second_factor) n FROM login_denials').get().n,1)
   assert.deepEqual(challenge.TwoFactorProviders, ['0'])
   assert.equal(challenge.error_description, 'Two factor required.')
   assert.deepEqual(challenge.TwoFactorProviders2, { 0: null })

@@ -102,6 +102,21 @@ export async function register(db, secret, b, invite, setup) {
   if (!r.meta.changes) throw 409
   return { created: true }
 }
+// No request-derived strings, identities, codes or addresses are recorded.
+// An unavailable counter must not change the reason or status of a denial.
+async function noteDenial(db,owner,second) {
+  try {
+    await db(`INSERT INTO login_denials(owner_id,bucket,credentials,second_factor)
+      SELECT id,unixepoch()/900*900,?,? FROM owner WHERE id=? AND stamp=?
+      ON CONFLICT(owner_id,bucket) DO UPDATE SET
+        credentials=min(64,credentials+excluded.credentials),
+        second_factor=min(64,second_factor+excluded.second_factor)
+      WHERE (excluded.credentials=1 AND credentials<64)
+         OR (excluded.second_factor=1 AND second_factor<64)`,
+      second?0:1,second?1:0,owner.id,owner.stamp).run()
+  } catch { /* Best effort, never log or replay the request. */ }
+}
+
 export async function login(db, secret, u, form, origin) {
   if (!u) throw 401
   const now = Math.floor(Date.now() / 1000),
@@ -111,12 +126,22 @@ export async function login(db, secret, u, form, origin) {
   if (!refresh) {
     const email = form.get('username')?.trim().toLowerCase()
     if (form.get('grant_type') !== 'password') throw 401
-    await authenticate(key, u, email, form.get('password'))
+    try {
+      await authenticate(key, u, email, form.get('password'))
+    } catch (error) {
+      if (error===401 && email && validHash(form.get('password'))) await noteDenial(db,u,false)
+      throw error
+    }
     if (u.mfa_enabled) {
       const token = form.get('twoFactorToken') || form.get('TwoFactorToken')
       const provider = form.get('twoFactorProvider') || form.get('TwoFactorProvider')
       if (!token || provider !== '0') throw mfaChallenge
-      recovery = await consume(db, secret, key, u, token)
+      try {
+        recovery = await consume(db, secret, key, u, token)
+      } catch (error) {
+        if (error===401) await noteDenial(db,u,true)
+        throw error
+      }
     }
   }
   const ttl = 3600

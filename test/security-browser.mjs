@@ -13,6 +13,7 @@ const email = 'demo@example.org',
 try {
   await v.setup(email, pass, env.SETUP)
   await v.unlock(email, pass)
+  await assert.rejects(new Vault(url,null).unlock(email,crypto.randomUUID()))
   await v.save({ name: 'Sample', type: 1, login: { username: 'test-user', password: 'synthetic' } })
   const page = await browser.newPage({ locale: 'en-US' })
   const errors = []
@@ -31,6 +32,9 @@ try {
   await page.getByText('synthetic', { exact: true }).waitFor()
   await page.click('#settings')
   await page.getByRole('button', { name: 'Account security' }).click()
+  await click('Unsuccessful sign-ins')
+  await tool.getByText('Account or password rejected · 1',{exact:true}).waitFor()
+  assert.ok(!(await tool.locator('#denialRows').innerText()).includes(email))
   await click('Manage sessions')
   await click('Revoke session')
   await page.click('#yes')

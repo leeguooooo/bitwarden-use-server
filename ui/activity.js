@@ -1,6 +1,16 @@
 // Shared by the CLI and web vault. Keep event labels local and never render
 // arbitrary messages, URLs, device names or other data from a server.
 const messages={
+  denials:['登录失败统计','Unsuccessful sign-ins','ログイン失敗の集計'],
+  passwordDenied:['账号或密码未通过','Account or password rejected','アカウントまたはパスワードの不一致'],
+  factorDenied:['第二步验证未通过','Second factor rejected','2段階認証の失敗'],
+  denialNote:['本站最近 7 天内的失败请求按 15 分钟汇总。64+ 表示至少 64 次。可能包含其他人填错账号的请求，限流或记录中断时统计可能不全。',
+    'Rejected requests on this server in the last 7 days, grouped into 15-minute intervals. 64+ means at least 64. Mistyped accounts can be included. Rate limits and recording outages can leave gaps.',
+    'このサーバーで過去7日以内に拒否されたリクエストを15分ごとに集計します。64+ は64件以上です。別の人の入力ミスも含まれます。制限や障害で記録が欠けることがあります。'],
+  factorWarning:['有请求通过了主密码检查，但未通过第二步验证。如果不是你，请核对会话并更改主密码。',
+    'A request passed the password check but failed the second step. If this was not you, review your sessions and change your master password.',
+    'パスワード確認後に2段階認証で失敗した記録があります。心当たりがなければ、セッションを確認してマスターパスワードを変更してください。'],
+  denialsEmpty:['未查到失败记录。无法据此确认没有尝试。','No recorded failures. This does not rule out attempts.','失敗の記録はありません。試行がなかったとは限りません。'],
   title:['登录与安全记录','Sign-in and security history','ログインとセキュリティ履歴'],
   signed_in:['登录成功','Signed in','ログイン成功'],
   renewed:['会话续期','Session renewed','セッション更新'],
@@ -74,3 +84,20 @@ export async function readActivity(request,active,{after=0,from=0,until=end}={})
   } while(before)
   return {through,droppedThrough,gap:droppedThrough>after,data}
 }
+
+const quarter=900000
+export function readDenials(result) {
+  check(exact(result,['currentBucket','data']) && safe(result.currentBucket) &&
+    result.currentBucket>=671*quarter && result.currentBucket<end && result.currentBucket%quarter===0 &&
+    Array.isArray(result.data) && result.data.length<=672)
+  let before=result.currentBucket+quarter
+  for(const row of result.data) {
+    check(exact(row,['at','credentials','secondFactor']) && safe(row.at) && row.at%quarter===0 &&
+      row.at>=result.currentBucket-671*quarter && row.at<before &&
+      safe(row.credentials) && row.credentials<=64 && safe(row.secondFactor) && row.secondFactor<=64 &&
+      row.credentials+row.secondFactor>0)
+    before=row.at
+  }
+  return result
+}
+export const denialCount=n=>n===64?'64+':String(n)

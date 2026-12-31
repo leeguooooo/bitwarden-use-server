@@ -157,7 +157,7 @@ function help() {
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  sessions | revoke-session <ID>')
-  console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N] [--json]')
+  console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N | --failures] [--json]')
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
   console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
   console.log(teamHelp(lang))

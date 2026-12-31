@@ -1,4 +1,4 @@
-import {activityLabels} from './activity.js'
+import {activityLabels,denialCount} from './activity.js'
 import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
 import { sealShare } from './share.js'
@@ -151,6 +151,38 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       }
     })
   }
+  async function unsuccessful() {
+    const copy=activityLabels(locale)
+    const {main,v,live}=view(copy.denials)
+    main.append(element('p',copy.denialNote),button(labels.sessions,sessions))
+    let rows
+    try { rows=(await v.loginDenials()).data }
+    catch {
+      if (live()) main.append(element('p',copy.failed,{role:'alert'}))
+      return
+    }
+    if (!live()) return
+    if (!rows.length) return main.append(element('p',copy.denialsEmpty))
+    if (rows.some(row=>row.secondFactor)) main.append(element('p',copy.factorWarning,{role:'alert'}))
+    const list=element('div',null,{id:'denialRows'})
+    let index=0
+    const older=button(copy.more,append)
+    function append() {
+      if (!live()) return
+      for(const row of rows.slice(index,index+25)) {
+        const card=element('div',null,{className:'shelfRow'})
+        const range=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'})
+        card.append(element('strong',range.formatRange(new Date(row.at),new Date(row.at+900000))))
+        if (row.credentials) card.append(element('small',copy.passwordDenied+' · '+denialCount(row.credentials)))
+        if (row.secondFactor) card.append(element('small',copy.factorDenied+' · '+denialCount(row.secondFactor)))
+        list.append(card)
+      }
+      index+=25
+      older.hidden=index>=rows.length
+    }
+    main.append(list,older)
+    append()
+  }
   async function activity() {
     const copy=activityLabels(locale)
     const {main,v,live}=view(copy.title)
@@ -163,7 +195,7 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const gap=element('p',copy.gap,{hidden:true})
     const older=button(copy.more,()=>draw(false))
     older.hidden=true
-    main.append(notice,button(labels.sessions,sessions),label,gap,results,older)
+    main.append(notice,button(labels.sessions,sessions),button(copy.denials,unsuccessful),label,gap,results,older)
     let history,visible=0
     function draw(reset=true) {
       if (!live() || !history) return
@@ -313,7 +345,8 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     for (const mode of [status.twoFactorEnabled ? 'disable' : 'enable', 'change', 'revoke']) {
       main.append(button(labels[mode], () => securityAction(mode, status)))
     }
-    main.append(button(labels.sessions, sessions), button(activityLabels(locale).title,activity))
+    main.append(button(labels.sessions, sessions), button(activityLabels(locale).title,activity),
+      button(activityLabels(locale).denials,unsuccessful))
     if (status.canResetAccess)
       main.append(button(labels.resetAccess, () => securityAction('resetAccess', status), 'danger'))
     main.append(button(labels.erase, () => eraseAccount(status), 'danger'))
