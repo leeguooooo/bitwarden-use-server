@@ -12,11 +12,14 @@ final class PickerTree {
     private int count;
 
     Bundle read(UiAutomation ui) {
+        int previous = -1;
         for (int i = 0; i < 20; i++) {
             xml = new StringBuilder("<hierarchy>");
             count = 0;
             walk(ui.getRootInActiveWindow());
-            if (count > 5) break;
+            // Chromium can publish the heading before any of the inputs.
+            if (count > 5 && count == previous) break;
+            previous = count;
             android.os.SystemClock.sleep(250);
         }
         Bundle out = new Bundle();

@@ -57,7 +57,12 @@ def find(predicate,stage,tries=4,scroll=False):
         match=next((n for n in nodes if predicate(n)),None)
         if match is not None:return match
         if scroll and any(n.get('package')==picker for n in nodes):
-            adb('shell','input','swipe','500','1710','500','700','400')
+            # A partial first frame must not scroll the first control away.
+            if stage == 'server':
+                if any(by_id('email')(n) for n in nodes):
+                    adb('shell','input','swipe','500','700','500','1710','400')
+            elif any(n.get('class')=='android.widget.EditText' for n in nodes):
+                adb('shell','input','swipe','500','1710','500','700','400')
         time.sleep(.6)
     print('Target node count',sum(n.get('package')==target for n in nodes))
     for label in ('Unexpected input observed','Both test fields untouched','Both test fields match'):
