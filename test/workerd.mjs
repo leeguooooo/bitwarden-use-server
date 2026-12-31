@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import { join, resolve } from 'node:path'
 import { createServer } from 'node:net'
-import {createServer as inboxServer} from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { exerciseFiles } from './attachment-restore.mjs'
@@ -28,44 +27,22 @@ const port = listen.address().port
 await new Promise((r) => listen.close(r))
 const host = 'http://127.0.0.1:' + port
 let proc
-// Synthetic mail binding in a generated local-only entrypoint. The dummy
-// mailbox is a loopback socket with no relay or external delivery code.
-const mailbox=[]
-const sinkKey=crypto.randomUUID()
-const inbox=inboxServer((req,res)=>{
-  let body=''
-  req.on('data',bytes=>{body+=bytes})
-  req.on('end',()=>{
-    if(req.method!=='POST' || req.headers['x-fixture-id']!==sinkKey) { res.writeHead(403);res.end();return }
-    mailbox.push(JSON.parse(body))
-    res.writeHead(204)
-    res.end()
-  })
-})
-await new Promise(resolve=>inbox.listen(0,'127.0.0.1',resolve))
+// Only this disposable Wrangler instance has a synthetic mailbox. Read it
+// through local D1, without exposing codes on HTTP or requiring outbound I/O.
+const localSql=sql=>JSON.parse(execFileSync(wrangler,
+  ['d1','execute','DB',...args,'--yes','--json','--command',sql],
+  {env,encoding:'utf8',stdio:['ignore','pipe','pipe']}))[0].results
 try {
   writeFileSync(join(dir,'entry.mjs'),`
     import app from '../../../worker/index.js'
     export {VaultEvents} from '../../../worker/index.js'
-    export default {...app,fetch(req,env,ctx) {
+    export default {...app,async fetch(req,env,ctx) {
       const fixture=Object.create(env)
       fixture.SHARE_FROM='test@example.invalid'
       fixture.SHARE_MAIL={send:async mail=>{
-        console.log('Synthetic mail binding invoked')
-        const response=await fetch('http://127.0.0.1:${inbox.address().port}/',{
-          method:'POST',redirect:'error',headers:{'x-fixture-id':'${sinkKey}'},body:JSON.stringify(mail)})
-        console.log('Synthetic inbox response',response.status)
-        if(!response.ok)throw Error('Fixture unavailable')
+        if(mail.to!=='receiver@example.invalid')throw Error('Unexpected recipient')
+        await env.DB.prepare('INSERT INTO fixture_inbox(body) VALUES (?)').bind(mail.text).run()
       }}
-      if (new URL(req.url).pathname.endsWith('/request-code')) {
-        const jobs=[]
-        const reply=await app.fetch(req,fixture,{waitUntil:job=>jobs.push(job)})
-        ctx.waitUntil(Promise.all(jobs).then(async()=>{
-          const status=await env.DB.prepare('SELECT count(*) AS orders, sum(sent) AS reservations, count(code_hash) AS active FROM share_mail').first()
-          console.log('Synthetic mail totals',status.orders,status.reservations,status.active)
-        }))
-        return reply
-      }
       return app.fetch(req,fixture,ctx)
     }}`)
 
@@ -94,6 +71,7 @@ try {
     env,
     stdio: 'inherit',
   })
+  localSql('CREATE TABLE fixture_inbox(body TEXT NOT NULL)')
   if (drill) {
     // This failure trigger exists only in this throwaway local D1 fixture.
     const fault=join(dir,'rollback.sql')
@@ -203,13 +181,17 @@ try {
     method:'POST',headers:{authorization:'ShareMail '+linkMail.request,'content-type':'application/json'},
     body:JSON.stringify(payload)})
   const ticketMail=await (await mailAction('request-code',{email:'receiver@example.invalid',language:'en'})).json()
-  for(let i=0;i<120&&!mailbox.length;i++)await delay(100)
+  let mailbox=[]
+  for(let i=0;i<4&&!mailbox.length;i++) {
+    await delay(250)
+    mailbox=localSql('SELECT body FROM fixture_inbox')
+  }
   assert.equal(mailbox.length,1)
-  const claimMail=()=>mailAction('claim-code',{challenge:ticketMail.challenge,code:mailbox[0].text.slice(0,8)})
+  const claimMail=()=>mailAction('claim-code',{challenge:ticketMail.challenge,code:mailbox[0].body.slice(0,8)})
   const pair=await Promise.all([claimMail(),claimMail()])
   assert.deepEqual(pair.map(r=>r.status).sort(),[200,404])
   assert.deepEqual(await openShare(host,linkMail.secret,(await pair.find(r=>r.ok).json()).ciphertext),[['Test','synthetic']])
-  console.log('D1 mail verification and one-view delivery with loopback-only outbox OK')
+  console.log('D1 mail verification and one-view delivery with disposable local inbox OK')
   const sealed = await sealShare(host, [['Sample', 'test']])
   const shared = await v.request('/v1/shares', 'POST', {ciphertext:sealed.ciphertext, ttlSeconds:60, maxViews:1})
   const claim = () => fetch(host + '/v1/shares/' + shared.id + '/claim', {method:'POST'})
@@ -426,7 +408,6 @@ try {
     }
   }
 } finally {
-  inbox.close()
   if (proc?.pid && proc.exitCode == null) {
     process.kill(-proc.pid, 'SIGTERM')
     await new Promise((r) => proc.once('exit', r))
