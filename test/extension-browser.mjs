@@ -1,19 +1,26 @@
 // Ephemeral Chromium, only synthetic HTML intercepted locally.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fillForm } from '../ui/extension.js'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
 try {
   const page = await browser.newPage()
   const url = 'https://example.test/login'
-  await page.route('**/*', (r) =>
-    r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Test</title>' }),
-  )
+  await page.route('**/*', r => {
+    const request = new URL(r.request().url())
+    if (request.href === url) return r.fulfill({contentType:'text/html',body:'<!doctype html><title>Test</title>'})
+    if (request.origin !== 'https://example.test' || !/^\/[a-zA-Z0-9_-]+[.]js$/.test(request.pathname))
+      return r.abort()
+    return r.fulfill({contentType:'text/javascript',body:readFileSync('dist/extension'+request.pathname)})
+  })
   await page.goto(url)
+  // Chrome serializes the injected function without its module scope. Do
+  // the same with the packaged module inside the disposable browser only.
+  const fillSource = await page.evaluate(async () => (await import('/extension.js')).fillForm.toString())
+  assert.ok(fillSource.startsWith('function fillForm('))
   const inject = async (html) => {
     await page.setContent(html)
-    return page.evaluate(`(${fillForm.toString()})('${url}','alice','synthetic')`)
+    return page.evaluate(`(${fillSource})('${url}','alice','synthetic')`)
   }
   const inputs = '<input autocomplete=username><input type=password>'
   assert.ok(await inject('<form method=post>' + inputs + '</form>'))
@@ -38,7 +45,7 @@ try {
   const step = async (html, mode, probe=false, expires=Date.now()+60000) => {
     await page.setContent(html)
     const args=[url, mode==='username'?'alice':'',mode==='otp'?'012345':'',mode,probe,expires]
-    return page.evaluate(`(${fillForm.toString()})(...${JSON.stringify(args)})`)
+    return page.evaluate(`(${fillSource})(...${JSON.stringify(args)})`)
   }
   const userPage='<form method=post><input autocomplete=username></form>'
   assert.equal(await step(userPage,'username',true),'username')
@@ -66,10 +73,10 @@ try {
   assert.equal(await step('<input autocomplete=username value="other">','username'),false)
   assert.equal(await step('<input type=password autocomplete=current-password>','login',true),'password')
   await page.setContent('<form method=post><input type=password autocomplete=current-password></form>')
-  assert.ok(await page.evaluate(`(${fillForm.toString()})('${url}','','sample','password')`))
+  assert.ok(await page.evaluate(`(${fillSource})('${url}','','sample','password')`))
   assert.equal(await page.inputValue('input'),'sample')
   const personal=(mode,probe=false)=>page.evaluate(
-    `(${fillForm.toString()})('${url}','','${probe?'':'synthetic'}','field:${mode}',${probe})`)
+    `(${fillSource})('${url}','','${probe?'':'synthetic'}','field:${mode}',${probe})`)
   const form=fields=>'<form method=post>'+fields+'</form>'
   const address='<input autocomplete="section-order shipping address-line1">'
   const number='<input autocomplete="billing cc-number">'
@@ -91,7 +98,7 @@ try {
     assert.equal(await personal('cc-number:billing'),false)
   }
   const chooseOption=(purpose,value,probe=false)=>page.evaluate(
-    `(${fillForm.toString()})('${url}','','${probe?'':value}','field:${purpose}',${probe})`)
+    `(${fillSource})('${url}','','${probe?'':value}','field:${purpose}',${probe})`)
   const dropdown=(purpose,options,attrs='')=>'<select autocomplete="'+purpose+'" '+attrs+'><option value="">Choose</option>'+options+'</select>'
   const monthOption='<option value="02">2</option>'
   for (const [purpose,scope,options,secret,expected] of [
