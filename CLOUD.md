@@ -1,48 +1,50 @@
-# Cloudflare 测试部署
+# Test deployment on Cloudflare
 
-只用合成数据。此预览版会在你自己的 Cloudflare 账户创建一个可公开访问的 Worker，静态网页跟随 Worker 发布，密文存入一个 D1 数据库。使用 Free 计划时受账户共享的 [Workers 限额](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 限额](https://developers.cloudflare.com/d1/platform/pricing/) 约束。脚本不启用 R2、不购买域名、不改套餐。已有付费账户仍按原套餐计费。
+English · [简体中文](CLOUD.zh-CN.md)
 
-## 准备与安装
+Use synthetic data only. This preview creates a publicly reachable Worker in your own Cloudflare account. The static web pages ship with the Worker, and ciphertext is stored in one D1 database. On the Free plan, the account-wide [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/pricing/) apply. The script does not enable R2, buy a domain or change your plan. Existing paid accounts are billed under their current plan.
 
-需要 Node.js 24.2+ 和 PATH 中的 Wrangler 4.151.3 或更新版本。先在仓库根目录查看离线计划。
+## Prepare and install
+
+You need Node.js 24.2+ and Wrangler 4.151.3 or later on your PATH. First view the offline plan from the repository root.
 
 ```sh
 npm run deploy
 ```
 
-确认账户和环境后执行安装。以下命令会真实创建或更新远端资源。
+Check the account and environment, then install. This command creates or updates real remote resources.
 
 ```sh
 npm run deploy -- --apply
 ```
 
-- 无账号先 [注册 Cloudflare](https://dash.cloudflare.com/sign-up)，在 Workers & Pages 中选择一个 workers.dev 子域名。
-- 未登录时 Wrangler 会引导浏览器授权。远程终端可附加 `--device` 使用 [设备授权](https://developers.cloudflare.com/changelog/post/2026-08-04-wrangler-login-device-flow/)。
-- 多账户按序号选择，也可附加 `--account 账户ID`。若环境已设置 API Token，Wrangler 可能优先使用它。操作前确认身份。
-- 看到“服务已响应”后，打开该 HTTPS 地址，选择创建新密码库。在本地读取提示路径中 secrets.json 的 SETUP 字段填入初始化码。不要上传这个文件，也不要把 PEPPER 填入网页。第一个账户创建后，数据库限制阻止第二次创建。
-- 网页仅允许连接当前服务。其他客户端使用相同的 HTTPS 根地址，不要附加 /api。
+- Without an account, [sign up for Cloudflare](https://dash.cloudflare.com/sign-up) first and choose a workers.dev subdomain in Workers & Pages.
+- If you are not signed in, Wrangler opens browser authorization. On a remote terminal, add `--device` to use [device authorization](https://developers.cloudflare.com/changelog/post/2026-08-04-wrangler-login-device-flow/).
+- With several accounts, choose one by number or add `--account ACCOUNT_ID`. If an API token is set in the environment, Wrangler may prefer it. Confirm the identity before you continue.
+- When the script reports that the service has responded, open the HTTPS address and choose to create a new vault. Enter the SETUP field of the local secrets.json, at the path shown, as the setup code. Do not upload this file, and never enter PEPPER in the web page. Once the first account exists, the database blocks a second.
+- The web page can connect only to its own server. Other clients use the same HTTPS root address, without /api.
 
-## 重试与维护
+## Retry and maintain
 
-部署前脚本把随机实例名和密钥写入 `.local/cloud/<账户ID>/`，该目录被 Git 忽略。用安装版时在 `~/.local/share/keytomo/.local/cloud/<账户ID>/`。请加密备份整个目录并保持私有。PEPPER 参与登录验证，丢失或替换后可能无法登录。部署通过 Wrangler 的 [--secrets-file](https://developers.cloudflare.com/workers/wrangler/commands/workers/) 参数提交运行时密钥。主密码独立于部署密钥，不能通过此备份找回。
+Before deploying, the script writes a random instance name and keys to `.local/cloud/<account ID>/`, which Git ignores. For an installed version the path is `~/.local/share/keytomo/.local/cloud/<account ID>/`. Keep the whole directory private and back it up encrypted. PEPPER is part of login verification, so losing or replacing it may make sign-in impossible. Runtime secrets are submitted through Wrangler's [--secrets-file](https://developers.cloudflare.com/workers/wrangler/commands/workers/) option. The master password is separate from the deployment keys and cannot be recovered from this backup.
 
-在同一份本地目录、相同账户下重跑安装命令，可继续中断的创建或更新现有部署。不要同时运行两个安装进程。脚本按持久化名称查找 D1，记录 UUID 后如发现数据库缺失或 ID 不符就停止。重复运行只执行幂等初始化 SQL，不提供旧版本数据迁移。全新目录需要先恢复部署状态，否则将创建另一套独立资源。若远端手工轮换了密钥，应先同步本地备份，避免重新部署时覆盖。
+Running the install command again from the same local directory and account resumes an interrupted creation or updates the existing deployment. Do not run two installs at once. The script finds D1 by its saved name. After the UUID has been recorded, it stops if the database is missing or the ID differs. Repeated runs only execute idempotent setup SQL and do not migrate data from old versions. In a new directory, restore the deployment state first, or a separate set of resources will be created. If a secret was rotated by hand remotely, update the local backup first so that a new deployment does not overwrite it.
 
-从 0.2.3 预览版开始，每次部署都会生成一个随机的公开标识 KEYTOMO_DEPLOY_ID。脚本从 HTTPS 的 /v1/info 连续两次读到本次标识、协议版本 1 和相同的注册状态才报告成功。探测最多发起 10 次，每次查询一次 D1 所有者状态。此标识只用于判断部署进度，不能验证发布者身份或证明所有地区均已更新。若提示版本未确认，先核对控制台中的部署状态和本地 wrangler.json 的标识，保留原部署目录。发布后另行使用 Android 真机验证过公网登录与同步，见[验证记录](docs/verification.md)。若探测失败，先检查 workers.dev 子域名、网络、D1 和 Worker 绑定。部署遇到其它错误，检查 Wrangler 的本地日志，避免外发凭据。弃用测试环境时，在 Cloudflare 控制台按 state.json 的 name 和 database 核对实例，先备份数据，再分别移除 Worker 和 D1。仅删除 Worker 不会删除数据库。
+Since preview 0.2.3, every deployment generates a random public identifier, KEYTOMO_DEPLOY_ID. The script reports success only after reading this identifier, protocol version 1 and the same registration state from /v1/info over HTTPS twice in a row. It probes at most 10 times, with one D1 owner query each. The identifier only tracks deployment progress. It does not verify the publisher or prove that every region has been updated. If the version is reported as unconfirmed, compare the deployment status in the dashboard with the identifier in the local wrangler.json, and keep the original deployment directory. Public sign-in and sync were verified separately after release on a physical Android device, see the [verification record](docs/verification.md). If probing fails, check the workers.dev subdomain, network, D1 and Worker bindings first. For other deployment errors, check Wrangler's local log and avoid sharing credentials. To retire a test environment, match the instance in the Cloudflare dashboard against name and database in state.json, back up the data, then remove the Worker and D1 separately. Deleting only the Worker does not delete the database.
 
-## 实时更新预览
+## Live update preview
 
-默认部署模板含一个 SQLite Durable Object 类 VaultEvents，使用 WebSocket 休眠和定时器合并 750 毫秒内的更新。每次写入请求、通知、心跳和会话检查都可能消耗 [Durable Objects 免费额度](https://developers.cloudflare.com/durable-objects/platform/pricing/) 或 D1 额度。通知只包含用户 ID 和密码库修订时间，不发送条目。客户端仍需要主动拉取密文。当前只支持直连 /notifications/hub 的 SignalR JSON 或 MessagePack 握手，没有移动端后台推送，也不支持 negotiate。
+The default deployment template includes a SQLite Durable Object class, VaultEvents, which uses WebSocket hibernation and a timer to merge updates within 750 ms. Every write request, notification, heartbeat and session check may use up [Durable Objects free quota](https://developers.cloudflare.com/durable-objects/platform/pricing/) or D1 quota. Notifications contain only the user ID and vault revision time, never items. Clients still have to fetch the ciphertext. Only direct SignalR JSON or MessagePack handshakes at /notifications/hub are supported. There is no mobile background push and no negotiate support.
 
-不要启用带完整 URL 的请求日志。官方客户端可能通过查询参数传入短期访问令牌。连接过期、部署未绑定 EVENTS 或通知失败时，在客户端手动同步。全新部署如需关闭此预览，可在部署前从 scripts/cloud-config.json 移除 durable_objects 与 migrations。已有实例请保留迁移历史。
+Do not enable request logs that include full URLs. Official clients may pass a short-lived access token in the query string. If the connection expires, EVENTS is not bound or a notification fails, sync manually in the client. To turn this preview off in a brand-new deployment, remove durable_objects and migrations from scripts/cloud-config.json before deploying. Keep the migration history of existing instances.
 
-本地协议测试为 node --test test/notifications.test.mjs。官方扩展实时验证需要在 test/official-browser.mjs 的 Chrome for Testing 环境中额外将 WS_MODULE 指向已安装的 ws 包的 wrapper.mjs 绝对路径。该测试桥模拟 Durable Object 生命周期，仅用于合成数据。
+The local protocol test is `node --test test/notifications.test.mjs`. Live verification with the official extension also needs WS_MODULE set to the absolute path of wrapper.mjs in an installed ws package, within the Chrome for Testing environment of test/official-browser.mjs. That test bridge simulates the Durable Object lifecycle and is for synthetic data only.
 
-## 管理当前实例
+## Manage the current instance
 
-`keytomo server status` 读取当前地址的协议及初始化状态。`keytomo server doctor` 还会检查 API 与登录地址是否指向同一服务、未登录的同步请求是否被拒绝、响应是否禁止缓存。这两条命令不读取条目、不提交主密码，不需要 Cloudflare 登录。
+`keytomo server status` reads the protocol and setup state of the current address. `keytomo server doctor` also checks that the API and sign-in addresses point to the same server, that an unauthenticated sync request is refused and that responses forbid caching. Neither command reads items, submits the master password or needs a Cloudflare login.
 
-开发分支的 `doctor` 对 `/v1/info`、`/api/config` 和匿名 `/api/sync` 检查 `Cache-Control: no-store` 指令。三个响应都没有部署标识头时只报告基础检查通过，兼容早期服务。只要任一接口提供标识头，就要求三个标识头与公开部署标识全部一致。缺少部分标识、值不一致或响应可被缓存时停止升级。请等部署完成，检查代理配置并重新运行诊断。标识一致仅反映本轮访问的接口，不能证明所有节点已切换或账户已经初始化。
+On the development branch, `doctor` checks `/v1/info`, `/api/config` and an anonymous `/api/sync` for the `Cache-Control: no-store` directive. If none of the three responses has a deployment identifier header, it reports only that basic checks passed, for compatibility with early servers. If any of them does, all three headers must match the public deployment identifier. Stop the upgrade if some identifiers are missing or different, or a response can be cached. Wait for the deployment to finish, check the proxy configuration and run the diagnosis again. Matching identifiers describe only the endpoints reached in this run. They do not prove that every node has switched or that the account has been set up.
 
 ```sh
 keytomo server status
@@ -51,29 +53,29 @@ keytomo server backup ./before-upgrade.json
 keytomo server upgrade
 ```
 
-升级前先安装所需版本的 CLI。升级会用**当前安装包**中的 Worker 和 SQL 更新已有服务，要求当前连接是由本机管理的 workers.dev 地址。CLI 检查账户、部署记录、D1 UUID 和主机，确认后才执行。数据库丢失或身份不一致会停止，不会创建新库，升级不会重新提交 PEPPER 或 SETUP。自定义域名用户需先用原始 workers.dev 地址连接。
+Install the CLI version you want before upgrading. The upgrade updates the existing server with the Worker and SQL from the **currently installed package**, and requires the current connection to be a workers.dev address managed from this machine. The CLI checks the account, deployment record, D1 UUID and host, and runs only after you confirm. It stops if the database is missing or the identity differs. It never creates a new vault or resubmits PEPPER or SETUP. If you use a custom domain, connect with the original workers.dev address first.
 
-开发分支修复了 0.6.0 预览版的一处兼容问题。部分离线新建条目保留了带毫秒的修订时间，官方 CLI 回传整秒时间会收到 409。应用新版数据库迁移后，只有带原始创建回执、修订时间仍保留创建时非零毫秒的活动条目会推进到下一整秒，包括同秒内连续修改的记录。创建时间和加密内容保持原样。升级后请先用官方客户端重新同步再编辑，不要删除并重建条目。重复使用旧安装包升级不会带来此修复。
+The development branch fixes a compatibility problem in preview 0.6.0. Some items created offline kept a revision time with milliseconds, and the official CLI received a 409 when it sent back whole seconds. After the new database migration, only active items that have their original creation receipt and still carry the non-zero milliseconds from creation are moved to the next whole second, including records edited repeatedly within the same second. Creation time and encrypted content are unchanged. After upgrading, sync the official client again before editing, and do not delete and recreate items. Upgrading again with an old package does not bring this fix.
 
-`keytomo server backup` 和 `keytomo server restore` 是个人条目加密备份与恢复的兼容入口。它们不会复制主密码、会话或部署密钥，也不替代 D1 整库备份。为新库恢复时，请先用 setup 明确连接新库，再运行 `keytomo server restore ./before-upgrade.json` 查看待恢复数量并确认。部署状态目录需另行加密保管。
+`keytomo server backup` and `keytomo server restore` are compatible entry points for the encrypted backup and restore of personal items. They do not copy the master password, sessions or deployment keys, and do not replace a full D1 backup. To restore into a new vault, connect to it explicitly with setup first, then run `keytomo server restore ./before-upgrade.json`, review the number of items and confirm. Store the deployment state directory separately and encrypted.
 
-## 已有服务使用自定义域名
+## Use a custom domain with an existing server
 
-先在 Cloudflare 将专用的 HTTPS 主机名绑定到原密码库 Worker，保留原 workers.dev 入口。不要让公开官网与密码库共用一个主机名。验证两个地址的 /v1/info 返回相同的 deployment 和 registration，确认新地址证书有效后，再将完整的 HTTPS 根地址写入本机对应 state.json 的可选字段 `publicOrigin`。例如 `https://vault.example.org`，不要附加路径、端口或尾部斜杠。保留原有的 origin、account、name、database 和密钥文件。
+In Cloudflare, bind a dedicated HTTPS hostname to the original vault Worker and keep the workers.dev entry. Do not share one hostname between a public website and the vault. Check that /v1/info returns the same deployment and registration at both addresses and that the new certificate is valid. Then write the full HTTPS root address to the optional `publicOrigin` field in the matching local state.json, for example `https://vault.example.org`, without a path, port or trailing slash. Keep the existing origin, account, name, database and key files.
 
-升级仍以保存的 workers.dev 地址和数据库 ID 为准，配置中保留自定义域名，并分别核对两个入口的新部署标识。请勿把未绑定的陌生域名填入本地部署记录。切换浏览器来源后需要重新登录，原地址的离线快照不会自动迁移。旧客户端仍可连接原地址。
+Upgrades still rely on the saved workers.dev address and database ID, keep the custom domain in the configuration and check the new deployment identifier at both entries. Never put an unfamiliar domain that is not bound into the local deployment record. Changing the browser origin requires signing in again, and the offline snapshot of the old address does not move. Older clients can still connect to the original address.
 
-## 部署完成前的检查
+## Checks before a deployment is complete
 
-开发分支的安装程序会在两分钟的检查窗口内等待新域名就绪，连续验证两次公开部署标识与初始化状态，还会分别匿名读取兼容同步和条目版本路径。两条受保护路径都必须返回 401 和本轮公开标识。检查不发送用户密码、会话或初始化码。旧标识、404、意外的匿名成功或服务错误都会中断这轮确认。
+On the development branch, the installer waits up to two minutes for a new domain to become ready. It verifies the public deployment identifier and setup state twice in a row, and anonymously reads the compatible sync and item version paths. Both protected paths must return 401 with the public identifier of this deployment. No user password, session or setup code is sent. An old identifier, a 404, an unexpected anonymous success or a server error stops this round of confirmation.
 
-检查通过只说明本次请求命中的入口已就绪。升级期间出现不同结果时，先确认服务器地址、D1 和部署状态，再用只读请求核对。不要因超时或 404 自动重发写入，更不要新建同名资料库覆盖旧库。
+Passing means only that the entry points reached by these requests are ready. If results differ during an upgrade, check the server address, D1 and deployment status first, then verify with read-only requests. Do not automatically resend writes because of a timeout or 404, and never overwrite the old vault by creating a new one with the same name.
 
-### 浏览器能打开，但监控脚本收到 403
+### The browser works but a monitoring script gets 403
 
-先检查错误页是否明确标有 Cloudflare 1010。这个错误与请求的浏览器标识有关，详见 [Cloudflare 的 1010 说明](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/)。仅凭一个 403 无法判断密码或部署是否有问题。
+Check whether the error page is explicitly marked Cloudflare 1010. This error concerns the browser signature of the request, see [Cloudflare's explanation of 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/). A 403 on its own does not tell you whether the password or deployment is at fault.
 
-使用脚本检查自己部署的服务时，让请求如实标明应用名称和版本。下面的 Python 示例只读取公开的协议版本。替换示例根地址即可，不需要邮箱、主密码、初始化码或会话。
+When a script checks a server you deployed, let the request state the application name and version truthfully. This Python example reads only the public protocol version. Replace the example root address. No email, master password, setup code or session is needed.
 
 ```python
 import json
@@ -88,13 +90,13 @@ with urlopen(request, timeout=10) as response:
     print(response.status, json.load(response)["protocol"])
 ```
 
-如果应用标识仍被拒绝，请核对域名和 Cloudflare 安全事件。不要把登录凭据放在请求地址或 User-Agent 中。识别客户端后成功读取协议版本，只证明本次公开接口请求可用，完整验证仍需使用 `keytomo server doctor` 和隔离测试库。
+If the request is still refused, check the domain and Cloudflare security events. Never put credentials in the request address or User-Agent. Reading the protocol version shows only that this public endpoint is available. Full verification still needs `keytomo server doctor` and an isolated test vault.
 
-## 启用分享验证码
+## Enable email codes for shares
 
-可选功能，默认关闭。先在 Cloudflare 为目标账户配置 Email Sending 和已验证的发件域名。[Cloudflare 发信说明](https://developers.cloudflare.com/email-service/get-started/send-emails/)指出，Workers Free 只能发送到本账户已验证的目的地址。不要把它当作免费向任意邮箱发信的服务。请先核对自己的收件范围和[计费规则](https://developers.cloudflare.com/email-service/)。普通分享和指定浏览器分享不依赖发信能力。
+This is optional and off by default. First set up Email Sending and a verified sender domain for the target account in Cloudflare. According to [Cloudflare's sending guide](https://developers.cloudflare.com/email-service/get-started/send-emails/), Workers Free can send only to verified destination addresses of the account. Do not treat it as a free way to email anyone. Check your recipients and the [pricing](https://developers.cloudflare.com/email-service/) first. Ordinary shares and shares for a specific browser do not need outbound email.
 
-在受信的部署目录中使用配套版本的部署脚本。新建时可加 `--share-from`。已有部署先备份数据库和本机部署记录，核对原有 workers.dev 地址与 D1 UUID。以下命令会实际更新指定 Worker 和 D1。
+Use the matching version of the deployment script in a trusted deployment directory. For a new deployment you can add `--share-from`. For an existing one, back up the database and local deployment record first, and check the original workers.dev address and D1 UUID. The following command updates the specified Worker and D1.
 
 ```sh
 node scripts/deploy.mjs --apply --account "$ACCOUNT_ID" \
@@ -102,12 +104,12 @@ node scripts/deploy.mjs --apply --account "$ACCOUNT_ID" \
   --share-from "$VERIFIED_SENDER"
 ```
 
-部署会添加 `SHARE_MAIL` 发信绑定和 `SHARE_FROM` 发件地址，不自动购买套餐、设置域名或验证收件人。探测成功后才把发件地址保存为后续升级默认值。若部署中断且 state.json 含 mailChangePending，先查看线上绑定和部署标识。本机仍使用上次已确认的配置。不要手工把未确认的地址当成已启用。
+The deployment adds the `SHARE_MAIL` binding and the `SHARE_FROM` address. It does not buy a plan, set up a domain or verify recipients. The sender address becomes the default for later upgrades only after probing succeeds. If the deployment is interrupted and state.json contains mailChangePending, check the live bindings and deployment identifier first. The local machine still uses the last confirmed configuration. Do not mark an unconfirmed address as enabled by hand.
 
-关闭前先撤销仍有效的邮箱分享。使用相同的升级命令，将 `--share-from "$VERIFIED_SENDER"` 换成 `--disable-share-mail`。邮件通道关闭后无法用已有验证码领取。重新开启不会自动撤销原链接。
+Before turning this off, revoke email shares that are still valid. Use the same upgrade command with `--disable-share-mail` in place of `--share-from "$VERIFIED_SENDER"`. Once the channel is off, codes already issued cannot be used to claim a share. Turning it on again does not revoke the original links.
 
-每份邮箱分享多保存一条记录，每次成功申请最多触发一封邮件。按每月 100 份分享、每份申请 2 次、领取 1 次估算，最多 200 封邮件。申请与提交验证码各增加一次 Worker 请求和条件写入，另有创建、清理、扣次和失败处理开销。实际用量与限流、重试和领取次数有关。请使用[隔离测试](docs/shares.md#指定邮箱领取开发分支)，勿把真实收件地址写入测试代码。
+Each email share stores one extra record, and each successful request sends at most one email. For 100 shares a month, each requested twice and claimed once, that is at most 200 emails. Requesting and submitting a code each add one Worker request and one conditional write, on top of creation, cleanup, counting and failure handling. Actual usage depends on rate limits, retries and the number of claims. Use [isolated tests](docs/shares.md#指定邮箱领取开发分支), and never put real recipient addresses in test code.
 
-### 首次部署就绪检查
+### First deployment readiness check
 
-开发分支在尚未建库时，额外对建库和登录路由分别执行两轮匿名 GET。两轮都必须来自本次部署并按预期拒绝无凭据请求。对于尚未初始化的 workers.dev 地址，最后一轮复查安排在探测开始至少 60 秒后，总等待窗口仍为两分钟。已有密码库升级不增加此等待。正常情况下比原检查多四次只读请求，不会提交登录资料、消耗初始化码或重试写入。旧库升级保留原来的检查。检查通过不保证所有网络位置均已完成切换。若建库请求返回 404 或连接中断，请先查询 `keytomo server status`，确认原服务是否已初始化，再决定是否重新操作。保留现有部署状态与密钥。
+When no vault exists yet, the development branch also runs two rounds of anonymous GET requests against the setup and sign-in routes. Both rounds must come from this deployment and refuse requests without credentials as expected. For a workers.dev address that has not been set up, the last round runs at least 60 seconds after probing starts, still within the two-minute window. Upgrading an existing vault does not add this wait. Normally this adds four read-only requests, and never submits login data, uses up the setup code or retries a write. Upgrades of old vaults keep the original checks. Passing does not guarantee that every network location has switched. If the setup request returns 404 or the connection drops, run `keytomo server status` to see whether the original server has already been set up before deciding to try again. Keep the existing deployment state and keys.

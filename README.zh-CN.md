@@ -119,7 +119,7 @@ keytomo import ./export.1pux             # 确认后才写入
 
 - [安装](https://keytomo.leeguoo.com/zh/install/) · [自托管](https://keytomo.leeguoo.com/zh/self-host/) · [迁移](https://keytomo.leeguoo.com/zh/migrate/) · [Android](https://keytomo.leeguoo.com/zh/android/)
 - [使用手册](docs/guide.zh-CN.md)，包含全部功能和仍在开发分支上的部分
-- [安全边界](SECURITY.md) · [部署](CLOUD.md) · [备份恢复](BACKUP.md) · [浏览器扩展](EXTENSION.md) · [验证记录](docs/verification.md)
+- [安全边界](SECURITY.zh-CN.md) · [部署](CLOUD.zh-CN.md) · [备份恢复](BACKUP.zh-CN.md) · [浏览器扩展](EXTENSION.zh-CN.md) · [验证记录](docs/verification.md)
 
 ## 开发
 

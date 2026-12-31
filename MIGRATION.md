@@ -1,48 +1,30 @@
-# 迁移中心
+# Migration
 
-当前为私有预览，请只用合成数据。导出文件通常包含明文密码、验证码密钥和备注。请在可信设备上操作，避开共享目录和自动同步目录，勿将导出文件提交到 Git、发到聊天或交给第三方转换工具。
+English · [简体中文](MIGRATION.zh-CN.md)
 
-## 结构化 1Password 条目
+This is a preview, so use synthetic data only. Export files usually contain plaintext passwords, one-time code secrets and notes. Work on a trusted device, away from shared and automatically synced folders. Never commit an export to Git, send it in a chat or give it to a third-party converter.
 
-开发分支将 15 个额外类别映射为安全笔记，覆盖软件许可、银行账户、数据库、驾照、户外许可、会员、护照、奖励计划、社会保障号、无线路由器、服务器、邮箱、API 凭据、病历和加密钱包。支持的字段保留名称、章节、顺序和值，默认隐藏。网址不会成为自动填充目标。类别编号参考 [1PUX 格式资料](https://pwbuddy.com/export-formats/1password)，结构说明见 [1Password 官方文档](https://support.1password.com/1pux-format/)。
+## Supported sources
 
-导入器只处理明确支持的字段结构。遇到未识别的字段值类型、通行密钥或无法核验的附属文件会跳过整条并计入预览。空模板不会生成只有类别和标签的笔记。迁移后请逐项核对，未完成真实库验收。
-
-### 1PUX 自定义字段分区
-
-开发分支保留原有的「标题 / 字段名」，并为能完整表示的分区添加标题，便于在 KeyTomo 中浏览。仅包含已映射标准字段的空分区不显示。标题超过 120 个字符、分区之间有无法归属的字段、独立文档或字段数量达到限制时，保留原有平铺方式。已通过旧版导入的相同内容不会因为新增分区标题而重复导入。迁移不会替你修改原有条目。
-
-## 1PUX 独立文档和条目附件
-
-开发分支支持两种来源。[1Password 格式说明](https://support.1password.com/1pux-format/)中的 `files/` 目录还可能包含自定义图标，因此导入器只读取有明确归属的文件。使用前先升级 Worker 和数据库，保留原始库与独立备份。
-
-- 006 独立文档通过 `details.documentAttributes` 引用主文件，导入为带文件的安全笔记。无附属文件时沿用[独立文档接口](docs/document-write.md)。
-- 登录、笔记等已支持的条目可以通过 `details.sections[].fields[].value.file` 引用附属文件。文件留在原条目下，字段标题与文件名保留为隐藏自定义字段。独立文档带额外附件时，主文件和附属文件一起写入。分区文件结构另参考[公开导入格式类型](https://github.com/ProtonMail/WebClients/blob/main/packages/pass/lib/import/providers/1password/1pux.types.ts)。
-- 文件 ID 和名称必须精确匹配。独立文档要求提供解密后的字节数。分区文件允许省略该数字，提供时必须匹配。每个文件最多 1 MiB。缺失、路径不安全、ID 重复引用、文件不唯一、大小不符或不支持的附件结构，都会跳过整个条目。ZIP 损坏会停止整份解析。自定义图标不导入。
-
-预览分别显示待新增的独立文档和条目附件数量及字节数，不列出文件名。遇到可能重复的条目，客户端在本机比较条目字段、文件名、内容摘要和重复次数。确认前不上传源文件。含附属文件的导入会在写入第一条记录前检查[多附件接口](STORAGE.md#多附件写入)，然后逐条加密，条目与全部文件同时提交，重新读取并在本机核对。多个条目之间没有事务保证。中断时先同步再重新预览。
-
-## 支持的来源
-
-| 来源 | 文件 | 注意事项 |
+| Source | File | Notes |
 | --- | --- | --- |
-| Apple 密码 | 密码导出的 UTF-8 CSV | 读取标题、网址、用户名、密码、备注及可识别的 OTPAuth。无法读取钥匙串数据库、证书或通行密钥。 |
-| 1Password | [1PUX v3](https://support.1password.com/1pux-format/) | 直接选择未加密的 .1pux。支持可映射的登录、密码、安全笔记、信用卡、身份与 SSH 密钥。库名、类别、标签保存为加密自定义字段。 |
-| 1Password | [CSV 导出](https://support.1password.com/export/) | 支持登录和密码字段。CSV 本身可能缺少部分信息，优先选 1PUX。 |
-| Chrome、Edge、Firefox | 密码导出的 UTF-8 CSV | Chrome 和 Edge 表头相同，预览合并显示。Firefox 非标准来源匹配会保留网址并停用自动填充。 |
-| Bitwarden | 个人库未加密 JSON | 可选择把文件夹路径映射为加密字段。加密导出、组织内容和集合不支持。 |
+| Apple Passwords | UTF-8 CSV from the password export | Reads title, website, username, password, notes and recognizable OTPAuth. Cannot read the keychain database, certificates or passkeys. |
+| 1Password | [1PUX v3](https://support.1password.com/1pux-format/) | Choose the unencrypted .1pux file directly. Supports logins, passwords, secure notes, credit cards, identities and SSH keys that can be mapped. Vault name, category and tags are saved as encrypted custom fields. |
+| 1Password | [CSV export](https://support.1password.com/export/) | Supports login and password fields. The CSV itself may lack some information, so prefer 1PUX. |
+| Chrome, Edge, Firefox | UTF-8 CSV from the password export | Chrome and Edge share the same header and appear together in the preview. For non-standard Firefox origins, the address is kept and autofill is turned off. |
+| Bitwarden | Personal vault, unencrypted JSON | Folder paths can be mapped to an encrypted field. Encrypted exports, organization content and collections are not supported. |
 
-## 操作步骤
+## Steps
 
-1. 打开新版网页密码库的「导入条目」，选择一个导出文件。无需指定来源。识别依赖文件内容与表头，改扩展名不会转换格式。请使用导出器原始文件，勿用表格软件打开再保存。
-2. 核对来源、待新增、重复、跳过数量和具体原因。预览只在本机处理，取消后不会写入。附件、通行密钥、已归档或无法安全映射的内容可能导致整条记录跳过。预览无法报告源应用没有导出的内容。
-3. 确认后，客户端逐条加密，再将密文保存到你的服务器。请在另一端同步并抽查账号、密码、备注、网址和动态验证码。保留原库与独立备份，核对后安全清理临时导出文件。
+1. Open Import items in the web vault and choose an export file. You do not need to name the source. It is recognized by content and headers, and renaming the extension does not convert a file. Use the original export, not one that was opened and saved in a spreadsheet.
+2. Check the source, the new, duplicate and skipped counts, and the reasons. The preview runs on your device, and nothing is written if you cancel. Attachments, passkeys, archived items or content that cannot be mapped safely may cause a whole record to be skipped. The preview cannot report content that the source app did not export.
+3. After you confirm, the client encrypts each item and saves the ciphertext to your server. Sync on another device and spot-check accounts, passwords, notes, addresses and one-time codes. Keep the original vault and an independent backup. Once checked, delete the temporary export securely.
 
-文件上限为 JSON、CSV 各 20 MB，1PUX 为 32 MiB。CSV 仅接受逗号分隔，最多 10,000 条记录、64 列、每条 64 KiB。1PUX 支持 Store 和 Deflate，最多 10,000 条目、4,096 个 ZIP 成员，解压总量最多 64 MiB，export.data 最多 16 MiB。文件结构异常、损坏或超出限制会停止解析。
+JSON and CSV files can be up to 20 MB each, and 1PUX up to 32 MiB. CSV must be comma-separated, with at most 10,000 records, 64 columns and 64 KiB per record. 1PUX supports Store and Deflate, up to 10,000 items and 4,096 ZIP members, 64 MiB in total when unpacked and 16 MiB for export.data. Parsing stops if the file structure is invalid, damaged or over a limit.
 
-## 命令行
+## Command line
 
-先执行 `keytomo setup` 连接目标密码库。预览也要求登录，以便与现有条目比较。命令只输出来源和统计，不打印文件中的值。去掉 `--preview` 后仍须输入 `import` 确认。
+Run `keytomo setup` first to connect to the target vault. A preview also needs sign-in so that it can compare with existing items. The command prints only the source and counts, never values from the file. Without `--preview`, you still have to type `import` to confirm.
 
 ```sh
 keytomo import ./passwords.csv --preview
@@ -51,29 +33,49 @@ keytomo import ./personal.json --map-folders --preview
 keytomo import ./passwords.csv
 ```
 
-## Bitwarden 字段
+## Structured 1Password items
 
-支持登录、加密笔记、银行卡、身份和 SSH 密钥。有效的备注、收藏、自定义字段、密码历史、登录网址及 TOTP 密钥会随条目保存。界面可能只显示部分字段。新记录使用新 ID、密钥和创建时间。源库的 ID、创建和修改时间等系统元数据不会复制。空文件夹不会建立。
+The development branch maps 15 additional categories to secure notes: software licenses, bank accounts, databases, driver licenses, outdoor licenses, memberships, passports, reward programs, social security numbers, wireless routers, servers, email accounts, API credentials, medical records and crypto wallets. Supported fields keep their name, section, order and value, and are hidden by default. Their addresses do not become autofill targets. Category numbers follow the [1PUX format reference](https://pwbuddy.com/export-formats/1password), and the structure is described in the [1Password documentation](https://support.1password.com/1pux-format/).
 
-有组织归属、集合、附件、通行密钥、重新验证要求、删除标记、未知或不合法字段的条目会整条跳过。导出文件本身可能缺少附件等内容，导入器只能检查 JSON 里实际存在的数据。
+The importer handles only field structures it explicitly supports. An unrecognized field value type, a passkey or an attached file that cannot be verified causes the whole item to be skipped and counted in the preview. An empty template does not create a note with only a category and tags. Check each item after migrating. This has not been validated with a real vault.
 
-默认跳过带文件夹的条目。调用方可以显式开启路径映射，将文件夹名保存为加密的文本自定义字段 `Bitwarden folder`。此选项不会创建原生文件夹。无法解析文件夹 ID 或条目已有同名字段时会跳过该条目。
+### 1PUX custom field sections
+
+The development branch keeps the existing "section / field name" labels and adds a heading for sections it can represent completely, so they are easier to browse in KeyTomo. Empty sections that contain only mapped standard fields are not shown. The flat layout is kept when a heading is longer than 120 characters, when there are fields between sections that belong to none, for standalone documents, or when the field limit is reached. Content imported by an older version is not imported again just because headings were added. Migration does not modify your existing items.
+
+## 1PUX documents and item attachments
+
+The development branch supports two sources. The `files/` directory in the [1Password format](https://support.1password.com/1pux-format/) may also contain custom icons, so the importer reads only files with a clear owner. Upgrade the Worker and database first, and keep the original vault and an independent backup.
+
+- Standalone documents (category 006) reference their main file through `details.documentAttributes` and are imported as a secure note with a file. Without additional files, this uses the [standalone document API](docs/document-write.md).
+- Supported items such as logins and notes can reference additional files through `details.sections[].fields[].value.file`. Files stay with their original item, and the field title and filename are kept as hidden custom fields. When a standalone document has extra attachments, the main file and the attachments are written together. The section file structure also follows these [public import format types](https://github.com/ProtonMail/WebClients/blob/main/packages/pass/lib/import/providers/1password/1pux.types.ts).
+- File ID and name must match exactly. A standalone document must state its decrypted size in bytes. A section file may omit that number, but it must match if present. Each file can be up to 1 MiB. A missing file, unsafe path, ID referenced twice, ambiguous file, wrong size or unsupported attachment structure causes the whole item to be skipped. A damaged ZIP stops parsing entirely. Custom icons are not imported.
+
+The preview shows the number and size of new standalone documents and item attachments separately, without listing filenames. For possible duplicates, the client compares item fields, filenames, content digests and repeat counts locally. Source files are not uploaded before you confirm. An import with attached files checks the [multiple attachment API](STORAGE.md#多附件写入) before writing the first record, then encrypts each item, submits it together with all its files, reads it back and compares it locally. There is no transaction across items. After an interruption, sync and preview again.
+
+## Bitwarden fields
+
+Logins, encrypted notes, cards, identities and SSH keys are supported. Valid notes, favorites, custom fields, password history, login addresses and TOTP secrets are saved with the item, though the interface may show only some fields. New records get a new ID, key and creation time. System metadata from the source vault, such as IDs and creation or modification times, is not copied. Empty folders are not created.
+
+Items with an organization, collection, attachment, passkey, reprompt requirement, deletion marker, or unknown or invalid field are skipped entirely. The export itself may lack content such as attachments, and the importer can only check what is in the JSON.
+
+Items in folders are skipped by default. A caller can explicitly enable path mapping, which saves the folder name in an encrypted text field named `Bitwarden folder`. This does not create a native folder. An item is skipped if its folder ID cannot be resolved or it already has a field with that name.
 
 ```js
 const plan = preview(json, current, { folderMode: 'field' })
-// 仅展示计数。plan.items 包含明文，禁止记录到日志。
+// Show counts only. plan.items contains plaintext and must never be logged.
 const { duplicates, unsupported, reasons, mappedFolders } = plan
-// 用户确认后执行
+// Run after the user confirms
 const added = await migrate(vault, plan)
 ```
 
-## 去重和恢复
+## Duplicates and recovery
 
-对可迁移字段做本地全量比较，忽略对象属性顺序、空集合和 null。列表顺序保留。名称相同但密码、备注或网址不同的记录会分别新增，已有条目不会被覆盖。已有条目后来被修改时，再次导入原文件会创建另一条记录。
+Portable fields are compared in full on the device, ignoring object property order, empty collections and null. List order is kept. Records with the same name but a different password, note or address are added separately, and existing items are never overwritten. If an existing item was changed later, importing the original file again creates another record.
 
-每次写入前的整批检查会重新读取服务端数据。导入过程不保证跨设备事务或并发去重。请勿在多个窗口同时导入同一文件。单条加密后的请求不可超过 256 KiB。失败时会停止后续写入，保留此前已成功的条目。
+The whole batch is checked against freshly read server data before each write. Import does not guarantee cross-device transactions or deduplication across concurrent imports, so do not import the same file in several windows at once. A single encrypted request cannot exceed 256 KiB. On failure, later writes stop and items already saved are kept.
 
-## 合成数据测试
+## Tests with synthetic data
 
 ```sh
 node --test --test-concurrency=1 test/migration.test.mjs test/import-flow.test.mjs test/import-csv.test.mjs test/onepux.test.mjs

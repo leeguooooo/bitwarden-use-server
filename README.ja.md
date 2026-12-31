@@ -119,7 +119,8 @@ keytomo import ./export.1pux             # 確認してから書き込む
 
 - [インストール](https://keytomo.leeguoo.com/ja/install/) · [セルフホスト](https://keytomo.leeguoo.com/ja/self-host/) · [移行](https://keytomo.leeguoo.com/ja/migrate/) · [Android](https://keytomo.leeguoo.com/ja/android/)
 - [利用ガイド](docs/guide.ja.md)。開発ブランチだけの機能も含みます
-- 現在は中国語のみ：[セキュリティ](SECURITY.md)、[デプロイ](CLOUD.md)、[バックアップ](BACKUP.md)、[ブラウザー拡張機能](EXTENSION.md)、[検証記録](docs/verification.md)
+- 英語：[セキュリティ](SECURITY.md)、[デプロイ](CLOUD.md)、[バックアップ](BACKUP.md)、[移行の詳細](MIGRATION.md)、[ブラウザー拡張機能](EXTENSION.md)
+- 現在は中国語のみ：[検証記録](docs/verification.md)
 
 ## 開発
 
