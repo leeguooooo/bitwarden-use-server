@@ -1,5 +1,18 @@
 # KeyTomo 验证记录
 
+## 0.6.1-preview.1 候选包 · 2026-12-31
+
+[候选提交 95f2d8c](https://github.com/leeguooooo/keytomo-server/tree/95f2d8c9f205c138bfe7673d6af3b8a02f513ca8) 对应 GitHub 发布草稿，尚未公开发布。以下结果使用合成数据，不能代替独立安全审计。
+
+- [综合验收](https://github.com/leeguooooo/keytomo-server/actions/runs/52903476139)通过 433 项 Node 测试，零跳过。单独通过 0.6.0 数据升级、终端交互、Wrangler 本地 D1、离线新建、回执复查、登录前备份检查、恢复演练、三语界面、官方 Bitwarden CLI 2026.11.2 和官方浏览器扩展 2026.11.3。RustSec 检查通过，覆盖 Cargo.lock。
+- [Chromium、Firefox、WebKit](https://github.com/leeguooooo/keytomo-server/actions/runs/52903550666) 均通过回环服务停止后新页面离线解锁和草稿测试。此结果不包含独立 Safari 应用安装。
+- [打包任务](https://github.com/leeguooooo/keytomo-server/actions/runs/52904975654)生成六份 CLI、服务器、两个扩展、安装脚本及校验文件。逐项核对 GitHub 的资产摘要、配套摘要和 SHA256SUMS。[安装验收](https://github.com/leeguooooo/keytomo-server/actions/runs/52905330344)通过 macOS 和 Linux 的 ARM64、x64 安装与交互命令测试。Windows ARM64 和 x64 通过 ZIP、架构、三个入口、口令与 PIN 检查，没有验证 Windows 上的登录流程。
+- [Firefox](https://github.com/leeguooooo/keytomo-server/actions/runs/52905347108)、[Edge](https://github.com/leeguooooo/keytomo-server/actions/runs/52905363936) 和 [Brave](https://github.com/leeguooooo/keytomo-server/actions/runs/52905379266) 从草稿下载并临时安装对应扩展。Firefox 完成建库、写入、锁定和重开。Brave 另测快捷键与分步填入。未从商店安装。
+- [桌面安装器](https://github.com/leeguooooo/keytomo-server/actions/runs/52903884074)验证 Linux Debian 与 Windows NSIS 的构建、安装和启动。该任务使用 check-only，未上传安装器。
+- [Android ARM64](https://github.com/leeguooooo/keytomo-server/actions/runs/52905604889) 的未签名产物从 CI 下载后核对工作流、提交、外层摘要和 APK 摘要。使用本机预览证书签名。包名、版本 1.0.1、版本码 1000001、合并清单、ARM64 库、11 个自动填充资源文件和证书指纹已核验。上传草稿后重新下载，签名 APK 和独立摘要文件逐字节一致。另一次远端本机构建不用于草稿。
+- [iOS 首轮产物](https://github.com/leeguooooo/keytomo-server/actions/runs/52903681278)的主程序和扩展均使用 iOS 18.5 SDK，未送签或上传。后续构建改用 macOS 26，并检查 Xcode、Info.plist 和 Mach-O 中的 SDK 版本。
+
+
 ## 公开命令行与离线条目兼容性 · 2026-12-31
 
 [公开 CLI 0.6.0-preview.1](https://github.com/leeguooooo/keytomo/releases/tag/v0.6.0-preview.1) 的四份 macOS 和 Linux 归档头部 RELEASE 标记均为 41cb8fe。总清单列出的五个摘要与 GitHub 元数据相符，安装脚本与本地一致。仅回查了归档头部、清单及安装脚本，未声称重新下载核验全部归档。该提交有 `verify-backup`，不包含 `document add` 或下述修复。
