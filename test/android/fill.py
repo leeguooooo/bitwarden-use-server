@@ -72,6 +72,14 @@ def tap(n):
     time.sleep(.55)
 def owned(n):return n.get('package')==picker
 def by_id(key):return lambda n: owned(n) and n.get('resource-id','').split('/')[-1]==key
+if one_time:
+    form = ui(windows=True)
+    fields = [n for n in form if n.get('package') == target and n.get('class') == 'android.widget.EditText']
+    assert len(fields) == 1 and fields[0].get('resource-id') == target + ':id/login_code', 'Missing isolated code field'
+    assert any(n.get('package') == target and n.get('text') == 'Waiting for code' for n in form)
+    if not any(n.get('text') == 'KeyTomo · '+target for n in form):
+        tap(fields[0])
+        print('Focused the isolated authenticator field')
 tap(find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8))
 find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6)
 for key in ('server','email','pass'):

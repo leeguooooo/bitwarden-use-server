@@ -81,6 +81,10 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     adb shell am force-stop org.example.keytomotest
     wait_for_provider
     adb shell am start -W -n org.example.keytomotest/.PreviewLogin --ez oneTime true
-    KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -B "$here/fill.py" "$hash" --code
+    if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -B "$here/fill.py" "$hash" --code; then
+      adb logcat -d -s KeyTomoTest | grep -Eo 'code field focused|code autofill event [0-9]+|single fallback request|test form resumed' | tail -10 || true
+      adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
+      exit 1
+    fi
   fi
 fi

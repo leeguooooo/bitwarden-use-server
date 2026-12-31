@@ -85,18 +85,30 @@ public class PreviewLogin extends Activity {
         status.setText(matchesCode(text) ? "Test code matched" : "Unexpected input observed");
       }
     });
+    // Give the window time to resume. The test taps this field just as a
+    // user does, instead of relying on focus during cold activity startup.
+    column.setFocusableInTouchMode(true);
     setContentView(column);
+    column.requestFocus();
     code.setFocusableInTouchMode(true);
-    code.requestFocus();
     AutofillManager manager=getSystemService(AutofillManager.class);
     manager.registerCallback(new AutofillManager.AutofillCallback() {
       @Override public void onAutofillEvent(View view,int event) {
         if (event==AutofillManager.AutofillCallback.EVENT_INPUT_SHOWN) sawOffer=true;
+        android.util.Log.i("KeyTomoTest","code autofill event "+event);
       }
     });
-    code.postDelayed(()->{
-      if (!sawOffer && resumed && code.isFocused() && hasWindowFocus()) manager.requestAutofill(code);
-    },5000);
+    code.setOnFocusChangeListener((view, focused) -> {
+      if (!focused) return;
+      android.util.Log.i("KeyTomoTest","code field focused");
+      code.setOnFocusChangeListener(null);
+      code.postDelayed(() -> {
+        if (!sawOffer && resumed && code.isFocused() && hasWindowFocus()) {
+          android.util.Log.i("KeyTomoTest","single fallback request");
+          manager.requestAutofill(code);
+        }
+      }, 5000);
+    });
   }
   // Public RFC 6238 sample, local test only. No code or seed in logging.
   private boolean matchesCode(CharSequence value) {
