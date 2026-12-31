@@ -88,13 +88,38 @@ int main(void) {
         @{@"collectionIds":@[@"shared"]},@{@"collectionIds":@"invalid"},@{@"organizationUseTotp":@YES}]) {
         NSMutableDictionary *restricted=[row mutableCopy];
         [restricted addEntriesFromDictionary:flags];
-        assert(!candidate(restricted,key,url));
+        assert(!candidate(restricted,key,url,NO));
+        assert(!candidate(restricted,key,url,YES));
     }
-    KTCandidate *match=candidate(row,key,url);
+    NSTimeInterval expires=0;
+    KTCandidate *codeItem=candidate(row,key,url,YES);
+    assert(codeItem && !codeItem.approvedPassword);
+    assert([[codeItem approvedCodeAt:59 expires:&expires] isEqual:@"287082"] && expires==60);
+    [codeItem invalidate];
+    assert(![codeItem approvedCodeAt:59 expires:&expires]);
+    assert(!candidate(row,key,@"https://example.org",YES));
+    assert(!candidate(row,key,@"http://login.example.org",YES));
+    NSMutableDictionary *withoutPassword=[row mutableCopy];
+    NSMutableDictionary *otpLogin=[row[@"login"] mutableCopy];
+    [otpLogin removeObjectForKey:@"password"];
+    withoutPassword[@"login"]=otpLogin;
+    assert(!candidate(withoutPassword,key,url,NO));
+    assert(candidate(withoutPassword,key,url,YES));
+    [otpLogin removeObjectForKey:@"totp"];
+    assert(!candidate(withoutPassword,key,url,YES));
+    for (NSString *bad in @[@"A",@"MZ",@"A=BC",@"otpauth://hotp/x?secret=MY",
+      @"otpauth://totp/x?secret=MY&secret=MY",@"otpauth://totp/x?secret=MY&digits=9",
+      @"otpauth://totp/x?secret=MY&period=0",@"otpauth://totp/x?secret=MY&algorithm=bad"])
+        assert(!timeCode(bad,59,&expires));
+    assert([timeCode(@"otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&algorithm=SHA1&digits=8",59,&expires) isEqual:@"94287082"] && expires==60);
+    assert([timeCode(@"otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA&algorithm=SHA256&digits=8",59,&expires) isEqual:@"46119246"] && expires==60);
+    assert([timeCode(@"otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA&algorithm=SHA512&digits=8",59,&expires) isEqual:@"90693936"] && expires==60);
+    KTCandidate *match=candidate(row,key,url,NO);
+    assert(![match approvedCodeAt:59 expires:&expires]);
     assert([match.username isEqual:input[@"user"]]);
     assert([match.approvedPassword isEqual:input[@"secret"]]);
     KTVault *canceled=[KTVault new];
-    KTCandidate *pending=candidate(row,key,url);
+    KTCandidate *pending=candidate(row,key,url,NO);
     assert(pending && [pending.approvedPassword isEqual:input[@"secret"]]);
     [canceled cancel];
     [canceled deliver:@[pending] completion:^(NSArray *items){assert(0); }];
@@ -104,28 +129,28 @@ int main(void) {
     assert(delivered);
     [match invalidate];
     assert(!match.approvedPassword);
-    assert(!candidate(row,key,@"https://example.org"));
-    assert(!candidate(row,key,@"http://login.example.org"));
-    assert(!candidate(row,key,@"https://login.example.org.evil.test"));
+    assert(!candidate(row,key,@"https://example.org",NO));
+    assert(!candidate(row,key,@"http://login.example.org",NO));
+    assert(!candidate(row,key,@"https://login.example.org.evil.test",NO));
     NSMutableDictionary *record=[row mutableCopy], *login=[row[@"login"] mutableCopy];
     record[@"login"]=login;
     NSMutableDictionary *uri=[login[@"uris"][0] mutableCopy];
     login[@"uris"]=@[uri];
     uri[@"match"]=@3;
-    assert(candidate(record,key,url));
-    assert(!candidate(record,key,site));
+    assert(candidate(record,key,url,NO));
+    assert(!candidate(record,key,site,NO));
     for (id mode in @[@4,@5,@YES,@99,@"0"]) {
         uri[@"match"]=mode;
-        assert(!candidate(record,key,url));
+        assert(!candidate(record,key,url,NO));
     }
     uri[@"match"]=@0;
     record[@"reprompt"]=@1;
-    assert(!candidate(record,key,url));
+    assert(!candidate(record,key,url,NO));
     record[@"reprompt"]=@0;
     uri[@"uriChecksum"]=login[@"password"];
-    assert(!candidate(record,key,url));
+    assert(!candidate(record,key,url,NO));
     [uri removeObjectForKey:@"uriChecksum"];
-    assert(!candidate(record,key,url));
+    assert(!candidate(record,key,url,NO));
     NSMutableString *s=[input[@"wrapped"] mutableCopy];
     [s replaceCharactersInRange:NSMakeRange(2,1) withString:[s characterAtIndex:2]=='A'?@"B":@"A"];
     assert(!decrypt(wrappingKey(master),s));
@@ -171,6 +196,7 @@ int main(void) {
       reprompt: 0,
       login: {
         username: user,
+        totp: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
         password: secret,
         uris: [{ uri: 'https://login.example.org/sign-in', match: 1 }],
       },
