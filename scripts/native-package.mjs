@@ -87,6 +87,7 @@ export async function pack(platform) {
       'src-tauri',
       'scripts/native-package.mjs',
       'scripts/android-provider.mjs',
+      'scripts/android-version.py',
       'scripts/ios-provider.mjs',
     ],
     { cwd: root, encoding: 'utf8' },
@@ -117,6 +118,7 @@ export async function pack(platform) {
       join(tmp, 'inputs.tar'),
       rev,
       'package.json',
+      'scripts/android-version.py',
       'scripts/ios-provider.mjs',
       'src-tauri',
       'ui',
@@ -127,6 +129,11 @@ export async function pack(platform) {
       ? JSON.parse(readFileSync(join(tmp,'src-tauri/tauri.android.conf.json'))).version
       : config.version
     if (!/^\d+\.\d+\.\d+([.-][A-Za-z0-9.-]+)?$/.test(version)) throw Error('Unsupported version')
+    if (platform === 'android') {
+      run('python3','-B','scripts/android-version.py')
+      if (bundle && !env.KEYTOMO_BUNDLETOOL_JAR) throw Error('Set KEYTOMO_BUNDLETOOL_JAR for AAB verification')
+      if (bundle) env.KEYTOMO_BUNDLETOOL_JAR = resolve(env.KEYTOMO_BUNDLETOOL_JAR)
+    }
     const lock = join(tmp, 'src-tauri/Cargo.lock')
     const original = readFileSync(lock)
     const destination = join(root, 'dist', 'native', platform, rev)
@@ -163,6 +170,7 @@ export async function pack(platform) {
       file = join(tmp, name + (bundle ? '.aab' : '.apk'))
       copyFileSync(join(tmp, artifact), file)
       run('unzip', '-tq', file)
+      run('python3','-B','scripts/android-version.py',file)
     } else {
       let app
       if (ios) {

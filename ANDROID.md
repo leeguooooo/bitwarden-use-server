@@ -2,6 +2,22 @@
 
 仅在 Android 12 或更高版本、当前 Android System WebView 与经过授权签名的测试包中试用。已在一台 Android 16 真机上验证合成表单的密码填充。生物识别和通行密钥尚未完成真机验收。用合成账号，不要导入真正的密码。
 
+## 下一版构建检查
+
+官网上的 0.4.1 预览 APK 和 0.5.0 私有草稿 APK 均显示 1.0.0，内部版本码都是 1000000。下一版 Android 单独使用 1.0.1 和 1000001，不改变 Apple 版本号。这里的 Android 版本与 GitHub 预览标签分别管理。
+
+构建前在 `src-tauri/tauri.android.conf.json` 设置 `version` 和 `bundle.android.versionCode`。项目采用主版本乘 1000000、次版本乘 1000、再加修订号的规则，每次首发或升级都应高于已用版本码。准备下一轮构建时，把已分发或已在商店占用的最大版本码写入 `scripts/android-version.py` 的 `PREVIOUS_CODE`。参考 [Android 版本管理](https://developer.android.com/studio/publish/versioning) 和 [Tauri 配置](https://v2.tauri.app/reference/config/)。
+
+用 JDK 17 和 Android SDK 构建。APK 需要 apkanalyzer。构建 AAB 时，将 `KEYTOMO_BUNDLETOOL_JAR` 设为官方 [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) 的 bundletool-all-1.18.3.jar 路径，脚本会核对 SHA-256。构建脚本会检查配置，再从实际 APK 或 AAB 读取包名、版本号和版本码。三者有一项不符就不会复制到产物目录。签名后对实际交付件再执行一次以下命令。
+
+```sh
+python3 -B test/android/version_test.py
+python3 -B scripts/android-version.py /path/to/signed.apk
+python3 -B scripts/android-version.py /path/to/signed.aab
+```
+
+正式替换下载文件前，在独立测试设备上使用同一签名从旧版原地升级，核对合成账号、快照和草稿。不要先卸载。下面 1.0.0 的示例仍用于检查旧预览包。
+
 ## 安装前检查
 
 在隔离的构建机上用 Android SDK 命令行工具核对签名和最终 APK。开发分支验收脚本要求 `ANDROID_HOME` 包含 `cmdline-tools/latest/bin/apkanalyzer`，并使用 JDK 17。先核对独立保存的可信签名证书指纹，不要只检查文件名。
