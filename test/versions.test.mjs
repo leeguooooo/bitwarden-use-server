@@ -263,3 +263,38 @@ test('offline creation accepts the official CLI second precision once and blocks
   assert.equal(item.revisionDate,lastKnownRevisionDate.replace('Z','.000Z'))
   assert.equal((await (await request(path)).json()).id,id)
 })
+
+test('schema upgrade fixes only untouched fractional offline revisions once without changing encrypted data',async t=>{
+  const {request,add,run,first,count,db}=await setup(t)
+  const owner=first('SELECT id FROM owner').id
+  const original='2026-12-31T23:59:59.999Z'
+  const snapshot=id=>first('SELECT * FROM entries WHERE id=?',id)
+  const seed=(created,updated,receipt=true)=>{
+    const id=add()
+    run('UPDATE entries SET created=?,updated=? WHERE id=?',created,updated,id)
+    if(receipt) run('INSERT INTO draft_creations VALUES (?,?,?)',crypto.randomUUID(),owner,id)
+    return snapshot(id)
+  }
+  const old=seed(original,original)
+  const protectedRows=[
+    seed(original,original,false),seed(iso,iso),seed(iso,original),
+    seed(original,'2027-01-01T00:00:02.000Z'),
+  ]
+  const url='/api/ciphers/'+old.id
+  const write=lastKnownRevisionDate=>request(url,'PUT',null,{name:opaque(9),type:1,key:opaque(2),lastKnownRevisionDate})
+  assert.equal((await write('2026-12-31T23:59:59Z')).status,409)
+  const schema=readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8')
+  db.exec(schema)
+  const repaired={...old,updated:'2027-01-01T00:00:00.000Z'}
+  assert.deepEqual({...snapshot(old.id)},repaired)
+  const stamp=first('SELECT updated FROM owner').updated
+  db.exec(schema)
+  assert.equal(first('SELECT updated FROM owner').updated,stamp)
+  assert.deepEqual({...snapshot(old.id)},repaired)
+  for(const item of protectedRows) assert.deepEqual(snapshot(item.id),item)
+  assert.equal(count('entry_versions'),0)
+  assert.equal(count('draft_creations'),4)
+  assert.equal((await write(original)).status,409)
+  assert.equal((await write('2027-01-01T00:00:00Z')).status,200)
+  assert.equal((await write('2027-01-01T00:00:00Z')).status,409)
+})

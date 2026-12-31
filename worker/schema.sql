@@ -613,3 +613,15 @@ CREATE TRIGGER IF NOT EXISTS share_mail_redeem AFTER UPDATE OF consumed ON share
  AND substr(ciphertext,1,3)='v3.';
  SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'share unavailable') END;
 END;
+
+-- Early offline creates (including the 0.6.0 preview) used millisecond
+-- revisions. Some compatible clients return only whole seconds. Advance
+-- just those original revisions, never round down or relax write checks.
+-- Encrypted bodies, creation timestamps and already edited items stay intact.
+UPDATE entries
+SET updated=strftime('%Y-%m-%dT%H:%M:%S.000Z', updated, '+1 second')
+WHERE id IN (SELECT entry_id FROM draft_creations WHERE owner_id IN (SELECT id FROM owner))
+  AND updated=created
+  AND updated GLOB '????-??-??T??:??:??.[0-9][0-9][0-9]Z'
+  AND substr(updated,21,3)<>'000'
+  AND strftime('%Y-%m-%dT%H:%M:%S.000Z', updated, '+1 second')>updated;

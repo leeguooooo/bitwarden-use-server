@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## 公开命令行与离线条目兼容性 · 2026-12-31
+
+[公开 CLI 0.6.0-preview.1](https://github.com/leeguooooo/keytomo/releases/tag/v0.6.0-preview.1) 的四份 macOS 和 Linux 归档头部 RELEASE 标记均为 41cb8fe。总清单列出的五个摘要与 GitHub 元数据相符，安装脚本与本地一致。仅回查了归档头部、清单及安装脚本，未声称重新下载核验全部归档。该提交有 `verify-backup`，不包含 `document add` 或下述修复。
+
+[首次互通测试 e46cce8](https://github.com/leeguooooo/bitwarden-use-server/tree/e46cce8258f9e922ffbee9fad12b1cfc8e852608) 使用官方 bw 2026.11.2 读取离线新建条目成功，编辑返回 409。用固定时钟重现毫秒被省略的问题。[5fbae6a](https://github.com/leeguooooo/bitwarden-use-server/tree/5fbae6a7750ee5062dfd1a106c92efd884dcb270) 统一创建时间精度，旧版迁移按原始回执和时间戳限定范围。9 项本机版本测试通过，覆盖跨年、重复迁移、普通条目、已编辑记录、陈旧版本拒绝和加密正文保留。
+
 ## iOS 密码、验证码与通行密钥 · 2026-12-31
 
 [提交 e46cce8](https://github.com/leeguooooo/bitwarden-use-server/tree/e46cce8258f9e922ffbee9fad12b1cfc8e852608) 在隔离的 macOS ARM64 目录用 Xcode 27.2、iOS Simulator SDK 27.2 执行 `node test/ios-native.mjs`。首先用 clang 对 iOS 扩展源码做语法检查，再用 macOS SDK 编译和运行合成数据测试。通过的范围包括原库解密、网址与权限筛选、取消后不再返回凭据、密码与验证码请求隔离、SHA-1/256/512 三组公开验证码样例、过期时间及七个时间边界条件。另有 5 项配置和源码检查通过。
