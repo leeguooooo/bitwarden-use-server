@@ -39,9 +39,9 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], text=True, timeout=75)
 
 
-def visible(text):
+def visible(text, *, cold_start=False):
     for _ in range(6):
-        nodes = [n for n in snapshot(adb) if n.get('package') == APP and
+        nodes = [n for n in snapshot(adb,cold_start=cold_start) if n.get('package') == APP and
                  text in (n.get('text'), n.get('content-desc'))]
         if len(nodes) == 1:
             return nodes[0]
@@ -76,19 +76,19 @@ def main():
     adb('install',str(baseline))
     before=device_identity(adb('shell','dumpsys','package',APP), BASELINE_CODE)
     launch()
-    visible('Master password')
+    visible('Master password',cold_start=True)
     tap('Auto')
     tap('日本語')
     visible('マスターパスワード')
     # Check it persisted before installing the replacement. No uninstall or clear.
     adb('shell','am','force-stop',APP)
     launch()
-    visible('マスターパスワード')
+    visible('マスターパスワード',cold_start=True)
     adb('install','-r',str(candidate))
     require(device_identity(adb('shell','dumpsys','package',APP),code)==before,
             'Package identity or initial installation time changed')
     launch()
-    visible('マスターパスワード')
+    visible('マスターパスワード',cold_start=True)
     print('Android in-place upgrade preserved install identity and WebView locale',BASELINE_CODE,code)
 
 

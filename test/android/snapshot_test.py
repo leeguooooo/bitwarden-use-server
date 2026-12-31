@@ -25,6 +25,20 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(any('input' in a for a in calls))
 
     @patch('snapshot.time.sleep')
+    def test_cold_start_retries_read_only_without_replaying_input(self,sleep):
+        paths=[]
+        def fake(*args):
+            self.assertNotIn('input',args)
+            if args[1]=='uiautomator':
+                paths.append(args[-1])
+            if args[1]=='cat':
+                return '' if len(paths)<4 else '<hierarchy><node text="ready"/></hierarchy>'
+        result=snapshot(fake,cold_start=True)
+        self.assertEqual(result[0].get('text'),'ready')
+        self.assertEqual(len(set(paths)),4)
+        self.assertEqual(sleep.call_count,3)
+
+    @patch('snapshot.time.sleep')
     def test_permanent_failure_never_fakes_an_empty_window(self, sleep):
         def fake(*args):
             if args[1]=='uiautomator':
