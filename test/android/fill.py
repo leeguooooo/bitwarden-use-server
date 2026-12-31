@@ -92,7 +92,7 @@ if one_time:
     else:
         print('Code fixture controls', [(n.get('class'), n.get('resource-id')) for n in form if n.get('package') == target])
         raise AssertionError('Missing isolated code field')
-    if not any(n.get('text') == 'KeyTomo · '+target for n in form):
+    if fields[0].get('focused') != 'true' and not any(n.get('text') == 'KeyTomo · '+target for n in form):
         tap(fields[0])
         print('Tapped the isolated authenticator field')
 offer = find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8)

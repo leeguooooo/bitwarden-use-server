@@ -12,6 +12,19 @@ import android.text.InputType;
 public class PreviewLogin extends Activity {
   private boolean sawOffer;
   private boolean resumed;
+  private EditText codeToFocus;
+  @Override public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (!focused || codeToFocus == null) return;
+    EditText field = codeToFocus;
+    codeToFocus = null;
+    field.post(() -> {
+      if (resumed && hasWindowFocus()) {
+        boolean accepted = field.requestFocus();
+        android.util.Log.i("KeyTomoTest","code focus request="+accepted);
+      }
+    });
+  }
   @Override protected void onResume() {
     super.onResume();
     resumed = true;
@@ -85,12 +98,9 @@ public class PreviewLogin extends Activity {
         status.setText(matchesCode(text) ? "Test code matched" : "Unexpected input observed");
       }
     });
-    // Give the window time to resume. The test taps this field just as a
-    // user does, instead of relying on focus during cold activity startup.
-    column.setFocusableInTouchMode(true);
-    setContentView(column);
-    column.requestFocus();
     code.setFocusableInTouchMode(true);
+    codeToFocus = code;
+    setContentView(column);
     AutofillManager manager=getSystemService(AutofillManager.class);
     manager.registerCallback(new AutofillManager.AutofillCallback() {
       @Override public void onAutofillEvent(View view,int event) {
