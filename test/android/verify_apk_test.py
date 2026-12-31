@@ -2,7 +2,7 @@
 import unittest
 import xml.etree.ElementTree as ET
 
-from verify_apk import A, APP, PICKERS, SERVICES, verify_manifest
+from verify_apk import A, APP, PICKERS, SERVICES, verify_manifest, compiled_picker_tasks
 
 
 def fixture():
@@ -56,6 +56,25 @@ class ManifestTests(unittest.TestCase):
         ET.SubElement(app,'activity-alias',{A+'name':'other',A+'exported':'true'})
         with self.assertRaises(ValueError):
             verify_manifest(ET.tostring(root))
+
+    def test_binary_picker_task_settings(self):
+        def block(name):
+            prefix='    A: http://schemas.android.com/apk/res/android:'
+            return ('  E: activity (line=12)\n'+prefix+'name(0x01010003)="'+name+'" (Raw: "'+name+'")\n'+
+                    prefix+'taskAffinity(0x01010012)=""\n'+prefix+'allowTaskReparenting(0x01010204)=false\n')
+        tree=''.join(block(name) for name in PICKERS)
+        root,app=fixture()
+        for node in app.findall('activity'):
+            if node.get(A+'name') in PICKERS:
+                node.attrib.pop(A+'taskAffinity')
+        with self.assertRaises(ValueError):
+            verify_manifest(ET.tostring(root))
+        verify_manifest(ET.tostring(root),compiled_picker_tasks(tree))
+        for invalid in [tree+tree,block(next(iter(PICKERS))),tree.replace('=""','="other"',1),
+                        tree.replace('=false','=true',1),tree.replace('0x01010012','0x01010013',1),
+                        tree.replace('taskAffinity','other',1),tree.replace('allowTaskReparenting','other',1)]:
+            with self.assertRaises(ValueError):
+                compiled_picker_tasks(invalid)
 
     def test_release_policy(self):
         for flag in ('allowBackup','usesCleartextTraffic','debuggable','testOnly'):

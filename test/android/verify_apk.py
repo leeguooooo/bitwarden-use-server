@@ -1,5 +1,6 @@
 """Validate the merged, packaged manifest before installing a preview APK."""
 import argparse
+import re
 import os
 from pathlib import Path
 import struct
@@ -26,7 +27,36 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def verify_manifest(xml):
+def compiled_picker_tasks(tree):
+    # Check actual binary attribute IDs and typed values. Empty strings may
+    # be lost in the XML rendering produced by some apkanalyzer releases.
+    found=set()
+    for block in re.split(r'(?m)^ *E: ',tree):
+        lines=block.splitlines()
+        if not lines or not re.fullmatch(r'activity(?: \(line=[0-9]+\))? *',lines[0]):
+            continue
+        attrs={}
+        for line in lines[1:]:
+            m=re.fullmatch(r' *A: http://schemas.android.com/apk/res/android:(name|taskAffinity|allowTaskReparenting)\((0x[0-9a-f]+)\)=(.*)',line)
+            if not m:
+                continue
+            key,number,value=m.groups()
+            require(key not in attrs,'Duplicate binary picker attribute')
+            attrs[key]=(number,value)
+        for name in PICKERS:
+            names={('"'+name+'"'),('"'+name+'" (Raw: "'+name+'")')}
+            if attrs.get('name') not in {('0x01010003',v) for v in names}:
+                continue
+            require(name not in found,'Duplicate binary picker')
+            require(attrs.get('taskAffinity')==('0x01010012','""') and
+                    attrs.get('allowTaskReparenting')==('0x01010204','false'),
+                    'Unsafe or missing compiled picker task settings')
+            found.add(name)
+    require(found==PICKERS,'Incomplete binary picker inspection')
+    return found
+
+
+def verify_manifest(xml, compiled=None):
     tree = ET.fromstring(xml)
     require(tree.tag == 'manifest' and tree.get('package') == APP, 'Unexpected package')
     permissions = {node.get(A+'name') for node in tree if node.tag.startswith('uses-permission')}
@@ -63,8 +93,13 @@ def verify_manifest(xml):
                 require(node.get(A+'noHistory') == 'true','Autofill picker may retain history')
             for key in ('excludeFromRecents','stateNotNeeded'):
                 require(node.get(A+key) == 'true','Missing picker flag: '+key)
-            require(node.get(A+'allowTaskReparenting') == 'false' and node.get(A+'taskAffinity') == '',
-                    'Unsafe picker task settings')
+            if compiled is None:
+                require(node.get(A+'allowTaskReparenting') == 'false' and node.get(A+'taskAffinity') == '',
+                        'Unsafe picker task settings')
+            else:
+                require(name in compiled, 'Missing compiled task settings')
+                if node.get(A+'taskAffinity') != '' or node.get(A+'allowTaskReparenting') != 'false':
+                    print('Picker task flags verified directly in binary manifest:', name)
         elif name == APP+'.MainActivity':
             require(node.tag=='activity' and exported=='true','Invalid launcher')
         elif name == 'androidx.profileinstaller.ProfileInstallReceiver':
@@ -81,7 +116,10 @@ def main():
     args = parser.parse_args()
     analyzer = Path(os.environ['ANDROID_HOME']) / 'cmdline-tools/latest/bin/apkanalyzer'
     xml = subprocess.check_output([analyzer,'manifest','print',args.apk],timeout=90)
-    verify_manifest(xml)
+    aapt = Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0/aapt2'
+    tree = subprocess.check_output([aapt,'dump','xmltree',args.apk,'--file','AndroidManifest.xml'],
+                                   text=True,timeout=45)
+    verify_manifest(xml,compiled_picker_tasks(tree))
     with zipfile.ZipFile(args.apk) as apk:
         names=apk.namelist()
         require(len(set(names))==len(names) and 'classes.dex' in names,'Invalid APK entries')
