@@ -33,7 +33,7 @@ function clearCustomEditor() {
   customEditor = null
 }
 import { review, signInOptions } from './review.js'
-import { createBackup, previewBackup, restoreBackup, verifyBackup } from './backup.js'
+import { setupBackupDialog } from './backup-dialog.js'
 let paused,
   filter = 'all',
   account = '',
@@ -195,6 +195,9 @@ function resetTimer() {
   if (vault) timer = setTimeout(() => lock(true), 120000)
 }
 let sessionCheck, sessionEpoch = 0
+const { invalidateArchive, concealBackupCheck } = setupBackupDialog({
+  $, getVault: () => vault, say, ask, el, refresh,
+})
 function lock(automatic = false) {
   clearSearchPanel()
   $('searchOptions').classList.remove('filtered')
@@ -224,6 +227,7 @@ function lock(automatic = false) {
   $('resume').hidden = !paused
   $('description').textContent = $('network').textContent = ''
   $('archiveForm').reset()
+  invalidateArchive()
   clearCustomEditor()
   $('settings').hidden = true
   filter = 'all'
@@ -249,9 +253,12 @@ for (const event of ['pointerdown', 'keydown']) document.addEventListener(event,
 window.addEventListener('pagehide', lock)
 window.addEventListener('keytomo:suspend', () => {
   if (vault) lock(true)
+  else concealBackupCheck()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && vault) lock(true)
+  if (!document.hidden) return
+  if (vault) lock(true)
+  else concealBackupCheck()
 })
 // One self-hosted web origin serves a single personal vault. A peer can
 // request a lock, never an unlock. Hiding one tab must not close the next.
@@ -259,6 +266,7 @@ const lockSignal = 'keytomo:lock:v1'
 let peerLocks
 function lockFromPeer() {
   if (vault || paused) lock()
+  else concealBackupCheck()
 }
 if (web) {
   try {
@@ -1735,98 +1743,6 @@ $('cache').onclick = guard(async () => {
   else await refresh()
   say(enabled ? t('cacheDeleted') : t('cacheSaved'))
 })
-let archiveGeneration=0, archiveMode
-function clearBackupCheck() {
-  $('checkResult').hidden=true
-  $('checkResult').textContent=''
-}
-$('archiveFile').onchange = $('archivePass').oninput = clearBackupCheck
-for (const mode of ['export', 'restore','checkBackup'])
-  $(mode).onclick = () => {
-    const checking=mode==='checkBackup', restoring=mode!=='export'
-    if (checking ? vault : !vault || vault.offline) return
-    archiveGeneration++
-    archiveMode=mode
-    $('preferences').close()
-    $('archiveForm').reset()
-    clearBackupCheck()
-    $('checkHint').hidden=!checking
-    $('archiveTitle').textContent = checking?t('checkBackup'):restoring ? t('restoreTitle') : t('export')
-    $('archiveSubmit').textContent = checking?t('checkBackup'):restoring ? t('previewRestore') : t('download')
-    $('selectBackup').hidden = !restoring
-    $('verifyBackup').hidden = restoring
-    $('archiveFile').required = restoring
-    $('archiveAgain').required = !restoring
-    $('archive').showModal()
-  }
-$('archiveCancel').onclick = () => $('archive').close()
-$('archive').onclose = () => {
-  if ($('archive').open) return
-  archiveGeneration++
-  $('archiveForm').reset()
-  clearBackupCheck()
-}
-$('archiveForm').onsubmit = guard(async () => {
-  const v = vault, generation=archiveGeneration,
-    pass = $('archivePass').value
-  if (archiveMode==='checkBackup') {
-    if (v || !$('archive').open) return
-    const file=$('archiveFile').files[0]
-    clearBackupCheck()
-    if (!file || !file.size || file.size>32*1024*1024) throw Error(t('chooseBackup'))
-    $('archivePass').value=''
-    const active=()=>generation===archiveGeneration && $('archive').open && !vault &&
-      $('archiveFile').files[0]===file && !$('archivePass').value
-    try {
-      const summary=await verifyBackup(await file.text(),pass)
-      if (!active()) return
-      $('archiveForm').reset()
-      $('checkResult').textContent=t('backupChecked',summary)
-      $('checkResult').hidden=false
-    } catch(error) {
-      if (active()) throw error
-    }
-    return
-  }
-  if (!v || !['export','restore'].includes(archiveMode)) return
-  if ($('selectBackup').hidden) {
-    if (pass !== $('archiveAgain').value) throw Error(t('backupMismatch'))
-    const data = await createBackup(await v.list(), pass, v)
-    if (generation!==archiveGeneration || v !== vault || !$('archive').open) return
-    const link = el('a')
-    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-    link.download = 'keytomo-' + new Date().toISOString().slice(0, 10) + '.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-    $('archive').close()
-    return
-  }
-  const file = $('archiveFile').files[0]
-  if (!file || file.size > 32 * 1024 * 1024) throw Error(t('chooseBackup'))
-  const plan = await previewBackup(await file.text(), pass, await v.list(), v)
-  if (generation!==archiveGeneration || v !== vault || !$('archive').open) return
-  $('archive').close()
-  const summary = t('backupCreated', { time: plan.createdAt, total: plan.total })
-  if (!plan.items.length) {
-    $('no').hidden = true
-    $('confirm').addEventListener('close', () => { $('no').hidden = false }, { once: true })
-    ask(t('exists'), summary, () => {})
-    return
-  }
-  ask(
-    t(plan.items.length === 1 ? 'restoreOne' : 'restoreCount', { count: plan.items.length }),
-    summary + ' ' + t('skipCount', { count: plan.duplicates }),
-    async () => {
-      try {
-        const count = await restoreBackup(v, plan)
-        if (v === vault) say(t(count === 1 ? 'restoredOne' : 'restored', { count }))
-      } finally {
-        if (v === vault) await refresh()
-      }
-    },
-  )
-})
-
 function afterDeletion(v) {
   if (v !== vault) return
   if (!web && v.origin.startsWith('https://')) {
