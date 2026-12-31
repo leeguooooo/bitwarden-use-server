@@ -762,7 +762,7 @@ kbd {
 #refresh:disabled svg {
   animation: turn 1s linear infinite;
 }
-#add {
+:is(#add, #draftAdd) {
   flex: none;
   min-height: 44px;
   padding-inline: 16px 20px;
@@ -1577,7 +1577,7 @@ output {
   #vault:has(.selected) .filters {
     display: none;
   }
-  #add {
+  :is(#add, #draftAdd) {
     padding-inline: 13px 16px;
   }
   .filters {
@@ -1732,7 +1732,7 @@ output {
   .filters .glyph {
     padding-inline: 12px;
   }
-  #add {
+  :is(#add, #draftAdd) {
     padding-inline: 11px 13px;
     gap: 5px;
   }

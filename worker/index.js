@@ -12,7 +12,7 @@ import { recoveryPreview, recoveryReady, recoveryAlerts, kickRecoveryAlerts, dra
 import { manageRecovery, useRecovery } from './recovery.js'
 import { mfaChallenge } from './mfa.js'
 import { register, login, profile, kdf, digest, securityStatus, updateSecurity } from './auth.js'
-import { list, entries, createDocument, stageAttachment, commitAttachments } from './entries.js'
+import { list, entries, createDraftItem, createDocument, stageAttachment, commitAttachments } from './entries.js'
 import { folders, folderRoute, fileRoute, downloadTicket } from './storage.js'
 async function body(req, limit = 262144) {
   const reader = req.body?.getReader()
@@ -345,6 +345,12 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
   if (p === '/v1/documents' && m === 'POST') {
     if (searchParams.size) throw 400
     return changed(createDocument(db,u,JSON.parse(await body(req,1672144))))
+  }
+  const draftCreate=p.match(/^\/v1\/draft-items\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/)
+  if (draftCreate) {
+    if (m!=='PUT') throw 405
+    if (searchParams.size) throw 400
+    return changed(createDraftItem(db,u,draftCreate[1],JSON.parse(await body(req))))
   }
   const write = (...args) => changed(entries(db, u, ...args))
   const folder = p.match(/^\/(api|v1)\/folders(?:\/([a-f0-9-]{36}))?$/)

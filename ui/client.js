@@ -76,6 +76,8 @@ export class Vault {
   #cacheId
   #cacheKey
   #snapshot
+  #canCreateOffline = false
+  get canCreateOffline() { return this.offline && this.#canCreateOffline }
   #generationOfRead = 0
   cachedAt = null
   cacheError = null
@@ -357,8 +359,14 @@ export class Vault {
     return localDrafts(this, () => {
       if (!this.#storage || !this.#cacheId || generation!==this.#generation ||
           (!this.offline && (!this.#token || !this.#key))) throw Error('已锁定')
-      return {storage:this.#storage, key:this.#cacheKey, cache:this.#cacheId}
-    }, () => this.#read(false,true))
+      return {storage:this.#storage, key:this.#cacheKey, cache:this.#cacheId, snapshot:this.#snapshot}
+    }, () => this.#read(false,true), async draft => {
+      if (generation!==this.#generation || this.offline || !this.#key || !this.#token) throw Error('已锁定')
+      const proof=await open(this.#key,draft.binding)
+      if (generation!==this.#generation || new TextDecoder().decode(proof)!=='KeyTomo offline create v1 '+this.#cacheId)
+        throw Error('草稿或服务器条目已变化，请重新核对')
+      return this.#save(draft.after,null,null,draft.request)
+    })
   }
   async hasOffline(email) {
     try {
@@ -398,11 +406,12 @@ export class Vault {
     const { wrap } = await identity(email, pass)
     try {
       const key = await cacheKey(wrap, id)
-      const { at } = await decryptSnapshot(key, id, value)
+      const { at, binding } = await decryptSnapshot(key, id, value)
       if (generation !== this.#generation || value !== this.#storage.getItem(id)) throw Error()
       this.#cacheId = id
       this.#cacheKey = key
       this.#snapshot = value
+      this.#canCreateOffline = !!binding
       this.cachedAt = at
     } catch {
       throw Error('无法离线解锁，请检查主密码或重新在线同步')
@@ -467,6 +476,7 @@ export class Vault {
     this.#token = null
     this.#key?.fill(0)
     this.#key = null
+    this.#canCreateOffline = false
     this.#snapshot = this.#cacheKey = this.#cacheId = null
     this.cachedAt = this.cacheError = null
     return done
@@ -516,7 +526,8 @@ export class Vault {
             const pending=this.#storage.getItem(draftId(id))
             if (pending != null) await decryptSnapshot(this.#cacheKey,draftId(id),pending)
             const at = new Date().toISOString()
-            const next = await encryptSnapshot(this.#cacheKey, id, items, at)
+            const binding = await seal(this.#key, new TextEncoder().encode('KeyTomo offline create v1 '+id))
+            const next = await encryptSnapshot(this.#cacheKey, id, items, at, binding)
             if (
               generation !== this.#generation ||
               read !== this.#generationOfRead ||
@@ -556,7 +567,7 @@ export class Vault {
         !files || typeof files[Symbol.iterator]!=='function') throw Error('不支持的条目')
     return this.#save(item,null,files)
   }
-  async #save(item, documentFile, files) {
+  async #save(item, documentFile, files, draftRequest) {
     const generation = this.#generation
     if (this.offline) throw Error('离线模式只读')
     const key = item.key ? await open(this.#key, item.key) : random(64)
@@ -613,6 +624,7 @@ export class Vault {
       key.fill(0)
     }
     body.folderId = item.folderId ?? null
+    if (draftRequest) return this.request('/v1/draft-items/'+draftRequest,'PUT',body)
     if (file) return this.request('/v1/documents', 'POST', {item:body,file})
     return item.id
       ? this.request('/v1/items/' + item.id, 'PUT', body, { 'if-match': item.revisionDate })

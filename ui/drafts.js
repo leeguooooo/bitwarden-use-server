@@ -1,5 +1,5 @@
-// A local draft is an explicit edit of an existing snapshot item. It never
-// contains an access token, creates a server item or replays on reconnect.
+// Offline drafts contain no access token. Only an explicit online approval
+// can create an item or submit an edit. Reconnecting alone never writes.
 import { decryptSnapshot, encryptSnapshot } from './offline.js'
 
 export const draftId = cacheId => 'kt:drafts:v1:' + cacheId
@@ -58,7 +58,7 @@ export async function withCacheLock(cache, operation) {
   try { return await current }
   finally { if (pending.get(name)===tail) pending.delete(name) }
 }
-export function localDrafts(vault, session, readOnline) {
+export function localDrafts(vault, session, readOnline, createOnline) {
   const serialize = async operation => withCacheLock(session().cache,operation)
   const unique = (items,id) => {
     const rows = items.filter(i=>i.id===id)
@@ -120,7 +120,7 @@ export function localDrafts(vault, session, readOnline) {
     async list(items) {
       const {rows} = await read()
       return rows.map(d=>({id:d.id,version:d.version,at:d.at,name:d.name,fields:d.fields,
-        ...reconcile(d,unique(items,d.id))}))
+        ...(d.request ? {status:d.sent ? 'pending' : 'new'} : reconcile(d,unique(items,d.id)))}))
     },
     async stage(item,version) {
       const next=structuredClone(item)
@@ -148,7 +148,22 @@ export function localDrafts(vault, session, readOnline) {
     const {cache,key,storage}=session()
     const snapshot=storage.getItem(cache)
     if (!snapshot) throw conflict()
-    const {items}=await decryptSnapshot(key,cache,snapshot)
+    const {items,binding}=await decryptSnapshot(key,cache,snapshot)
+    if (item.id==null || old?.request) {
+      if (!binding || snapshot!==session().snapshot || old?.sent || (old && old.type!==item.type) ||
+          ![1,2,3,4,5].includes(item.type) || typeof item.name!=='string' || !item.name.trim() ||
+          item.key || item.revisionDate || item.attachments?.length || item.organizationId || item.collectionIds?.length ||
+          item.reprompt || item.deletedDate || item.folderId!=null || item.login?.fido2Credentials?.length ||
+          item.edit===false || item.viewPassword===false) throw conflict()
+      const request=old?.request || crypto.randomUUID()
+      const after={type:item.type}
+      for (const k of [...keys,'secureNote']) if (item[k]!=null) after[k]=item[k]
+      const fields=keys.filter(k=>k!=='passwordHistory' && after[k]!=null)
+      const draft={id:'new:'+request,request,version:crypto.randomUUID(),binding:old?.binding ?? binding,name:item.name,
+        type:item.type,at:Date.now(),fields,after}
+      await write([...rows.filter(r=>r.id!==draft.id),draft])
+      return
+    }
     const base=unique(items,item.id)
     const draft=makeDraft(base,item)
     if (old && reconcile(old,base).status!=='ready') throw conflict()
@@ -159,6 +174,27 @@ export function localDrafts(vault, session, readOnline) {
     const {rows,check} = await read()
     const draft=unique(rows,id)
     if (!draft || draft.version!==version) throw conflict()
+    if (draft.request) {
+      if (revision!=null || Object.keys(decisions).length ||
+          id!=='new:'+draft.request || !/^[0-9a-f-]{36}$/.test(draft.request)) throw conflict()
+      // Freeze edits before sending. On a lost response use the same receipt.
+      if (!draft.sent) {
+        const state=await read()
+        check()
+        await state.write(rows.map(r=>r===draft?{...r,sent:true}:r))
+      }
+      const pending=await read()
+      const row=unique(pending.rows,id)
+      if (row?.version!==version || !row.sent) throw conflict()
+      const receipt=await createOnline(row)
+      pending.check()
+      if (!receipt?.id) throw conflict()
+      const saved=unique(await readOnline(),receipt.id)
+      pending.check()
+      if (!supported(saved) || saved.type!==row.type || row.fields.some(k=>!same(saved,row.after,k)))
+        throw conflict()
+      return discard(id,version)
+    }
     const current=unique(await readOnline(),id)
     check()
     const {status,blocked=[]}=reconcile(draft,current)

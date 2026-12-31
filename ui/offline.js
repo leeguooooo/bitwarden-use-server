@@ -27,9 +27,9 @@ function encode(bytes) {
   return btoa(text)
 }
 
-export async function encryptSnapshot(key, id, items, at) {
+export async function encryptSnapshot(key, id, items, at, binding) {
   const iv = random(12)
-  const bytes = utf8.encode(JSON.stringify({ items, at }))
+  const bytes = utf8.encode(JSON.stringify({ items, at, binding }))
   try {
     const encrypted = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv, additionalData: utf8.encode(id) },

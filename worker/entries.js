@@ -86,6 +86,29 @@ function validate(b, user) {
   }
   return item
 }
+// Each fresh attempt generates a different server ID. Only the winner of
+// the receipt insert can use its own ID in the second, atomic batch step.
+export async function createDraftItem(db,user,requestId,input) {
+  only(input,['name','type','key','notes','login','secureNote','card','identity','sshKey',
+    'fields','passwordHistory','favorite','folderId'])
+  if (typeof input.key!=='string' || !input.key || input.folderId!=null ||
+      input.login?.fido2Credentials?.length) throw 422
+  const item=validate(input,user)
+  const id=crypto.randomUUID(), now=new Date().toISOString()
+  await db.batch([
+    db.authorized(`INSERT INTO draft_creations(request_id,owner_id,entry_id)
+      SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM draft_creations WHERE request_id=?)`,
+      requestId,user.id,id,requestId),
+    db(`INSERT INTO entries SELECT ?,?,?,? WHERE EXISTS
+      (SELECT 1 FROM draft_creations WHERE request_id=? AND entry_id=? AND owner_id=?)`,
+      id,JSON.stringify({...item,folderId:null}),now,now,requestId,id,user.id),
+  ])
+  const receipt=await db.read(`SELECT entry_id AS id FROM draft_creations
+    JOIN entries ON entries.id=entry_id WHERE owner_id=? AND request_id=?`,user.id,requestId).first()
+  if (!receipt) throw 409
+  return receipt
+}
+
 const folderGuard = '(? IS NULL OR EXISTS(SELECT 1 FROM folders WHERE id=?))'
 
 export async function entries(db, user, method, id, b, version) {

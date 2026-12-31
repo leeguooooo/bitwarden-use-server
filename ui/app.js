@@ -488,6 +488,7 @@ async function loadDrafts(v) {
   if (read !== draftRead || vault !== v) return
   draftSummary = summary
   draftProblem = failed
+  $('draftAdd').hidden = failed || !v.canCreateOffline || summary.length>=50
   $('draftReview').hidden = !failed && !summary.length
   $('draftReview').textContent = failed ? t('draftTitle') : t('draftCount',{count:summary.length})
 }
@@ -564,6 +565,7 @@ $('draftReview').onclick = guard(async () => {
   for (const [index, draft] of draftSummary.entries()) {
     const {id,version,status} = draft
     const current = items.find(item=>item.id===id)
+    const creation = status==='new' || status==='pending'
     const section = el('section',null,'historyRow')
     const heading = el('h3',draft.name)
     heading.id = 'draftName-' + index
@@ -587,8 +589,9 @@ $('draftReview').onclick = guard(async () => {
       }
     }
     if (status === 'missing') section.append(el('p',t('draftMissing')))
+    if (creation) section.append(el('p',t(status==='pending'?'draftRetryHint':'draftCreateHint')))
     const preview = el('div', null, 'draftValues')
-    const revealLabel = t(v.offline || status==='missing' ? 'draftReveal' : 'draftCompare')
+    const revealLabel = t(creation || v.offline || status==='missing' ? 'draftReveal' : 'draftCompare')
     preview.id = 'draftValues-' + index
     preview.hidden = true
     function conceal() {
@@ -603,7 +606,7 @@ $('draftReview').onclick = guard(async () => {
       const pending = view
       const values = await v.drafts().inspect(id,version)
       if (!active() || !section.isConnected || pending !== view) return
-      const compare = !v.offline && status !== 'missing'
+      const compare = !creation && !v.offline && status !== 'missing'
       for (const k of draft.fields) {
         preview.append(el('h4',labels([k])))
         const pair = el('div',null,'draftPair')
@@ -642,6 +645,18 @@ $('draftReview').onclick = guard(async () => {
         finally { if (v===vault) await refresh() }
       })
     })
+    if (creation && !v.offline) {
+      section.append(action(status==='pending'?'draftRetry':'draftCreate',()=>v.drafts().apply(id,version)))
+    }
+    if (status==='new' && v.offline && v.canCreateOffline) {
+      section.append(button(t('draftContinue'),async event=>{
+        if (!active() || !event.isTrusted) return
+        const values=await v.drafts().inspect(id,version)
+        if (!active() || !section.isConnected) return
+        $('draftDialog').close()
+        edit({...values,id},version)
+      }))
+    }
     if (!v.offline && ['ready','applied','conflict'].includes(status)) {
       section.append(action(status==='applied'?'draftComplete':'draftApply',
         decision=>v.drafts().apply(id,version,current.revisionDate,decision)))
@@ -658,6 +673,7 @@ function renderStatus(v) {
     : v.cacheError
       ? errorText({ message: v.cacheError })
       : ''
+  if (v.offline && !v.canCreateOffline) $('network').textContent += ' · '+t('draftUpgrade')
   if (draftProblem) $('network').textContent = t('draftUnavailable')
   if (draftSummary.length) $('network').textContent = [$('network').textContent,
     t('draftPending',{count:draftSummary.length})].filter(Boolean).join(' · ')
@@ -1181,7 +1197,7 @@ function edited(field, original) {
 }
 function renderFields(preserved = []) {
   const kind = itemKinds[Number($('kind').value)]
-  $('newTemplate').hidden = !!editing || !!templateId || kind !== 'secureNote'
+  $('newTemplate').hidden = vault.offline || !!editing || !!templateId || kind !== 'secureNote'
   $('loginFields').hidden = $('loginFields').disabled = kind !== 'login'
   const root = $('extraFields')
   root.replaceChildren()
@@ -1199,7 +1215,7 @@ function renderFields(preserved = []) {
 }
 $('kind').onchange = () => renderFields()
 $('applyTemplate').onclick = () => {
-  if (editing || templateId || $('kind').value !== '2' || $('edit').querySelector('.primary').disabled) return
+  if (vault.offline || editing || templateId || $('kind').value !== '2' || $('edit').querySelector('.primary').disabled) return
   const existing = customEditor.read()
   if (!existing) return
   const id = $('templateKind').value
@@ -1299,6 +1315,9 @@ $('useCurrentSite').onclick = guard(async (event) => {
   $('user').focus()
 })
 $('add').onclick = () => edit(null)
+$('draftAdd').onclick = event => {
+  if (event.isTrusted && vault?.canCreateOffline && !draftProblem) edit(null)
+}
 let generationView = 0
 function resetGenerated() {
   generationView++
@@ -1465,6 +1484,7 @@ async function saveEditor(currentVault, activeEditor, activeSites, version, vali
   if (validateOtp) await totp(validateOtp)
   if (!valid()) return
   if (currentVault.offline) {
+    if (file) throw Error('不支持的条目')
     await currentVault.drafts().stage(item,version)
   } else if (file) {
     if (file.size>1024*1024) return say(t('largeAttachment'))

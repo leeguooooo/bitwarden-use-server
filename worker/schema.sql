@@ -3,6 +3,12 @@ CREATE TABLE IF NOT EXISTS owner (
  email TEXT NOT NULL, verifier TEXT NOT NULL, wrapped TEXT NOT NULL,
  private_key TEXT NOT NULL, public_key TEXT NOT NULL, stamp TEXT NOT NULL, updated TEXT NOT NULL, key_id TEXT
 );
+-- Keep only opaque IDs, including after permanent item removal. A delayed
+-- retry must never bring a deleted item back. Account deletion clears these.
+CREATE TABLE IF NOT EXISTS draft_creations (
+ request_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES owner(id) ON DELETE CASCADE,
+ entry_id TEXT UNIQUE NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
  access TEXT PRIMARY KEY, refresh TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL
 );

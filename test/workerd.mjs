@@ -151,6 +151,18 @@ try {
   await v.storage().upload(updated, attachment)
   const route = '/api/ciphers/' + item.id
   const raw = await v.request(route)
+  const createPath='/v1/draft-items/'+crypto.randomUUID()
+  const createBody={type:1,key:raw.key,name:raw.name,login:raw.login}
+  const createAttempts=await Promise.all([v.request(createPath,'PUT',createBody),v.request(createPath,'PUT',createBody)])
+  assert.equal(createAttempts[0].id,createAttempts[1].id)
+  const copies=(await v.list()).filter(row=>row.id!==item.id)
+  assert.equal(copies.length,1)
+  assert.equal(copies[0].id,createAttempts[0].id)
+  assert.equal(copies[0].name,'Workerd')
+  await v.remove(copies[0])
+  await assert.rejects(v.request(createPath,'PUT',createBody))
+  assert.equal((await v.list()).length,1)
+  console.log('D1 offline creation deduplicated and deleted item not recreated')
   const [metadata] = raw.attachments
   const edit = { ...raw, attachments2: { [metadata.id]: metadata }, lastKnownRevisionDate: raw.revisionDate, favorite: true }
   await v.request(route, 'PUT', edit)
