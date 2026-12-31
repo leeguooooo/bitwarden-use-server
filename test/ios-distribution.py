@@ -40,6 +40,22 @@ def check_identity(info, entitlements, profile, certificate, team, identifier, v
         require(data.get('get-task-allow') is False, 'Unexpected debugging entitlement')
 
 
+def check_provider(info):
+    point=info['NSExtension']
+    require(point.get('NSExtensionPointIdentifier')=='com.apple.authentication-services-credential-provider-ui',
+            'Unexpected extension point')
+    require(point.get('NSExtensionPrincipalClass')=='KTPasskeyProvider','Unexpected provider class')
+    attrs=point.get('NSExtensionAttributes',{})
+    require(attrs.get('ASCredentialProviderExtensionShowsConfigurationUI') is True,
+            'Missing provider server configuration')
+    caps=attrs.get('ASCredentialProviderExtensionCapabilities')
+    # This gate is for new TestFlight uploads. Never infer support from
+    # source files or silently accept Apple's implicit password-only mode.
+    required={'ProvidesPasswords','ProvidesPasskeys','ProvidesOneTimeCodes'}
+    require(isinstance(caps,dict) and set(caps)==required and all(caps[k] is True for k in required),
+            'Unexpected provider capabilities')
+
+
 def check_bundle(bundle, args, provider=False):
     require(bundle.is_dir() and not bundle.is_symlink(), 'Expected an application bundle')
     info=plistlib.loads((bundle/'Info.plist').read_bytes())
@@ -56,13 +72,7 @@ def check_bundle(bundle, args, provider=False):
                    'com.leeguooooo.bwupreview'+('.autofill' if provider else ''),args.version,args.build)
     require(bool(info.get('NSFaceIDUsageDescription')), 'Missing Face ID purpose')
     if provider:
-        point=info['NSExtension']
-        require(point['NSExtensionPointIdentifier']=='com.apple.authentication-services-credential-provider-ui',
-                'Unexpected extension point')
-        require(point['NSExtensionPrincipalClass']=='KTPasskeyProvider','Unexpected provider class')
-        caps=point['NSExtensionAttributes']['ASCredentialProviderExtensionCapabilities']
-        require(caps.get('ProvidesPasswords') is True and caps.get('ProvidesPasskeys') is True,
-                'Missing provider capabilities')
+        check_provider(info)
     print(expected, args.version, args.build, 'signed identity and provisioning verified')
 
 

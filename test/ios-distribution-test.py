@@ -1,5 +1,7 @@
 """No phone, certificate store or Apple account is accessed by these fixtures."""
 import datetime
+import plistlib
+import tempfile
 from pathlib import Path
 import runpy
 import unittest
@@ -29,6 +31,58 @@ def validate(info,signing,profile):
 class DistributionTests(unittest.TestCase):
     def test_expected(self):
         validate(*sample())
+
+    def test_provider_requires_explicit_current_capabilities(self):
+        caps={'ProvidesPasswords':True,'ProvidesPasskeys':True,'ProvidesOneTimeCodes':True}
+        attrs={'ASCredentialProviderExtensionShowsConfigurationUI':True,
+               'ASCredentialProviderExtensionCapabilities':caps}
+        point={'NSExtensionPointIdentifier':'com.apple.authentication-services-credential-provider-ui',
+               'NSExtensionPrincipalClass':'KTPasskeyProvider','NSExtensionAttributes':attrs}
+        validate_provider=verify['check_provider']
+        validate_provider({'NSExtension':point})
+        for key in list(caps):
+            for value in [None, False, 1, 'true']:
+                if value is None:
+                    caps.pop(key)
+                else:
+                    caps[key]=value
+                with self.subTest(key=key,value=value),self.assertRaises(ValueError):
+                    validate_provider({'NSExtension':point})
+                caps[key]=True
+        caps['SupportsConditionalPasskeyRegistration']=True
+        with self.assertRaises(ValueError):
+            validate_provider({'NSExtension':point})
+        caps.pop('SupportsConditionalPasskeyRegistration')
+        attrs['ASCredentialProviderExtensionShowsConfigurationUI']=False
+        with self.assertRaises(ValueError):
+            validate_provider({'NSExtension':point})
+
+    def test_simulator_compares_capabilities_even_when_binary_bytes_match(self):
+        sim=runpy.run_path(str(Path(__file__).with_name('ios-installed.py')))
+        with tempfile.TemporaryDirectory() as tmp:
+            app=Path(tmp)/'Example.app'
+            plugin=app/sim['PLUGIN']
+            plugin.mkdir(parents=True)
+            info={'CFBundleIdentifier':sim['BUNDLE'],'CFBundleVersion':'6',
+                  'CFBundleShortVersionString':'1.0','UIDeviceFamily':[1,2],
+                  'DTPlatformName':'iphonesimulator','CFBundleExecutable':'KeyTomo'}
+            caps={'ProvidesPasswords':True,'ProvidesPasskeys':True}
+            provider={**info,'CFBundleIdentifier':sim['BUNDLE']+'.autofill','CFBundleExecutable':'KeyTomoAutoFill',
+                'NSExtension':{'NSExtensionPrincipalClass':'KTPasskeyProvider',
+                    'NSExtensionPointIdentifier':'com.apple.authentication-services-credential-provider-ui',
+                    'NSExtensionAttributes':{'ASCredentialProviderExtensionShowsConfigurationUI':True,
+                        'ASCredentialProviderExtensionCapabilities':caps}}}
+            for folder,meta in [(app,info),(plugin,provider)]:
+                (folder/'Info.plist').write_bytes(plistlib.dumps(meta))
+                (folder/meta['CFBundleExecutable']).write_bytes(b'synthetic')
+            _,old=sim['metadata'](app)
+            with self.assertRaises(RuntimeError):
+                sim['metadata'](app,True)
+            caps['ProvidesOneTimeCodes']=True
+            (plugin/'Info.plist').write_bytes(plistlib.dumps(provider))
+            _,new=sim['metadata'](app,True)
+            self.assertNotEqual(old,new)
+            self.assertEqual(old['KeyTomo'],new['KeyTomo'])
 
     def test_mismatches(self):
         for index,changes in [

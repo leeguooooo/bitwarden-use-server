@@ -17,10 +17,10 @@ KEYTOMO_IOS_AUTOFILL=1 node scripts/native-package.mjs ios
 在有空闲容量的 macOS 测试机上运行，使用已解压的模拟器版 `KeyTomo.app`。请先核对发布包的 SHA-256。安装测试要求包含凭据提供扩展。命令默认依次创建临时 iPhone 和 iPad，逐个核对宿主、扩展标识、版本、平台和安装后二进制摘要。每台设备执行首次启动和重新启动，两次分别等待 10 秒并核对进程。测试结束只关闭和删除本次创建的设备。
 
 ```sh
-python3 -B test/ios-installed.py ./KeyTomo.app
+python3 -B test/ios-installed.py ./KeyTomo.app --require-codes
 ```
 
-可用 `--family phone` 或 `--family tablet` 单独检查一类设备。测试不读取已有模拟器中的密码库，不会启用系统自动填充，不验证真实网站、真机生物识别或 TestFlight 分发。
+新版请保留 `--require-codes`，以便确认验证码能力确实写入扩展。检查不支持验证码的历史包时可省略。前后两次检查还会比较版本号、支持的设备类型和扩展声明。可用 `--family phone` 或 `--family tablet` 单独检查一类设备。测试不读取已有模拟器中的密码库，不会启用系统自动填充，不验证真实网站、真机生物识别或 TestFlight 分发。
 
 手动生成工程时，在 `tauri ios init` 和图标生成之后执行一次 `node scripts/ios-provider.mjs`，再构建。它修改新生成的 XcodeGen 工程，嵌入 KeyTomoAutoFill.appex，并为宿主和扩展添加 [AutoFill Credential Provider 权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.authentication-services.autofill-credential-provider)。已有定制工程不可直接套用，脚本遇到模板漂移会中止。生成目录仅供构建使用。
 
@@ -89,6 +89,6 @@ python3 -B test/ios-distribution.py "$CHECK_DIR/Payload/KeyTomo.app" \
   --team "$APPLE_TEAM_ID" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER"
 ```
 
-检查程序同时核对主应用和凭据扩展的版本、ARM64 真机平台、签名完整性、应用标识、团队、描述文件有效时间和签名证书。两者都必须允许 AutoFill 和 Beta 分发，禁用调试权限。意外新增的签名权限需要先核对用途。检查程序仅在临时目录读取公钥证书，不导出私钥。
+检查程序同时核对主应用和凭据扩展的版本、ARM64 真机平台、签名完整性、应用标识、团队、描述文件有效时间和签名证书。两者都必须允许 AutoFill 和 Beta 分发，禁用调试权限。意外新增的签名权限需要先核对用途。新送审版本必须显式声明密码、通行密钥和动态验证码三种能力，并保留服务器配置界面。历史构建 1.0（5）未声明验证码能力，不符合该新版要求。检查程序仅在临时目录读取公钥证书，不导出私钥。
 
 上传前再通过 Apple 的构建校验。上传完成后检查处理状态、出口合规答复、测试组分配及内部测试状态。分组可用与已在用户手机安装是不同的验收项。应用商店审核单独进行。参考 [Apple 的 TestFlight 内部测试说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)和[构建合规信息说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-export-compliance-information-for-beta-builds/)。
