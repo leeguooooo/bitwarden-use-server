@@ -616,12 +616,13 @@ END;
 
 -- Early offline creates (including the 0.6.0 preview) used millisecond
 -- revisions. Some compatible clients return only whole seconds. Advance
--- just those original revisions, never round down or relax write checks.
--- Encrypted bodies, creation timestamps and already edited items stay intact.
+-- revisions carrying the original milliseconds, including rapid edits.
+-- Never change a body, creation timestamp or unrelated revision.
 UPDATE entries
 SET updated=strftime('%Y-%m-%dT%H:%M:%S.000Z', updated, '+1 second')
 WHERE id IN (SELECT entry_id FROM draft_creations WHERE owner_id IN (SELECT id FROM owner))
-  AND updated=created
+  AND updated>=created AND substr(updated,21,3)=substr(created,21,3)
+  AND created GLOB '????-??-??T??:??:??.[0-9][0-9][0-9]Z'
   AND updated GLOB '????-??-??T??:??:??.[0-9][0-9][0-9]Z'
   AND substr(updated,21,3)<>'000'
   AND strftime('%Y-%m-%dT%H:%M:%S.000Z', updated, '+1 second')>updated;

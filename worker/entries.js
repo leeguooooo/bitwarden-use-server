@@ -1,3 +1,4 @@
+import { entryRevision } from './revision.js'
 import { personalAccess } from '../ui/personal-access.js'
 import { attachments, replacementFiles, documentEnvelope, documentFile, meta } from './storage.js'
 
@@ -90,13 +91,6 @@ function validate(b, user) {
   }
   return item
 }
-// The official CLI can omit fractional seconds in lastKnownRevisionDate.
-// Use one creation clock for all personal entry types. Do not round the
-// caller's version during conflict detection.
-function creationTime() {
-  return new Date(Math.floor(Date.now()/1000)*1000).toISOString()
-}
-
 // Each fresh attempt generates a different server ID. Only the winner of
 // the receipt insert can use its own ID in the second, atomic batch step.
 export async function createDraftItem(db,user,requestId,input) {
@@ -105,7 +99,7 @@ export async function createDraftItem(db,user,requestId,input) {
   if (typeof input.key!=='string' || !input.key || input.folderId!=null ||
       input.login?.fido2Credentials?.length) throw 422
   const item=validate(input,user)
-  const id=crypto.randomUUID(), now=creationTime()
+  const id=crypto.randomUUID(), now=entryRevision()
   await db.batch([
     db.authorized(`INSERT INTO draft_creations(request_id,owner_id,entry_id)
       SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM draft_creations WHERE request_id=?)`,
@@ -157,9 +151,7 @@ export async function entries(db, user, method, id, b, version) {
       ? await replacementFiles(db, id, b.attachments2, version, item.key)
       : null
   // Allocate distinct versions even when multiple edits happen in one second.
-  const updated = old
-    ? new Date(Math.max(Math.floor(Date.now()/1000)*1000, Date.parse(old.updated)+1000)).toISOString()
-    : creationTime()
+  const updated = entryRevision(old?.updated)
   const row = {
     id: id || crypto.randomUUID(),
     body: JSON.stringify(item),
@@ -253,7 +245,7 @@ export async function createDocument(db, user, input) {
   const file = documentFile(input.file)
   if (input.item.key === file.wrapped) throw 422
   const id = crypto.randomUUID()
-  const created = creationTime()
+  const created = entryRevision()
   const insertItem = db.authorized(
     'INSERT INTO entries(id,body,created,updated) SELECT ?,?,?,? FROM owner WHERE id=? AND ' + folderGuard,
     id, body, created, created, user.id, folderId, folderId,
@@ -314,7 +306,7 @@ export async function commitAttachments(db,user,access,batch,input) {
   const body=JSON.stringify(row)
   if (new TextEncoder().encode(body).length>262144) throw 413
   const id=crypto.randomUUID()
-  const created=creationTime()
+  const created=entryRevision()
   const ids=JSON.stringify(files)
   if (ids.length>1500000) throw 413
   const parent=db.authorized(`INSERT INTO entries(id,body,created,updated)

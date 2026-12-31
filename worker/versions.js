@@ -1,3 +1,4 @@
+import { entryRevision } from './revision.js'
 // All reads and writes also require the Worker's session-bound SQL helpers.
 async function list(db, owner, id) {
   const { results } = await db.read(
@@ -40,9 +41,7 @@ export async function versionsRoute(db, u, method, id, versionId, ifMatch) {
   const active = await db.read('SELECT updated FROM entries WHERE id=?', id).first()
   if (!active) throw 404
   if (active.updated !== ifMatch) throw 409
-  const revisionDate = new Date(
-    Math.max(Math.floor(Date.now() / 1000) * 1000, Date.parse(active.updated) + 1000),
-  ).toISOString()
+  const revisionDate = entryRevision(active.updated)
   const enabled = method === 'POST'
   const stmt = enabled
     ? db.authorized(

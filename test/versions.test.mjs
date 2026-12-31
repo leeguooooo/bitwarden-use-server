@@ -264,7 +264,7 @@ test('offline creation accepts the official CLI second precision once and blocks
   assert.equal((await (await request(path)).json()).id,id)
 })
 
-test('schema upgrade fixes only untouched fractional offline revisions once without changing encrypted data',async t=>{
+test('schema upgrade fixes only revisions carrying original offline milliseconds once without changing encrypted data',async t=>{
   const {request,add,run,first,count,db}=await setup(t)
   const owner=first('SELECT id FROM owner').id
   const original='2026-12-31T23:59:59.999Z'
@@ -276,6 +276,7 @@ test('schema upgrade fixes only untouched fractional offline revisions once with
     return snapshot(id)
   }
   const old=seed(original,original)
+  const rapid=seed(original,'2027-01-01T00:00:01.999Z')
   const protectedRows=[
     seed(original,original,false),seed(iso,iso),seed(iso,original),
     seed(original,'2027-01-01T00:00:02.000Z'),
@@ -287,14 +288,34 @@ test('schema upgrade fixes only untouched fractional offline revisions once with
   db.exec(schema)
   const repaired={...old,updated:'2027-01-01T00:00:00.000Z'}
   assert.deepEqual({...snapshot(old.id)},repaired)
+  assert.deepEqual({...snapshot(rapid.id)},{...rapid,updated:'2027-01-01T00:00:02.000Z'})
   const stamp=first('SELECT updated FROM owner').updated
   db.exec(schema)
   assert.equal(first('SELECT updated FROM owner').updated,stamp)
   assert.deepEqual({...snapshot(old.id)},repaired)
   for(const item of protectedRows) assert.deepEqual(snapshot(item.id),item)
   assert.equal(count('entry_versions'),0)
-  assert.equal(count('draft_creations'),4)
+  assert.equal(count('draft_creations'),5)
   assert.equal((await write(original)).status,409)
   assert.equal((await write('2027-01-01T00:00:00Z')).status,200)
   assert.equal((await write('2027-01-01T00:00:00Z')).status,409)
+})
+
+test('same-second edits and tracking changes on legacy fractional rows return whole-second revisions',async t=>{
+  const {request,route,add,run}=await setup(t)
+  const epoch=Math.floor(Date.now()/1000)*1000
+  t.mock.timers.enable({apis:['Date'],now:epoch+977})
+  const created=new Date(epoch+637).toISOString()
+  for(const tracking of [false,true]){
+    const id=add()
+    run('UPDATE entries SET created=?,updated=? WHERE id=?',created,created,id)
+    const path='/api/ciphers/'+id
+    const edit=version=>request(path,'PUT',null,{name:opaque(7),type:1,key:opaque(2),lastKnownRevisionDate:version})
+    const latest=tracking?await route('POST',id,null,created):await (await edit(created)).json()
+    assert.match(latest.revisionDate,/[.]000Z$/)
+    assert.ok(Date.parse(latest.revisionDate)>epoch+637)
+    const version=latest.revisionDate.replace('.000Z','Z')
+    assert.equal((await edit(version)).status,200)
+    assert.equal((await edit(version)).status,409)
+  }
 })
