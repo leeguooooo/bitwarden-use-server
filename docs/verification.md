@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## 失败登录统计 · 2026-12-31
+
+- [13d297c](https://github.com/leeguooooo/bitwarden-use-server/tree/13d297c09f99eacf80869a4a5dea391ffdb4f498) 通过伪终端、隔离浏览器和 383 项 Node 测试。首次 D1 联调的新增请求触发 15 次认证操作的限流。没有调整服务端额度。
+- [1074a64](https://github.com/leeguooooo/bitwarden-use-server/tree/1074a64a6f89092aa50737d06639687b44253581) 在 Wrangler 本地 D1 复用已有的旧密码和重复使用恢复码两个场景，分别计数一次。常规两步验证提示没有增加计数。完整恢复演练通过，覆盖失败回滚、并发恢复只完成一次、旧会话失效和原条目密钥不变。
+- [93545ff](https://github.com/leeguooooo/bitwarden-use-server/tree/93545ff5a0ad79e9e551e3346c1d52f3f0c257ea) 在隔离的远端 macOS 目录重新通过 383 项 Node 测试，无跳过。网页使用合成第二步失败计数验证账户安全提示和查看明细。扩展构建、模拟弹窗、语言切换与恢复提醒回归通过。本轮未接入生产库或商店安装版，未纳入 0.5.0-preview.1 草稿。
+
 ## 账户活动与登录会话 · 2026-12-31
 
 - [2d8b19c](https://github.com/leeguooooo/bitwarden-use-server/tree/2d8b19cf5d2967a3f2f1d3e62fcbfdebd2b428e0) 在隔离的 Wrangler 本地 D1 上验证当前会话和首次登录记录，另通过账户删除、会话失效和多附件恢复。真实终端初测发现登录提示仍带邮箱。
