@@ -18,6 +18,10 @@ final class PickerTree {
             xml = new StringBuilder("<hierarchy>");
             count = 0;
             fields = 0;
+            // On the API 35 test image an incomplete WebView subtree can
+            // remain cached even after refreshing its root. Read each child
+            // synchronously and do not carry virtual nodes across frames.
+            ui.clearCache();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null && root.refresh()) walk(root);
             // Chromium can publish the heading before any of the inputs.
@@ -49,7 +53,7 @@ final class PickerTree {
             attr("bounds", bounds.toShortString());
             xml.append(">");
         }
-        for (int i = 0; i < node.getChildCount(); i++) walk(node.getChild(i));
+        for (int i = 0; i < node.getChildCount(); i++) walk(node.getChild(i, 0));
         if (include) xml.append("</node>");
     }
 
