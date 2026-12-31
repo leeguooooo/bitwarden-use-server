@@ -38,7 +38,8 @@ export async function readActivity(request,active,{after=0,from=0,until=end}={})
   let through, droppedThrough, before, currentId
   do {
     check(active())
-    const params=new URLSearchParams({after:String(Math.max(after,droppedThrough??0)),from:String(from),until:String(until)})
+    const floor=Math.max(after,droppedThrough??0)
+    const params=new URLSearchParams({after:String(floor),from:String(from),until:String(until)})
     if (before) {
       params.set('before',String(before))
       params.set('through',String(through))
@@ -47,7 +48,10 @@ export async function readActivity(request,active,{after=0,from=0,until=end}={})
     check(active() && exact(page,['through','droppedThrough','data','before']) &&
       safe(page.through) && page.through>=after && safe(page.droppedThrough) &&
       page.droppedThrough<=page.through && Array.isArray(page.data) && page.data.length<=40)
-    if (through!==undefined) check(page.through===through && page.droppedThrough===droppedThrough && page.data.length)
+    // Older events may roll out while fetching pages. Only a gap inside
+    // the requested range, a rollback or a changed upper bound is unsafe.
+    if (through!==undefined) check(page.through===through && page.droppedThrough>=droppedThrough &&
+      page.droppedThrough<=floor && page.data.length)
     through=page.through
     droppedThrough=page.droppedThrough
     for(const row of page.data) {

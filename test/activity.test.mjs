@@ -69,9 +69,26 @@ test('real vault keeps the retained window, binds cursors to a session and erase
   assert.equal(all.droppedThrough,8)
   assert.equal(new Set(all.data.map(r=>r.seq)).size,500)
   assert.equal((await v.sessionEvents({after:all.through})).data.length,0)
+  const request=v.request.bind(v)
+  let inserted=false
+  v.request=async(...args)=>{
+    const result=await request(...args)
+    if (!inserted && args[0].startsWith('/v1/session-events?')) {
+      insert.run()
+      inserted=true
+    }
+    return result
+  }
+  const incremental=await v.sessionEvents({after:300})
+  v.request=request
+  assert.ok(inserted)
+  assert.equal(incremental.through,all.through)
+  assert.equal(incremental.droppedThrough,all.droppedThrough+1)
+  assert.equal(incremental.gap,false)
+  assert.deepEqual(incremental.data,all.data.filter(event=>event.seq>300))
   await v.revokeSessions(password)
   await v.unlock(email,password)
-  const changes=await v.sessionEvents({after:all.through})
+  const changes=await v.sessionEvents({after:all.through+1})
   assert.equal(changes.gap,false)
   assert.deepEqual(changes.data.map(r=>r.kind).sort(),['removed','reset','signed_in'])
   await v.deleteAccount(password,'DELETE')
