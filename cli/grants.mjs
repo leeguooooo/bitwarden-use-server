@@ -40,6 +40,7 @@ export function grantMessage(cmd, input) {
     list: [], revoke: [], log: ['after'] }
   if (!Object.hasOwn(allowed, verb) || (cmd !== 'grant') !== ['status', 'accounts'].includes(verb)) return null
   const rest = []
+  if (verb === 'request' && args.includes('--once')) { values.once = true; args.splice(args.indexOf('--once'), 1) }
   while (args.length) {
     const arg = args.shift()
     if (arg === '--json') continue
@@ -99,7 +100,7 @@ function show(verb, reply, safe) {
   if (verb === 'accounts') return reply.accounts.map(a => [a.item, a.title, a.username, a.totp ? 'otp' : '-', a.grant].map(safe).join('  ')).join('\n')
   if (verb === 'request') return reply.requestId
   if (verb === 'wait') return reply.grant
-  if (verb === 'list') return reply.grants.map(g => [g.id, g.state, g.title, g.site, g.expiresAt].map(safe).join('  ')).join('\n')
+  if (verb === 'list') return reply.grants.map(g => [g.id, g.state, g.title, g.site, g.once ? 'once' : g.expiresAt].map(safe).join('  ')).join('\n')
   if (verb === 'revoke') return reply.grant + ' revoked'
   return reply.entries.map(e => [e.seq, e.at, e.event, e.site, e.outcome ?? e.code ?? (e.fields ?? []).join('+'), e.caller].map(x => safe(x ?? '-')).join('  ')).join('\n')
     + (reply.intact ? '' : '\n! records were changed or removed')

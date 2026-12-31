@@ -777,6 +777,13 @@ export const messages = {
     'Let AI sessions sign in to {site} with “{name}” ({user}) for {days} days? Touch ID or your Mac password comes next.',
     'AI セッションが「{name}」（{user}）で {site} に {days} 日間サインインすることを許可しますか？次に Touch ID または Mac のパスワードが必要です。',
   ],
+  grantAskOnce: [
+    '允许 AI 会话用“{name}”（{user}）登录 {site}，只限一次？接下来需要触控 ID 或 Mac 登录密码。',
+    'Let AI sessions sign in to {site} with “{name}” ({user}), one time only? Touch ID or your Mac password comes next.',
+    'AI セッションが「{name}」（{user}）で {site} に一度だけサインインすることを許可しますか？次に Touch ID または Mac のパスワードが必要です。',
+  ],
+  grantOnce: ['只允许这一次', 'Only this once', '今回のみ許可する'],
+  grantOnceShort: ['只限一次', 'one time only', '一度だけ'],
   grantCaller: [
     '申请方自称：{caller}（未核实）',
     'Requested by: {caller} (not verified)',

@@ -1,6 +1,6 @@
-# 网站登录授权接口草案
+# 网站登录授权接口
 
-状态：草案，尚未实现。只用合成数据开发和验收。
+状态：代理、命令和 Mac App 里的确认窗口已写好，还没有发布，chrome-use 那边在做。发布条件满足前只用合成数据。
 
 所有者对一个条目和一个网站确认一次，到期前 chrome-use 可以在这个网站取用这个条目来登录。首版只支持 macOS 13+。
 
@@ -15,18 +15,20 @@
 
 ## 授权怎么存
 
-- 发放时只取出这一个条目的用户名、密码、动态码种子和网址，单独加密保存。不保存主密码和密码库密钥，别的条目不受影响。
-- 加密密钥放在 macOS 数据保护钥匙串，绑定 KeyTomo 的签名访问组，仅限本机，不同步。重启后登录过一次 Mac 就能用，之后锁屏也能用。
-- 默认 30 天，最长 90 天。每份授权每天最多取用 20 次。同一网站在一次任务里最多登录一次，由调用方带任务编号，代理按编号拒绝第二次，避免账号被锁。
+- 发放时只取出这一个条目的用户名、密码、动态码种子和网址，整份存进 macOS 数据保护钥匙串，每份授权一条。不保存主密码和密码库密钥，别的条目不受影响。
+- 这些钥匙串条目绑定 KeyTomo 的签名访问组，仅限本机，不同步。重启后登录过一次 Mac 就能用，之后锁屏也能用。
+- 默认 30 天，最长 90 天。每份授权每天最多取用 20 次。同一网站在一次任务里最多登录一次，由调用方带任务编号。
+- 编号是会话自己给的，所以另外按网站停：上一次取用没有回报登录成功，这个网站一小时内不再交付，换编号也一样。连续三次没成功，授权作废。本人重新确认后立即恢复。
+- 可以只给一次：用过后密码马上删除，只留这次登录要的动态码，最多 10 分钟。银行、付款和密码库的域名强制只给一次，名单写在 `macos/agent/Core.swift`，不会全。别的网站可以在确认窗口里选。
 - 2027-01-01 用合成数据在 macOS 27.0.1 验证：未签名程序、同团队签名但没有访问组的程序、`security` 命令都读不到，伪造权限的程序被系统终止，调试器无法附加。
-- 收回时删除对应密钥，下一次取用立即被拒绝。已经交给浏览器的值收不回来。
+- 收回时删除保存的密码和种子，下一次取用立即被拒绝。已经交给浏览器的值收不回来。
 - 在别的设备改了密码，本机授权不会自动更新。旧密码登录失败后，这份授权标为 `stale`，需要重新确认。首版不能从其他设备收回，只能在这台 Mac 上收回。
 
 ## 挡得住什么
 
 | 同一用户下的会话尝试 | 结果 |
 | --- | --- |
-| 读授权文件、复制到别的电脑 | 只有密文，拿不到密钥 |
+| 读磁盘上的文件、复制到别的电脑 | 授权在钥匙串里，不在普通文件里，条目仅限本机 |
 | 用 `security` 命令或自己写的程序读钥匙串 | 系统按签名拒绝 |
 | 冒充 chrome-use 连接代理 | 代理用系统提供的进程凭证核对签名团队和标识，不符即拒绝 |
 | 自己运行命令发放授权 | 只能弹出申请，没有本人的触控 ID 或 Mac 登录密码就不会生效 |
@@ -37,7 +39,7 @@
 - **会话能操作浏览器。** 密码填进网页后，能执行页面脚本的会话就可能读到它，也可能在正确的网站上改页面。需要 chrome-use 在填写后禁止读取密码框、截图和请求正文，直到离开登录页。会话若绕开 chrome-use 直接连浏览器调试端口，仍然可能读到。
 - 会话在授权有效期内可以登录这个网站，登录后能做的事不受 KeyTomo 限制。
 - 知道 Mac 登录密码的人，以及取得管理员权限的程序。
-- **存有本团队开发者签名证书的 Mac。** 能使用这张证书的会话可以签出一个同权限的程序，读到授权密钥，也能冒充 chrome-use。只影响维护者自己的开发机，普通用户的电脑没有这张证书。
+- **存有本团队开发者签名证书的 Mac。** 能使用这张证书的会话可以签出一个同权限的程序，读到授权内容，也能冒充 chrome-use。只影响维护者自己的开发机，普通用户的电脑没有这张证书。
 - Linux 和 Windows 没有同等的按程序签名隔离方式，首版不提供无人值守授权。
 
 所以能承诺的是“正常流程里密码不经过 AI”，不能承诺“恶意会话一定拿不到”。
@@ -50,6 +52,7 @@
 keytomo status
 keytomo accounts --site https://github.com
 keytomo grant request --site https://github.com --item <UUID> --days 30
+keytomo grant request --site https://github.com --item <UUID> --once
 keytomo grant wait <REQUEST_ID> --timeout 120
 keytomo grant list
 keytomo grant revoke <GRANT_ID>
@@ -70,11 +73,11 @@ state 取值为 `not_setup`、`locked`、`ready`、`unreachable`。没有安装�
 
 密码库锁着时 scope 为 `granted`，只列已授权的条目。解锁时为 `vault`，列出该网站的全部条目。
 
-grant list 每行含 id、item、title、site、createdAt、expiresAt、state（active、expired、revoked、stale）和 usedToday。grant log 每行含 seq、at、grant、site、item、fields、caller、outcome。caller 是会话自己报的名字，未经核实。
+grant list 每行含 id、item、title、site、createdAt、expiresAt、state（active、expired、revoked、stale）、usedToday、once 和 totp。grant log 每行含 seq、at、grant、site、item、fields、caller、outcome。caller 是会话自己报的名字，未经核实。
 
 ## 取用接口
 
-chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一个 JSON。双方互相核对签名。
+chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一个 JSON。代理核对连接方的签名。KeyTomo.app 发送密码前也会核对代理的签名。
 
 ```json
 {"v":1,"op":"fill","requestId":"<UUID>","site":"https://github.com","frame":"https://github.com","item":"<UUID>","fields":["username","password"],"task":"<UUID>","caller":"会话名"}
@@ -104,7 +107,7 @@ chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一
 | 23 | stale | 密码可能已改，需要重新确认 |
 | 24 | site_mismatch | 网站与授权不一致 |
 | 25 | caller_denied | 调用方签名不符 |
-| 26 | rate_limited | 超过当天次数，或这次任务已在该网站登录过 |
+| 26 | rate_limited | 超过当天次数，这次任务已在该网站登录过，或上一次登录没有确认成功 |
 | 30 | canceled | 本人取消或确认超时 |
 | 40 | unsupported | 当前系统或条目不支持 |
 | 1 | internal | 其他错误 |
@@ -114,5 +117,7 @@ chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一
 1. `auth login` 增加 `--keytomo`，沿用 `--item`、`--totp`、`--no-submit`。密码管理器配置增加 `keytomo`。
 2. 由已签名的 chrome-use 进程直接连接上面的套接字，不经过子进程环境变量。同一用户的其他进程有可能读到环境变量。
 3. site 和 frame 从浏览器读取，不接受命令行传入。浏览器忽略证书错误、改写了域名解析或挂了会话指定的代理时，拒绝取用。
-4. 填写后到离开登录页之前，拒绝读取密码框的值、页面脚本执行、截图、请求正文和 HAR 记录。
-5. 错误码原样放进现有的 needs / next 输出，登录被拒后不重试，并回报 outcome。
+4. 密码还在页面上时，拒绝读取密码框的值、执行页面脚本和导出 HAR，页面显示明文时拒绝截图。请求正文不记录，直到登录页被替换。
+5. 填写前，如果这个会话在页面里跑过脚本，先重新打开登录页。会话改写过网络响应或加过启动脚本时拒绝取用。
+6. 已登录又要求输入密码的页面（二次确认、改密码、安全设置）不取用。只能按网址和表单判断，会有漏。
+7. 错误码原样放进现有的 needs / next 输出，登录被拒后不重试，并回报 outcome。

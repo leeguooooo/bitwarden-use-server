@@ -14,7 +14,8 @@ enum Caller: Equatable { case anyone, app, browser }
 
 struct Secrets: Codable { var username: String; var password: String; var totp: String? }
 
-struct Fill: Codable { var request: String; var task: String; var at: Double; var codes: Int; var done: Bool }
+struct Fill: Codable { var request: String; var task: String; var at: Double; var codes: Int; var done: Bool
+  var result: String? }
 
 struct Grant: Codable {
   var id: String
@@ -27,11 +28,13 @@ struct Grant: Codable {
   var state: String  // active, stale, revoked
   var secrets: Secrets?
   var fills: [Fill]
+  var once: Bool? = nil  // good for one sign-in
 }
 
 struct Pending {
   var id: String; var site: String; var frames: [String]; var item: String; var days: Int
   var caller: String; var at: Double; var outcome: String?; var grant: String?; var deciding = false
+  var once = false
 }
 
 struct Account: Codable {
@@ -52,6 +55,27 @@ let maxPerDay = 20
 let pendingSeconds = 300.0
 let codeSeconds = 600.0
 let maxCodes = 3
+let holdSeconds = 3600.0
+
+/// Money and password vaults: never a standing grant, whatever was asked for.
+/// The list cannot be complete; the owner can choose "once" for any site.
+let onceDomains: Set<String> = [
+  "paypal.com", "stripe.com", "wise.com", "revolut.com", "payoneer.com", "alipay.com", "tenpay.com", "95516.com",
+  "unionpay.com", "paypay.ne.jp", "icbc.com.cn", "ccb.com", "boc.cn", "bankofchina.com", "abchina.com",
+  "bankcomm.com", "cmbchina.com", "psbc.com", "citicbank.com", "cebbank.com", "cib.com.cn", "cmbc.com.cn",
+  "spdb.com.cn", "pingan.com", "hxb.com.cn", "hsbc.com", "hsbc.com.hk", "hangseng.com", "chase.com",
+  "bankofamerica.com", "wellsfargo.com", "citi.com", "capitalone.com", "americanexpress.com", "schwab.com",
+  "fidelity.com", "interactivebrokers.com", "smbc.co.jp", "smbc-card.com", "mufg.jp", "mizuhobank.co.jp",
+  "rakuten-bank.co.jp", "japanpost.jp", "sbisec.co.jp", "netbk.co.jp", "resonabank.co.jp", "coinbase.com",
+  "binance.com", "kraken.com", "okx.com", "bitwarden.com", "bitwarden.eu", "1password.com", "1password.eu",
+  "1password.ca", "lastpass.com", "dashlane.com", "keepersecurity.com", "keepersecurity.eu",
+]
+
+func onceOnly(_ site: String) -> Bool {
+  guard let host = URLComponents(string: site)?.host else { return true }
+  let parts = host.split(separator: ".")
+  return parts.last == "bank" || parts.indices.contains { onceDomains.contains(parts[$0...].joined(separator: ".")) }
+}
 
 func iso(_ t: Double) -> String { ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: t)) }
 
@@ -293,6 +317,7 @@ final class Core {
     let site = try site(m, "site"), item = try uuid(m, "item")
     let days = m["days"] as? Int ?? 30
     guard (1...maxDays).contains(days) else { throw Fail("bad_request", "days must be 1 to \(maxDays).") }
+    let once = m["once"] as? Bool == true || onceOnly(site)
     var frames = [site]
     if let extra = m["frame"] as? String {
       guard let o = origin(extra) else { throw Fail("bad_request", "frame must be an https address without a path.") }
@@ -302,12 +327,12 @@ final class Core {
     if appState == "not_setup" { lock.unlock(); throw Fail("not_setup", "Open KeyTomo and connect a vault first.") }
     pending = pending.filter { $0.value.at > now() - 3600 }
     let open = pending.values.filter { $0.outcome == nil && $0.at > now() - pendingSeconds }
-    if let same = open.first(where: { $0.site == site && $0.item == item && $0.days == days && $0.frames == frames }) {
+    if let same = open.first(where: { $0.site == site && $0.item == item && $0.days == days && $0.once == once && $0.frames == frames }) {
       lock.unlock(); wake(); return ["requestId": same.id]
     }
     guard open.count < 3 else { lock.unlock(); throw Fail("rate_limited", "Three requests are already waiting for the owner.") }
     let id = UUID().uuidString.lowercased()
-    pending[id] = Pending(id: id, site: site, frames: frames, item: item, days: days, caller: clean(m["caller"] as? String ?? ""), at: now())
+    pending[id] = Pending(id: id, site: site, frames: frames, item: item, days: days, caller: clean(m["caller"] as? String ?? ""), at: now(), once: once)
     lock.unlock()
     wake()
     return ["requestId": id]
@@ -333,7 +358,8 @@ final class Core {
     lock.lock(); defer { lock.unlock() }
     return ["grants": grants.values.sorted { $0.createdAt < $1.createdAt }.map {
       ["id": $0.id, "item": $0.item, "title": $0.title, "site": $0.site, "frames": $0.frames, "createdAt": iso($0.createdAt),
-       "expiresAt": iso($0.expiresAt), "state": state($0), "usedToday": today($0)] as [String: Any]
+       "expiresAt": iso($0.expiresAt), "state": state($0), "usedToday": today($0),
+       "once": $0.once == true, "totp": $0.secrets?.totp != nil] as [String: Any]
     }]
   }
 
@@ -369,7 +395,7 @@ final class Core {
     lock.lock(); defer { lock.unlock() }
     return ["requests": pending.values.filter { $0.outcome == nil && !$0.deciding && $0.at > now() - pendingSeconds }
       .sorted { $0.at < $1.at }.map {
-        ["requestId": $0.id, "site": $0.site, "frames": $0.frames, "item": $0.item, "days": $0.days, "caller": $0.caller]
+        ["requestId": $0.id, "site": $0.site, "frames": $0.frames, "item": $0.item, "days": $0.days, "caller": $0.caller, "once": $0.once]
       }]
   }
 
@@ -394,20 +420,23 @@ final class Core {
     guard var p = pending[id], p.outcome == nil, !p.deciding, p.at > now() - pendingSeconds else {
       lock.unlock(); throw Fail("canceled", "This request has ended.")
     }
+    // The owner may narrow a request, never widen it.
+    if m["once"] as? Bool == true { p.once = true }
+    if p.once { p.days = 1 }
     p.deciding = true; pending[id] = p
     lock.unlock()
 
     let places = p.frames.joined(separator: ", ")
-    let yes = person.confirm(String(format: L.confirm, clean(username), places, p.days))
+    let yes = person.confirm(p.once ? String(format: L.confirmOnce, clean(username), places) : String(format: L.confirm, clean(username), places, p.days))
 
     lock.lock(); defer { lock.unlock() }
     pending[id]!.deciding = false
     guard yes, pending[id]!.outcome == nil else { pending[id]!.outcome = "denied"; throw Fail("canceled", "Not confirmed.") }
     let grant = Grant(id: UUID().uuidString.lowercased(), item: p.item, title: title, site: p.site, frames: p.frames,
       createdAt: now(), expiresAt: now() + Double(p.days) * 86400, state: "active",
-      secrets: Secrets(username: username, password: password, totp: seed), fills: [])
+      secrets: Secrets(username: username, password: password, totp: seed), fills: [], once: p.once)
     // Recorded first: no grant exists without its line in the log.
-    try log.add(now(), ["event": "grant", "grant": grant.id, "site": grant.site, "item": grant.item, "days": p.days, "caller": p.caller])
+    try log.add(now(), ["event": "grant", "grant": grant.id, "site": grant.site, "item": grant.item, "days": p.days, "once": p.once, "caller": p.caller])
     try store.save(grant)
     grants[grant.id] = grant
     for var old in grants.values where old.id != grant.id && old.item == p.item && old.site == p.site && old.secrets != nil {
@@ -461,10 +490,26 @@ final class Core {
       // One password per task and site, whichever account it is for.
       let used = grants.values.contains { $0.site == site && $0.fills.contains { $0.task == task && $0.at > now() - 86400 } }
       if used { try refuse("rate_limited", "This task already signed in to this site once.", g) }
+      // By site, not by task: the caller picks the task number.
+      let last = grants.values.filter { $0.site == site }.flatMap { $0.fills }.max { $0.at < $1.at }
+      if let last, last.result != "signed_in", last.at > now() - holdSeconds, last.at > g.createdAt {
+        try refuse("rate_limited", "The last sign-in on this site was not confirmed. Try again after \(iso(last.at + holdSeconds)), or let the owner confirm again.", g)
+      }
+      if g.fills.count >= 3, g.fills.suffix(3).allSatisfy({ $0.result != "signed_in" }) {
+        g.state = "stale"; g.secrets = nil
+        try store.save(g)
+        try refuse("stale", "Three sign-ins in a row were not confirmed. The owner has to confirm again.", g)
+      }
+      if g.once == true, !g.fills.isEmpty { try refuse("expired", "This was allowed for one sign-in and has been used.", g) }
       guard g.fills.count < maxPerDay else { try refuse("rate_limited", "The daily limit was reached.", g) }
       g.fills.append(Fill(request: request, task: task, at: now(), codes: 0, done: false))
       if fields.contains("username") { out["username"] = secrets.username }
       if fields.contains("password") { out["password"] = secrets.password }
+      if g.once == true {
+        // Only the code for this same sign-in is left.
+        g.secrets!.password = ""
+        g.expiresAt = min(g.expiresAt, now() + codeSeconds)
+      }
     }
     // Counted and recorded before anything leaves.
     try store.save(g)
@@ -481,6 +526,8 @@ final class Core {
       let i = g.fills.firstIndex(where: { $0.request == request }) else { throw Fail("no_grant", "No such sign-in.") }
     if !g.fills[i].done {
       g.fills[i].done = true
+      g.fills[i].result = result
+      if g.once == true { g.secrets = nil; g.expiresAt = min(g.expiresAt, now()) }
       if result == "rejected" && g.state == "active" { g.state = "stale"; g.secrets = nil }
       grants[g.id] = g
       try store.save(g)
@@ -496,5 +543,10 @@ enum L {
     if language.hasPrefix("zh") { return "允许 AI 会话在你不在时用 %@ 登录 %@，有效 %d 天" }
     if language.hasPrefix("ja") { return "不在時に AI セッションが %@ で %@ にサインインすることを %d 日間許可" }
     return "let AI sessions sign in as %@ on %@ while you are away, for %d days"
+  }
+  static var confirmOnce: String {
+    if language.hasPrefix("zh") { return "允许 AI 会话用 %@ 登录 %@，只限一次" }
+    if language.hasPrefix("ja") { return "AI セッションが %@ で %@ に一度だけサインインすることを許可" }
+    return "let AI sessions sign in as %@ on %@, one time only"
   }
 }

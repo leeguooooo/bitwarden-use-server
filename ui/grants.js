@@ -59,18 +59,21 @@ export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) 
     let answered = false
     const places = request.frames.join(', ')
     const detail = problem ? t(problem, { site: request.site })
-      : t('grantAsk', { name: item.name, user: item.login.username, site: places, days: request.days })
+      : t(request.once ? 'grantAskOnce' : 'grantAsk', { name: item.name, user: item.login.username, site: places, days: request.days })
         + (request.caller ? '\n' + t('grantCaller', { caller: request.caller }) : '')
     ask(t('grantTitle'), detail, async event => {
       answered = true
+      const once = request.once || $('grantOnce').checked
       if (!event?.isTrusted || getVault() !== active) return refuse()
       // The agent asks for Touch ID or the Mac password now. Without it nothing is stored.
       try {
-        await tell('approve', values)
+        await tell('approve', { ...values, once })
         say(t('grantDone'))
       } catch (e) { say(t(e.code === 'canceled' ? 'grantCanceled' : 'grantFailed')) }
     })
     if (problem) $('yes').hidden = true
+    $('grantOnce').checked = false
+    $('grantOnceLabel').hidden = !!problem || request.once
     $('confirm').addEventListener('close', () => setTimeout(() => { shown = null; if (!answered) void refuse() }), { once: true })
   }
   async function poll() {
@@ -96,7 +99,7 @@ export function setupGrants({ $, getVault, getItems, el, button, say, ask, t }) 
       if (row.state === 'revoked') continue
       const card = el('section', null, 'historyRow')
       card.append(el('h3', row.title), el('p', row.site),
-        el('p', t('grantState_' + row.state) + ' · ' + t('grantUntil', { date: row.expiresAt.slice(0, 10) })))
+        el('p', t('grantState_' + row.state) + ' · ' + (row.once ? t('grantOnceShort') : t('grantUntil', { date: row.expiresAt.slice(0, 10) }))))
       card.append(button(t('grantRevoke'), async () => {
         await tell('revoke', { grant: row.id })
         await show()

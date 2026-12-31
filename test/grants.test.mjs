@@ -15,6 +15,7 @@ const id = () => crypto.randomUUID()
 test('command lines become exact messages', () => {
   assert.deepEqual(grantMessage('accounts', ['--site', site + '/', '--json']), { v: 1, op: 'accounts', site })
   assert.deepEqual(grantMessage('grant', ['request', '--site', site, '--item', item, '--days', '7']), { v: 1, op: 'request', site, item, days: 7 })
+  assert.deepEqual(grantMessage('grant', ['request', '--once', '--site', site, '--item', item]), { v: 1, op: 'request', site, item, once: true })
   for (const args of [['request', '--site', site], ['request', '--site', 'http://login.example.org', '--item', item],
     ['request', '--site', site + '/path', '--item', item], ['request', '--site', site, '--item', 'GitHub'], ['revoke'], ['revoke', 'x'],
     ['approve', id()], ['fill'], ['list', 'extra'], ['log', '--after', '-1'], ['list', '--site', site]])
@@ -62,7 +63,12 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
     const { requestId } = await anyone('request', { site, item, caller: 'session', ...values })
     return (await app('approve', { requestId, ...secrets, ...extra })).grant
   }
-  const fill = (values = {}) => browser('fill', { requestId: id(), task: id(), site, frame: site, item, fields: ['username', 'password'], caller: 's', ...values })
+  const fill = async (values = {}, result = 'signed_in') => {
+    const message = { requestId: id(), task: id(), site, frame: site, item, fields: ['username', 'password'], caller: 's', ...values }
+    const got = await browser('fill', message)
+    if (result && message.fields.includes('password')) await browser('outcome', { requestId: message.requestId, result })
+    return got
+  }
 
   assert.equal(statSync(folder).mode & 0o777, 0o700)
   assert.equal(statSync(join(folder, 'agent.sock')).mode & 0o777, 0o600)
@@ -123,13 +129,15 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
   await t.test('codes only after the password, never the seed', async () => {
     const task = id()
     await assert.rejects(fill({ task, fields: ['totp'] }), code('bad_request'))
-    await fill({ task })
+    const requestId = id()
+    await fill({ task, requestId }, null)
     const got = await fill({ task, fields: ['totp'] })
     const wanted = [0, -30_000].map(async shift => (await totp(secrets.totp, Date.now() + shift)).code)
     assert.ok((await Promise.all(wanted)).includes(got.values.totp))
     assert.deepEqual(Object.keys(got.values).sort(), ['expiresAt', 'totp'])
     await fill({ task, fields: ['totp'] }); await fill({ task, fields: ['totp'] })
     await assert.rejects(fill({ task, fields: ['totp'] }), code('rate_limited'))
+    await browser('outcome', { requestId, result: 'signed_in' })
   })
 
   await t.test('one sign-in per task and a daily limit', async () => {
@@ -153,10 +161,58 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
 
   await t.test('a rejected password stops further tries and is dropped', async () => {
     const requestId = id()
-    await fill({ requestId })
+    await fill({ requestId }, null)
     assert.equal((await browser('outcome', { requestId, result: 'rejected' })).state, 'stale')
     await assert.rejects(fill(), code('stale'))
     assert.ok(!readFileSync(join(home, 'store.json'), 'utf8').includes('synthetic-pass-1'))
+    grant = await issue()
+  })
+
+  await t.test('an unconfirmed sign-in stops the site, whatever the task', async () => {
+    // A site of its own: the clock is moved forward here.
+    const held = 'https://hold.example.org', on = { site: held, frame: held }
+    const late = seconds => writeFileSync(join(home, 'shift'), String(seconds))
+    const mine = await issue({ site: held })
+    await fill(on, 'unknown')
+    await assert.rejects(fill(on), code('rate_limited'))
+    await fill()
+    late(3700)
+    await fill(on, null)
+    late(7400)
+    await fill(on, 'unknown')
+    late(11100)
+    await assert.rejects(fill(on), code('stale'))
+    assert.equal((await anyone('list')).grants.find(g => g.id === mine).state, 'stale')
+    late(11200)
+    await issue({ site: held })
+    await fill(on, 'unknown')
+    late(11300)
+    const last = await issue({ site: held })
+    await fill(on)
+    await anyone('revoke', { grant: last })
+    rmSync(join(home, 'shift'))
+  })
+
+  await t.test('a one-time grant is good for one sign-in and its code', async () => {
+    grant = await issue({ once: true })
+    assert.match(output, /CONFIRM .*(one time only|只限一次|一度だけ)/)
+    const task = id(), requestId = id()
+    await fill({ task, requestId }, null)
+    assert.ok(!readFileSync(join(home, 'store.json'), 'utf8').includes('synthetic-pass-1'))
+    assert.match((await fill({ task, fields: ['totp'] })).values.totp, /^\d{6}$/)
+    await browser('outcome', { requestId, result: 'signed_in' })
+    await assert.rejects(fill(), code('expired'))
+    // Banks and vaults get nothing else, however the request is worded.
+    for (const bank of ['https://www.paypal.com', 'https://vault.bitwarden.com', 'https://my.example.bank']) {
+      await anyone('request', { site: bank, item, days: 90 })
+      const asked = (await app('pending')).requests.find(r => r.site === bank)
+      assert.equal(asked.once, true)
+      await app('deny', { requestId: asked.requestId })
+    }
+    await anyone('request', { site: 'https://notpaypal.com', item })
+    const plain = (await app('pending')).requests.find(r => r.site === 'https://notpaypal.com')
+    assert.equal(plain.once, false)
+    await app('deny', { requestId: plain.requestId })
     grant = await issue()
   })
 

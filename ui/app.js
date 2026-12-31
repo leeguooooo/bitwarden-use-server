@@ -186,6 +186,7 @@ function ask(title, detail, action) {
     $('yes').hidden = false
     $('folders').onchange = null
     $('mapLabel').hidden = true
+    $('grantOnceLabel').hidden = true
     $('folders').checked = false
   }
   $('confirm').showModal()

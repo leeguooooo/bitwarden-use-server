@@ -159,7 +159,7 @@ function help() {
   console.log(t('shelfHelp'))
   console.log(generateHelp(t))
   console.log('  status [--json] | accounts --site <https://…> [--json]')
-  console.log('  grant request --site <https://…> --item <UUID> [--days 30] [--frame <https://…>] [--caller NAME]')
+  console.log('  grant request --site <https://…> --item <UUID> [--days 30 | --once] [--frame <https://…>] [--caller NAME]')
   console.log('  grant wait <REQUEST_ID> [--timeout 120] | grant list | grant revoke <ID> | grant log [--after N]')
   console.log('  sessions | revoke-session <ID>')
   console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N | --failures] [--json]')
