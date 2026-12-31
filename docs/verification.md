@@ -4,7 +4,9 @@
 
 [提交 5e0c4a2](https://github.com/leeguooooo/bitwarden-use-server/tree/5e0c4a2cbf49ca44ef909468af7b5f5570cb66e3) 在隔离的远端 macOS 目录通过 394 项 Node 测试，零跳过。合成库覆盖同名文件夹、原文件夹改名、移回未分类、取消、确认时删除、指定错误 ID 和仅还原内容。测试保留当前附件并核对解密结果。
 
-Chrome 通过 `node test/version-browser.mjs` 核对原文件夹名称按文本展示、确认界面包含 ID、保存后重新读取名称和位置。原有终端、扩展构建与弹窗、浏览器安全设置、多语言和恢复提醒回归通过。初次运行 D1 脚本时临时目录未安装 Wrangler，未进入 D1 断言。尚未在原生安装包、常驻服务或商店版本上验收此功能。
+Chrome 通过 `node test/version-browser.mjs` 核对原文件夹名称按文本展示、确认界面包含 ID、保存后重新读取名称和位置。原有终端、扩展构建与弹窗、浏览器安全设置、多语言和恢复提醒回归通过。初次运行 D1 脚本时临时目录未安装 Wrangler，未进入 D1 断言。
+
+补装 Wrangler 4.151.3 后，[D1 联调](https://github.com/leeguooooo/bitwarden-use-server/tree/9df9236a2c26817e27e768081623a316839e8519)通过。测试条目移到未分类，再恢复到原文件夹，重新下载当前附件并解密核对内容。[终端用例](https://github.com/leeguooooo/bitwarden-use-server/tree/2307cbf71afea715daadc047d7359c5896f32acf)通过，隔离伪终端完成版本选择、原位置确认、恢复及再次添加关联。尚未在原生安装包、常驻服务或商店版本上验收此功能。
 
 ## 邮箱验证分享 · 2026-12-31
 
