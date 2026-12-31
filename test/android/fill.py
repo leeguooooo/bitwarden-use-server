@@ -111,11 +111,12 @@ def focus_field(key):
             return
         matches = [n for n in fields if by_id(key)(n)]
         assert any(owned(n) and n.get('class')=='android.webkit.WebView' for n in nodes)
-        if len(matches)==1 and attempt==0:
+        if len(matches)==1 and attempt%2==0:
             tap(matches[0])
         else:
             adb('shell','input','keyevent','TAB')
             time.sleep(.35)
+    print('Fields and focus',[(n.get('resource-id'),n.get('focused'),n.get('bounds')) for n in fields])
     raise AssertionError('Could not confirm focus on '+key)
 
 for key in ('server','email','pass'):

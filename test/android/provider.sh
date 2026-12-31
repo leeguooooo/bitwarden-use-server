@@ -71,7 +71,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
   # the workflow, but cannot suppress diagnostics for the other field type.
   failed=0
   modes=(password)
-  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes=(code password); fi
+  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes=(code password code); fi
   for mode in "${modes[@]}"; do
     intent=()
     args=()
@@ -91,7 +91,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -Bu "$here/fill.py" "$hash" "${args[@]}"; then
       failed=1
       # Did the picker close at once, on a timeout, or after delivering a result?
-      adb shell date '+device clock %m-%d %H:%M:%S'
+      adb shell "date '+device clock %m-%d %H:%M:%S'" || true
       adb logcat -d -b events -v time | grep -E 'wm_(finish_activity|on_(paused|resumed|stop|destroy|activity_result|top_resumed)[a-z_]*|pause_activity|set_resumed_activity)' | grep -E 'keytomotest|bwupreview|dev.keytomo' | cut -c1-220 | tail -40 || true
       adb logcat -d -v time | grep -E 'Autofill|AutoFill' | grep -E 'setAuthenticationResult|uthentication|autoFill\(|autofill\(|Ignoring|onFillRequest|requestNewFillResponse|removeSelf|destroy' | cut -c1-260 | tail -40 || true
       adb logcat -d -v time | grep -E 'FATAL|AndroidRuntime|Render process|ANR in' | cut -c1-200 | tail -10 || true
