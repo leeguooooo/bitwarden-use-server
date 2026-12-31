@@ -12,13 +12,17 @@ assert os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT')
 assert os.environ['ANDROID_SERIAL'].startswith('emulator-')
 one_time = sys.argv[2:]==['--code']
 raw = os.environ.pop('KEYTOMO_ANDROID_FIXTURE','')
-parts = re.fullmatch(r'([a-f0-9]{16}):([0-9]{13}):([a-f0-9]{36})',raw)
-if not parts or not 0 < int(parts[2])-int(time.time()*1000) <= 3600000:
-    raise SystemExit('Expired or missing synthetic fixture')
-fixture = dict(email='ci-'+parts[1]+'@example.org',server='https://bwu-'+parts[1]+'.leeguooooo.workers.dev',**{'pass':parts[3]})
-if fixture['server'] != os.environ.get('FIXTURE_URL'):
-    raise SystemExit('Unexpected fixture origin')
-del raw, parts
+if os.environ.get('TARGET') == 'provider':
+    assert not raw and not os.environ.get('FIXTURE_URL')
+    fixture = dict(email='tester@example.invalid', server='https://probe.invalid', **{'pass':'synthetic'})
+else:
+    parts = re.fullmatch(r'([a-f0-9]{16}):([0-9]{13}):([a-f0-9]{36})',raw)
+    if not parts or not 0 < int(parts[2])-int(time.time()*1000) <= 3600000:
+        raise SystemExit('Expired or missing synthetic fixture')
+    fixture = dict(email='ci-'+parts[1]+'@example.org',server='https://bwu-'+parts[1]+'.leeguooooo.workers.dev',**{'pass':parts[3]})
+    if fixture['server'] != os.environ.get('FIXTURE_URL'):
+        raise SystemExit('Unexpected fixture origin')
+    del raw, parts
 target='org.example.keytomotest'
 picker='com.leeguooooo.bwupreview'
 def adb(*args):

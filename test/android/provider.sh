@@ -58,10 +58,12 @@ if ! python3 "$here/picker.py" "$hash"; then
   exit 1
 fi
 
-if [[ "${TARGET:-}" == fill ]]; then
+if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
   adb shell cmd autofill set log_level off
   umask 077
-  KEYTOMO_ANDROID_FIXTURE="$fixture_account" node "$here/fixture.mjs" "$hash"
+  if [[ "$TARGET" == fill ]]; then
+    KEYTOMO_ANDROID_FIXTURE="$fixture_account" node "$here/fixture.mjs" "$hash"
+  fi
   adb shell am force-stop org.example.keytomotest
   adb shell wm density 320
   # Wait for the new display configuration before creating a fresh target activity.
