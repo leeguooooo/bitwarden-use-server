@@ -55,7 +55,12 @@ async function choose(accounts) {
 // this deployment's public marker on consecutive requests before reporting it.
 export async function probe(origin, deployment, { request = fetch, wait = sleep, now = () => performance.now() } = {}) {
   if (!/^[a-f0-9]{32}$/.test(deployment)) throw new DeployError(t('cfProbe'))
-  const deadline = now() + 120_000
+  const started = now()
+  const deadline = started + 120_000
+  // A fresh workers.dev host previously accepted setup and login, then
+  // intermittently returned 404. Space the two checks across a settling
+  // interval, within the same overall deadline. Do not delay existing vaults.
+  const freshCheckAt = new URL(origin).hostname.endsWith('.workers.dev') ? started + 60_000 : started
   const timeout = () => {
     const remaining = Math.ceil(deadline - now())
     if (remaining <= 0) throw new DeployError(t('cfProbe'))
@@ -103,7 +108,8 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep,
     } catch {}
     if (current !== undefined && current === previous && now() < deadline) return current
     previous = previous !== undefined && previous !== current ? undefined : current
-    const pause = current === undefined ? Math.min(1000 * 2 ** attempt, 5000) : 1000
+    const pause = current === undefined ? Math.min(1000 * 2 ** attempt, 5000) :
+      current ? Math.max(1000, Math.ceil(freshCheckAt - now())) : 1000
     if (attempt === 31 || now() + pause >= deadline) break
     await wait(pause)
   }

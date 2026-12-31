@@ -395,3 +395,38 @@ test('a generic error or stale deployment on the token path cannot confirm first
     await assert.rejects(probe(origin,deployment,{request,wait:async()=>{}}))
   }
 })
+
+test('new workers.dev vault checks again after propagation, retries only reads, and keeps upgrade latency short',async()=>{
+  const origin='https://bwu-0011223344556677.example.workers.dev', marker='c'.repeat(32)
+  for (const fresh of [true,false]){
+    let elapsed=0, failOnce=fresh
+    const tokenChecks=[], infoChecks=[]
+    const request=async(url,opts)=>{
+      assert.equal(opts.method??'GET','GET')
+      if(url.endsWith('/info')){
+        infoChecks.push(elapsed)
+        return Response.json({protocol:1,registration:fresh,deployment:marker})
+      }
+      const headers={'x-keytomo-deployment':marker}
+      if (url.endsWith('/token')) {
+        tokenChecks.push(elapsed)
+        if (elapsed>=60000 && failOnce) {
+          failOnce=false
+          return new Response(null,{status:404})
+        }
+        return Response.json({error:'invalid_grant'},{status:400,headers})
+      }
+      return new Response(null,{status:401,headers})
+    }
+    const result=await probe(origin,marker,{request,wait:async ms=>{elapsed+=ms},now:()=>elapsed})
+    assert.equal(result,fresh)
+    assert.ok(elapsed<120000)
+    if (fresh){
+      assert.deepEqual(tokenChecks,[0,60000,62000,63000])
+      assert.deepEqual(infoChecks,tokenChecks)
+    } else {
+      assert.deepEqual(tokenChecks,[])
+      assert.deepEqual(infoChecks,[0,1000])
+    }
+  }
+})
