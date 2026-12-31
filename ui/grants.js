@@ -113,9 +113,14 @@ export function setupGrants({ $, getVault, getItems, getAccount, el, button, say
     if (!active || !supported()) return
     try {
       const { requests } = await tell('pending')
-      if (getVault() === active && requests.length && !shown && !document.querySelector('dialog[open]')) {
-        shown = requests[0].requestId
-        decide(requests[0])
+      if (getVault() === active) {
+        // Answered on the phone meanwhile, or over: nothing left to ask here.
+        if (shown && $('confirm').open && !requests.some(request => request.requestId === shown && !request.chosen)) $('confirm').close()
+        const next = requests.find(request => request.chosen) ?? requests[0]
+        if (next && !shown && (next.chosen || !document.querySelector('dialog[open]'))) {
+          shown = next.requestId
+          decide(next)
+        }
       }
     } catch { /* Not turned on, or not this Mac. */ }
     if (getVault() === active) timer = setTimeout(poll, 2000)
