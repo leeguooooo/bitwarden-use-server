@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## iOS 密码、验证码与通行密钥 · 2026-12-31
+
+[提交 e46cce8](https://github.com/leeguooooo/bitwarden-use-server/tree/e46cce8258f9e922ffbee9fad12b1cfc8e852608) 在隔离的 macOS ARM64 目录用 Xcode 27.2、iOS Simulator SDK 27.2 执行 `node test/ios-native.mjs`。首先用 clang 对 iOS 扩展源码做语法检查，再用 macOS SDK 编译和运行合成数据测试。通过的范围包括原库解密、网址与权限筛选、取消后不再返回凭据、密码与验证码请求隔离、SHA-1/256/512 三组公开验证码样例、过期时间及七个时间边界条件。另有 5 项配置和源码检查通过。
+
+本机 5 项分发检查测试通过。用 1.0（5）归档中的扩展配置复核，新版校验能识别缺失的验证码能力。此轮没有编译或安装完整 iOS 应用，没有签名、上传 TestFlight 或在 iPhone、iPad 系统选择器中验证。
+
 ## 离线新建与原库校验 · 2026-12-31
 
 [开发分支 996cc91](https://github.com/leeguooooo/bitwarden-use-server/tree/996cc91c34904647370a1df8859ab5ba7475f946) 使用本机内存 SQLite 和合成账号分批验证了新建、断网时继续编辑、空库、禁止自动提交、回包丢失和四次并发请求复用同一回执。强制插入失败不会留下回执；永久删除后重试不会重建，注销清理回执。相同邮箱和主密码重建的库不能接收旧草稿。缺少回执表时保留草稿，不改用普通创建接口。该功能尚未部署到官网服务或纳入 0.5.0 草稿。
