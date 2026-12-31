@@ -144,6 +144,14 @@ async function route(req, env, { origin, pathname: p, searchParams }, ctx) {
       return memberTasksRoute(db,match[1],m,p,req.headers.get('if-match'))
     return memberTeam(db,match[1],m,p,req.headers.get('if-match'))
   }
+  const bound=p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim-bound$/)
+  if (bound) {
+    const proof=/^Share ([A-Za-z0-9_-]{43})$/.exec(req.headers.get('authorization') || '')
+    if (!proof || m!=='POST' || searchParams.size ||
+        (req.headers.has('origin') && req.headers.get('origin')!==origin)) throw 404
+    try { if (await body(req,0)) throw 404 } catch { throw 404 }
+    return claimShare(db,bound[1],proof[1])
+  }
   const claim = p.match(/^\/v1\/shares\/([a-f0-9]{64})\/claim$/)
   if (p.startsWith('/v1/shares/') && p.endsWith('/claim') && !claim) throw 404
   if (claim) {

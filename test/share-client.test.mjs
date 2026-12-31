@@ -44,3 +44,15 @@ test('anonymous one-view claim is atomic and never stores the fragment or plaint
   assert.deepEqual(await openShare(origin,secret,data.ciphertext),fields)
   assert.deepEqual((await v.request('/v1/shares')).data,[])
 })
+
+test('browser-bound one-view shares require the matching local key and cannot downgrade to a public claim',async t=>{
+  const {verifyBoundShares}=await import('./share-bound.mjs')
+  const {server,db,env}=fixture()
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  const v=new Vault('http://127.0.0.1:'+server.address().port,null)
+  t.after(async()=>{await v.lock();server.close();db.close()})
+  const email='bound@example.invalid',password=crypto.randomUUID()
+  await v.setup(email,password,env.SETUP)
+  await v.unlock(email,password)
+  await verifyBoundShares(v)
+})

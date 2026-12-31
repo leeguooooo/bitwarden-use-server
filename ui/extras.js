@@ -1,7 +1,7 @@
 import {activityLabels,denialCount} from './activity.js'
 import { structure } from './fields.js'
 import { teamTitle, setupTeam } from './team-manager.js'
-import { sealShare } from './share.js'
+import { prepareShare, checkReceiver } from './share.js'
 import { duplicateItem } from './backup.js'
 import { locale, t } from './i18n.js'
 
@@ -568,7 +568,8 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     if (!data.length) main.append(element('p', labels.emptyShelf))
     for (const share of data) {
       if (!/^[a-f0-9]{64}$/.test(share.id)) continue
-      const tag = '#' + share.id.slice(0,12)
+      const tag = '#' + share.id.slice(0,12)+(share.recipientBound===true
+        ? ' · '+text('指定浏览器','Selected browser','指定ブラウザー') : '')
       const card = element('div',null,{ className:'shelfRow' })
       card.append(element('strong',tag), element('small',new Date(share.createdAt).toLocaleString(locale)),
         element('small',labels.expires+' · '+new Date(share.expiresAt).toLocaleString(locale)),
@@ -597,10 +598,69 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       form.append(wrapper)
       choices.push({box,label,value})
     }
-    main.append(element('strong',item.name), element('p',text(
-      '持有链接的人都可以读取所选内容。链接包含解密密钥，不会随条目更新或删除而失效。撤销无法收回已读取的副本。',
-      'Anyone with the link can read the selected fields. The link contains the decryption key. Editing or deleting the original does not revoke it. Revocation cannot recall copies.',
-      'リンクを知る人は選択した内容を読めます。復号鍵はリンクに含まれます。元の項目の変更や削除では無効になりません。既に取得されたコピーは回収できません。')))
+    const message=element('p')
+    main.append(element('strong',item.name),message)
+    const audience=select(text('谁可以领取','Who can open this link','受け取り方法'),[
+      ['any',text('持有链接的人','Anyone with the link','リンクを知る人')],
+      ['browser',text('指定浏览器','Selected browser','指定ブラウザー')],
+    ])
+    audience.id='shareAudience'
+    const setup=element('section',null,{id:'recipientSetup',hidden:true})
+    const address=v.origin+'/share'
+    const code=element('textarea',null,{id:'recipientCode',rows:3,maxLength:1100,
+      autocomplete:'off',spellcheck:false,dir:'ltr'})
+    const label=element('label',text('公开接收码','Public receiving code','公開受取コード'))
+    label.append(code)
+    const fingerprint=element('code',null,{id:'recipientFingerprint',dir:'ltr'})
+    const verified=element('input',null,{type:'checkbox',id:'recipientConfirmed'})
+    const confirm=element('label',null,{className:'shareChoice'})
+    confirm.append(verified,element('span',text('我已通过另一条可信渠道与对方核对指纹',
+      'I verified this fingerprint through another trusted channel','別の信頼できる手段で指紋を照合しました')))
+    const prompt=element('p',text('请对方用自己的常用浏览器打开以下地址，获取接收码并发给你。',
+      'Ask the recipient to open this address in their own browser and send you the receiving code.',
+      '相手に次のアドレスを普段のブラウザーで開いてもらい、受取コードを送ってもらってください。'))
+    setup.append(prompt,element('small',address,{dir:'ltr'}),button(text('复制接收页地址','Copy setup address','受取ページをコピー'),async()=>{
+      if (!live()) return
+      await navigator.clipboard.writeText(address)
+      if (live()) say(t('copied'))
+    }),label,fingerprint,confirm)
+    form.append(setup)
+    let approvedCode='', revision=0
+    const clearReceiver=()=>{
+      revision++
+      approvedCode=''
+      verified.checked=false
+      verified.disabled=true
+      fingerprint.textContent=''
+    }
+    audience.onchange=()=>{
+      clearReceiver()
+      code.value=''
+      setup.hidden=audience.value!=='browser'
+      message.textContent=setup.hidden ? text(
+        '完整链接包含解密密钥，转发后其他人也能领取。修改原条目不会更新分享，撤销无法收回副本。',
+        'The link contains the decryption key. Anyone with it can read the copy. Edits do not update it and revocation cannot recall copies.',
+        'リンクには復号鍵が含まれ、転送先でも読めます。元の編集は反映されず、取得済みのコピーは回収できません。')
+        : text('仅持有指定密钥的浏览器可领取。不验证姓名或邮箱。修改原条目不影响副本，撤销不能收回已读取的内容。',
+          'Requires the chosen browser key. This does not verify a name or email. Edits and revocation cannot recall copies.',
+          '指定のブラウザー鍵が必要です。氏名やメールの確認は行いません。編集や取り消しで取得済みのコピーは回収できません。')
+    }
+    audience.onchange()
+    code.oninput=async()=>{
+      clearReceiver()
+      const view=revision, input=code.value.trim()
+      if (!input) return
+      try {
+        const checked=await checkReceiver(v.origin,input)
+        if (!live() || view!==revision || setup.hidden || input!==code.value.trim()) return
+        approvedCode=input
+        fingerprint.textContent=checked.fingerprint
+        verified.disabled=false
+      } catch {
+        if (live() && view===revision) fingerprint.textContent=text('请使用本站的完整接收码',
+          'Use a complete code from this server.','このサーバーの完全な受取コードを入力してください。')
+      }
+    }
     offer(t('name'),item.name)
     offer(t('username'),item.login?.username)
     offer(t('password'),item.login?.password)
@@ -625,12 +685,17 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
       const selected = choices.filter(x=>x.box.checked).map(x=>[x.label,x.value])
       if (!selected.length) return say(text('请勾选要分享的内容','Select at least one field','共有する項目を選択してください'))
       const maxViews = Number(views.value), ttlSeconds = Number(expiry.value)
-      const { ciphertext,secret } = await sealShare(v.origin,selected)
-      if (!live()) return
-      const record = await v.request('/v1/shares','POST',{ciphertext,maxViews,ttlSeconds})
-      if (!/^[a-f0-9]{64}$/.test(record.id)) throw Error()
-      if (!live()) return
-      const link = v.origin+'/share#v1.'+record.id+'.'+secret
+      const bound=audience.value==='browser'
+      if (!['any','browser'].includes(audience.value) ||
+          (bound && (!approvedCode || !verified.checked || verified.disabled || approvedCode!==code.value.trim())))
+        return say(text('请先核对接收码指纹','Verify the receiving code fingerprint first.','受取コードの指紋を確認してください。'))
+      const view=revision
+      const share=await prepareShare(v.origin,selected,bound?approvedCode:null)
+      if (!live() || view!==revision) return
+      const record=await v.request('/v1/shares','POST',{...share.body,maxViews,ttlSeconds})
+      if (!live() || view!==revision) return
+      const link=v.origin+'/share'+await share.fragment(record)
+      if (!live() || view!==revision) return
       const output=element('input',null,{readOnly:true,value:link,autocomplete:'off',spellcheck:false})
       output.setAttribute('aria-label',labels.share)
       main.replaceChildren(element('strong','#'+record.id.slice(0,12)),element('p',text(

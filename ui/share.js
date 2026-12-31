@@ -61,3 +61,68 @@ export function parseShare(hash) {
   try { decode(match[2]).fill(0) } catch { return null }
   return { id:match[1],secret:match[2] }
 }
+
+// The recipient shares only the public receiving code. Wrap both the field
+// key and a separate random claim token for the chosen browser. The field
+// key never appears in a request, including when proving possession.
+const receiverAlgorithm={name:'RSA-OAEP',hash:'SHA-256'}
+const label=(origin,id)=>{
+  params(origin,new Uint8Array(12))
+  if (!/^[a-f0-9]{64}$/.test(id)) throw Error('Invalid share')
+  return {name:'RSA-OAEP',label:utf8.encode('KeyTomo recipient v2\n'+origin+'\n'+id)}
+}
+export async function newReceiver() {
+  return crypto.subtle.generateKey({...receiverAlgorithm,modulusLength:3072,
+    publicExponent:new Uint8Array([1,0,1])},false,['encrypt','decrypt'])
+}
+export async function receivingCode(origin,publicKey) {
+  params(origin,new Uint8Array(12))
+  const spki=new Uint8Array(await crypto.subtle.exportKey('spki',publicKey))
+  return 'ktrecv1.'+encode(utf8.encode(origin))+'.'+encode(spki)
+}
+export async function checkReceiver(origin,code) {
+  if (typeof code!=='string' || code.length>1100) throw Error('Invalid receiver')
+  const prefix='ktrecv1.'+encode(utf8.encode(origin))+'.'
+  if (!code.startsWith(prefix)) throw Error('Invalid receiver')
+  const spki=decode(code.slice(prefix.length))
+  const key=await crypto.subtle.importKey('spki',spki,receiverAlgorithm,true,['encrypt'])
+  if (key.algorithm.modulusLength!==3072 || encode(key.algorithm.publicExponent)!=='AQAB' ||
+      await receivingCode(origin,key)!==code) throw Error('Invalid receiver')
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',utf8.encode(code)))
+  const fingerprint=Array.from(hash.slice(0,12),n=>n.toString(16).padStart(2,'0')).join('').match(/.{4}/g).join(' ')
+  return {key,fingerprint}
+}
+export async function prepareShare(origin,fields,receiver) {
+  const {ciphertext,secret}=await sealShare(origin,fields)
+  if (!receiver) return {body:{ciphertext},fragment:async row=>{
+    if (!/^[a-f0-9]{64}$/.test(row?.id) || row.recipientBound) throw Error('Invalid share')
+    return '#v1.'+row.id+'.'+secret
+  }}
+  if (ciphertext.length>87382-47) throw Error('Invalid fields')
+  const {key}=await checkReceiver(origin,receiver)
+  const raw=random(32)
+  const token=encode(raw)
+  raw.fill(0)
+  const proofHash=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',utf8.encode(token))))
+  return {body:{ciphertext,proofHash},fragment:async row=>{
+    if (row?.recipientBound!==true) throw Error('Invalid share')
+    const clear=utf8.encode(secret+'.'+token)
+    try {
+      const encrypted=await crypto.subtle.encrypt(label(origin,row.id),key,clear)
+      return '#v2.'+row.id+'.'+encode(new Uint8Array(encrypted))
+    } finally { clear.fill(0) }
+  }}
+}
+export function parseBoundShare(hash) {
+  const part=/^#v2\.([a-f0-9]{64})\.([A-Za-z0-9_-]{512})$/.exec(hash)
+  return part?{id:part[1],wrapped:part[2]}:null
+}
+export async function unlockBoundShare(origin,token,privateKey) {
+  if (!privateKey || privateKey.type!=='private' || privateKey.extractable) throw Error('No receiving key')
+  const bytes=new Uint8Array(await crypto.subtle.decrypt(label(origin,token.id),privateKey,decode(token.wrapped)))
+  try {
+    const pair=/^([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/.exec(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+    if (!pair) throw Error('Invalid share')
+    return {secret:pair[1],proof:pair[2]}
+  } finally { bytes.fill(0) }
+}
