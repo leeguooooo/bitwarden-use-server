@@ -1,4 +1,5 @@
 // node site/build.mjs  ->  dist/site/
+// KEYTOMO_APK=path/to.apk puts the Android package on the site; it must match android.json. Without it the page says that the file is not there.
 // SITE_ORIGIN=https://… (no slash at the end) switches on canonical addresses, the sitemap and indexing. Without it every page is noindex.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,8 +16,8 @@ const abs = (path) => origin + path;
 
 const LANGS = { zh: WORDS.zh, en: WORDS.en, ja: WORDS.ja };
 const HREFLANG = { zh: "zh-Hans", en: "en", ja: "ja" };
-const PAGES = ["install", "self-host", "migrate", "privacy"];
-const PET = { install: "key", "self-host": "term", migrate: "card", privacy: "face" };
+const PAGES = ["install", "android", "self-host", "migrate", "privacy"];
+const PET = { install: "key", android: "card", "self-host": "term", migrate: "card", privacy: "face" };
 
 /* ---------- the three languages must have the same parts ---------- */
 
@@ -57,6 +58,13 @@ const A = {
   touch: asset("icon.png", iconImage(180)),
   vault: shot("vault"), phone: shot("mobile"),
 };
+const ANDROID = JSON.parse(readFileSync(join(here, "android.json"), "utf8"));
+const apk = (() => {
+  if (!process.env.KEYTOMO_APK) return "";
+  const data = readFileSync(process.env.KEYTOMO_APK);
+  if (data.length !== ANDROID.bytes || createHash("sha256").update(data).digest("hex") !== ANDROID.sha256) throw new Error("KEYTOMO_APK is not the file described in android.json");
+  return asset(ANDROID.file, data);
+})();
 const OG = Object.fromEntries(Object.entries(LANGS).map(([l, t]) => [l, asset(`share-${l}.png`, shareImage(t.word))]));
 
 /* ---------- pieces ---------- */
@@ -275,6 +283,7 @@ function block(t, [kind, a, b]) {
   if (kind === "p") return `<p>${a}</p>`;
   if (kind === "note") return `<p class="note">${a}</p>`;
   if (kind === "cmd") return cmd(t, a);
+  if (kind === "get") return apk ? `<p class="get"><a href="${apk}" download="${ANDROID.file}">${a}</a><span>${b}</span></p>` : `<p class="get"><span>${t.noFile}</span></p>`;
   if (kind === "ol" || kind === "ul") return `<${kind}>${a.map((x) => `<li>${x}</li>`).join("")}</${kind}>`;
   if (kind === "table") return `<div class="table"><table><thead><tr>${a.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${b.map(([x, ...rest]) => `<tr><th scope="row">${x}</th>${rest.map((y) => `<td>${y}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   throw new Error(`Unknown block ${kind}`);
@@ -332,7 +341,7 @@ put("llms.txt", `# KeyTomo (一串, キートモ)
 
 > ${e.description}
 
-KeyTomo is a developer preview. It has not had an independent security audit, there is no public download, and it is meant for synthetic data only. One server has one owner. It is an independent project and is not affiliated with or endorsed by Bitwarden.
+KeyTomo is a developer preview. It has not had an independent security audit, the only public download is the Android preview APK, and it is meant for synthetic data only. One server has one owner. It is an independent project and is not affiliated with or endorsed by Bitwarden.
 
 ## Facts
 

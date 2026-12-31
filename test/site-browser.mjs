@@ -12,7 +12,7 @@ const policy=headers.match(/Content-Security-Policy:\s*([^\n]+)/i)?.[1]
 assert.ok(policy)
 const sitemap=readFileSync(dir+'/sitemap.xml','utf8')
 const links=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
-assert.equal(new Set(links).size,15)
+assert.equal(new Set(links).size,18)
 assert.ok(readFileSync(dir+'/robots.txt','utf8').includes(origin+'/sitemap.xml'))
 assert.ok(readFileSync(dir+'/llms.txt','utf8').includes('KeyTomo'))
 const server=createServer((req,res)=>{
