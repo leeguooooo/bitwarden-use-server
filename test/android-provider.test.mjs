@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -113,4 +114,11 @@ test('generated project provider has private one-use picker and protected servic
       assert.ok(source('assets/keytomo-picker/' + path))
   }
   assert.match(source('assets/keytomo-picker/picker.js'), /event\.isTrusted/)
+  const checkPicker=()=>execFileSync(process.execPath,
+    ['--experimental-vm-modules','test/client-graph.mjs','picker',join(base,'assets/keytomo-picker')],
+    {stdio:'pipe',encoding:'utf8'})
+  assert.match(checkPicker(),/linked modules/)
+  writeFileSync(join(base,'assets/keytomo-picker/personal-access.js'),'export const wrongName = true')
+  assert.throws(checkPicker,/personalAccess/)
+
 })

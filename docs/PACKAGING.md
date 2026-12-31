@@ -69,3 +69,9 @@ Windows 的登录、文件权限及一次性程序授权仍需单独验收。不
 Firefox 使用工作流提交中的安装脚本，直接临时安装下载的 keytomo-firefox-unsigned.zip。安装前再次检查摘要、版本、扩展 ID、权限和候选提交的四个入口文件。测试用合成账户建库、添加条目、锁定、刷新、重新解锁和读取，结束后移除临时扩展。该检查不代表 Firefox 商店签名或正式发布。
 
 Edge、Brave 和 Mac 的安装用例来自候选提交。这样旧版不必支持后续增加的命令，也不会被记作已通过那些新功能的验证。缺少对应测试脚本的早期版本不能通过该项验收。分支上的新功能需另跑 KeyTomo synthetic acceptance，并在新候选版本中重做安装测试。GitHub 上的摘要只能核对下载内容，不能代替独立签名。
+
+## 检查客户端模块是否齐全
+
+运行 `node --test --test-concurrency=1 test/firefox.test.mjs test/android-provider.test.mjs`，对临时生成的 Chromium、Firefox、Safari 目录和 Android 账号选择器解析入口模块，检查所有静态导入及指定的延迟加载入口。Android 还会核对 Kotlin 允许读取的资源列表。测试不启动浏览器或真实应用。
+
+运行 `python3 -B test/packaging.py PackagingTests.test_staged_cli_and_offline_imports`，从独立暂存目录启动 CLI 帮助，并检查网页启动所需的模块是否被服务工作线程列入安装缓存。故意缺少文件、导出名错误或离线缓存不完整时应当失败。这些检查不替代安装包运行、断网重启和实际自动填充验收。

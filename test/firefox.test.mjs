@@ -34,4 +34,15 @@ test('Safari, Firefox and Chromium packages share code but separate target metad
     assert.equal(read('extension',file),read('firefox',file))
     assert.equal(read('extension',file),read('safari',file))
   }
+  const verify=(kind,path)=>execFileSync(process.execPath,
+    ['--experimental-vm-modules',fileURLToPath(new URL('./client-graph.mjs',import.meta.url)),kind,path],
+    {stdio:'pipe',encoding:'utf8'})
+  assert.match(verify('web',join(cwd,'ui')),/linked modules/)
+  for(const name of ['extension','firefox','safari']) {
+    assert.match(verify('extension',join(cwd,'dist',name)),/linked modules/)
+  }
+  // A file in the source tree must not conceal an incomplete archive.
+  rmSync(join(cwd,'dist','firefox','personal-access.js'))
+  assert.throws(()=>verify('extension',join(cwd,'dist','firefox')),/personal-access[.]js/)
+
 })

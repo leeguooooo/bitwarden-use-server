@@ -41,6 +41,28 @@ class PackagingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             packaging.copy_source(self.work / 'dest', '0' * 40, self.work)
 
+    def test_staged_cli_and_offline_imports(self):
+        src = self.work / 'checkout'
+        packaging.copy_source(src, '0' * 40, ROOT)
+        env = {'HOME':str(self.work), 'PATH':os.environ['PATH'], 'KEYTOMO_LANG':'en'}
+        graph = ROOT / 'test/client-graph.mjs'
+        subprocess.run(['node','--experimental-vm-modules',graph,'web',src/'ui'],
+                       cwd=src,env=env,check=True,capture_output=True)
+        command = ['node','cli/bwu.mjs','--lang','en','help']
+        help_text = subprocess.check_output(command,cwd=src,env=env)
+        self.assertIn(b'versions restore',help_text)
+        self.assertIn(b'--with-folder',help_text)
+        worker = src / 'ui/sw.js'
+        worker.write_text(worker.read_text().replace("  '/personal-access.js',",""))
+        missing_cache = subprocess.run(['node','--experimental-vm-modules',graph,'web',src/'ui'],
+                                       cwd=src,env=env,capture_output=True)
+        self.assertNotEqual(missing_cache.returncode,0)
+        self.assertIn(b'web does not provide personal-access.js',missing_cache.stderr)
+        (src / 'ui/personal-access.js').unlink()
+        failed = subprocess.run(command,cwd=src,env=env,capture_output=True)
+        self.assertNotEqual(failed.returncode,0)
+        self.assertIn(b'personal-access.js',failed.stderr)
+
     def test_localized_guides(self):
         packaging.copy_source(self.work, '0' * 40, ROOT)
         guides = ['README.md', 'README.en.md', 'README.ja.md']
