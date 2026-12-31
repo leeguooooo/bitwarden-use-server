@@ -188,6 +188,11 @@ jobs:
             sleep 2
           done
           adb shell getprop ro.product.cpu.abilist
+          if [[ "$TARGET" == fill || "$TARGET" == provider ]]; then
+            # Apply density before either app starts, not during a live session.
+            adb shell wm density 320
+            adb shell wm density | grep -F 'Override density: 320'
+          fi
           if [[ "$TARGET" == provider ]]; then
             bash test/android/probe.sh
             exit 0

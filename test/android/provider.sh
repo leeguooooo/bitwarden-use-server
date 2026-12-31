@@ -65,8 +65,6 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     KEYTOMO_ANDROID_FIXTURE="$fixture_account" node "$here/fixture.mjs" "$hash"
   fi
   adb shell am force-stop org.example.keytomotest
-  adb shell wm density 320
-  # Wait for the new display configuration before creating a fresh target activity.
   adb shell wm density | grep -F 'Override density: 320'
   # Each flow starts a fresh test activity. A failure in either still fails
   # the workflow, but cannot suppress diagnostics for the other field type.
@@ -79,6 +77,15 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     if [[ "$mode" == code ]]; then
       intent=(--ez oneTime true)
       args=(--code)
+    fi
+    if [[ "$failed" == 1 ]]; then
+      # Only the disposable picker can receive Back, never the release vault.
+      for count in 1 2 3; do
+        focus=$(adb shell dumpsys window windows | grep 'mCurrentFocus=' || true)
+        [[ "$focus" == *"com.leeguooooo.bwupreview/dev.keytomo.autofill.PickerActivity"* ]] || break
+        adb shell input keyevent BACK
+        sleep 1
+      done
     fi
     adb shell am force-stop org.example.keytomotest
     wait_for_provider

@@ -61,6 +61,9 @@ def find(predicate,stage,tries=4,scroll=False):
             if stage == 'server':
                 if any(by_id('email')(n) for n in nodes):
                     adb('shell','input','swipe','500','700','500','1710','400')
+                elif any(n.get('text') == 'keytomo-app://'+target+'/sha256/'+sys.argv[1] for n in nodes):
+                    # On small viewports the binding consumes the whole screen.
+                    adb('shell','input','swipe','500','1100','500','780','350')
             elif any(n.get('class')=='android.widget.EditText' for n in nodes):
                 adb('shell','input','swipe','500','1710','500','700','400')
         time.sleep(.6)
@@ -78,10 +81,17 @@ def tap(n):
 def owned(n):return n.get('package')==picker
 def by_id(key):return lambda n: owned(n) and n.get('resource-id','').split('/')[-1]==key
 if one_time:
-    form = ui(windows=True)
-    fields = [n for n in form if n.get('package') == target and n.get('class') == 'android.widget.EditText']
-    assert len(fields) == 1 and fields[0].get('resource-id') == target + ':id/login_code', 'Missing isolated code field'
-    assert any(n.get('package') == target and n.get('text') == 'Waiting for code' for n in form)
+    for attempt in range(6):
+        form = ui(windows=True)
+        fields = [n for n in form if n.get('package') == target and n.get('class') == 'android.widget.EditText']
+        if len(fields) == 1 and fields[0].get('resource-id') == target + ':id/login_code' and any(
+            n.get('package') == target and n.get('text') == 'Waiting for code' for n in form
+        ):
+            break
+        time.sleep(.5)
+    else:
+        print('Code fixture controls', [(n.get('class'), n.get('resource-id')) for n in form if n.get('package') == target])
+        raise AssertionError('Missing isolated code field')
     if not any(n.get('text') == 'KeyTomo · '+target for n in form):
         tap(fields[0])
         print('Focused the isolated authenticator field')
