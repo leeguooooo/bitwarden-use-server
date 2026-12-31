@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## 组合筛选和排序 · 2026-12-31
+
+[0459caf](https://github.com/leeguooooo/bitwarden-use-server/tree/0459caf35a2ef42475f5256ca5e1b5c4349cbb08) 在隔离的远端 macOS 目录运行 375 项 Node 测试，全部通过，无跳过。真实终端按附件名和排除条件定位跨库恢复后的登录项，结果没有打印文件名。浏览器验证组合查询、命中数、取消、重置、锁定清空、页面布局、安全设置和扩展模拟弹窗。
+
+检查截图发现窄屏底栏遮挡部分日期输入框。[e3ea1b7](https://github.com/leeguooooo/bitwarden-use-server/tree/e3ea1b7bdfe1e66bc408615d4ede5bff4cf4a5c4) 改为条件区独立滚动。Chromium 在中文 320 像素、日文 390 像素和英文 1024 像素窗口验收筛选及连续 Tab 导航，另重跑网页、三语布局和扩展弹窗回归。以上使用合成条目，未验原生设备或商店版本，未纳入 0.5.0-preview.1 草稿。
+
 ## 候选版之后的恢复与诊断测试 · 2026-12-31
 
 - [e0e72be](https://github.com/leeguooooo/bitwarden-use-server/tree/e0e72bef453075a6c0d53c2ba86661b7d4725bff) 在远端隔离目录运行 370 项 Node 测试，全部通过，无跳过。Wrangler 本地 D1 另验证大文件与同名附件、中断、丢失响应和读回核验。内存整库恢复演练覆盖任务、机器授权和恢复通知，核对未完成上传不恢复、旧回执不能改写历史。
