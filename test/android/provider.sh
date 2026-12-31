@@ -68,23 +68,30 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
   adb shell wm density 320
   # Wait for the new display configuration before creating a fresh target activity.
   adb shell wm density | grep -F 'Override density: 320'
-  wait_for_provider
-  adb shell am start -W -n org.example.keytomotest/.PreviewLogin
-  if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -u "$here/fill.py" "$hash"; then
-    adb logcat -d -s KeyTomoTest | grep -E 'test form created|test form resumed|single fallback request|autofill event|username matches=' | tail -20 || true
-    adb logcat -d -s AutofillManager Session AutofillManagerServiceImpl | grep -Eo 'Ignoring[^: ]*|[a-zA-Z]+Exception|failed|invalid|cancelled|timeout|no response|not found|not available' | sort | uniq -c || true
-    adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
-    adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
-    exit 1
-  fi
-  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then
+  # Each flow starts a fresh test activity. A failure in either still fails
+  # the workflow, but cannot suppress diagnostics for the other field type.
+  failed=0
+  modes=(password)
+  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes+=(code); fi
+  for mode in "${modes[@]}"; do
+    intent=()
+    args=()
+    if [[ "$mode" == code ]]; then
+      intent=(--ez oneTime true)
+      args=(--code)
+    fi
     adb shell am force-stop org.example.keytomotest
     wait_for_provider
-    adb shell am start -W -n org.example.keytomotest/.PreviewLogin --ez oneTime true
-    if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -B "$here/fill.py" "$hash" --code; then
-      adb logcat -d -s KeyTomoTest | grep -Eo 'code field focused|code autofill event [0-9]+|single fallback request|test form resumed' | tail -10 || true
+    echo "Starting isolated $mode fill"
+    adb shell am start -W -n org.example.keytomotest/.PreviewLogin "${intent[@]}"
+    if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -Bu "$here/fill.py" "$hash" "${args[@]}"; then
+      failed=1
+      echo "::error::Android $mode fill failed"
+      adb logcat -d -s KeyTomoTest | grep -Eo 'code field focused|test form created|test form resumed|single fallback request|autofill event [0-9]+|username matches=(true|false) password matches=(true|false)' | tail -20 || true
+      adb logcat -d -s AutofillManager Session AutofillManagerServiceImpl | grep -Eo 'Ignoring|[a-zA-Z]+Exception|failed|invalid|cancelled|timeout|no response|not found|not available' | sort | uniq -c || true
       adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
-      exit 1
+      adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
     fi
-  fi
+  done
+  exit "$failed"
 fi
