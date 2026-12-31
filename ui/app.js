@@ -866,7 +866,7 @@ function personalActions(box,item,labels) {
     const permit=await preparePersonalFill(extensionApi,tab,item,key,selected)
     if (!selected() || document.querySelector('dialog[open]')) return
     const section=permit.scope ? t(permit.scope==='shipping'?'fillShipping':'fillBilling')+' · ' : ''
-    ask(t('fillOneField',{label:section+labels[key]}),t('fieldSiteNotice',{origin:permit.origin}),async click=>{
+    ask(t('fillOneField',{label:section+labels[key]+(permit.dropdown?' · '+t('fillDropdown'):'')}),t('fieldSiteNotice',{origin:permit.origin}),async click=>{
       if (!click.isTrusted || !selected()) return
       await permit.confirm()
       window.close()

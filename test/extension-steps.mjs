@@ -41,7 +41,7 @@ try {
     const controls={
       '/user':'<input type=email autocomplete=username>',
       '/password':'<input type=password autocomplete=current-password>',
-      '/checkout':'<input autocomplete="billing cc-number"><input autocomplete="cc-csc"><input autocomplete="shipping address-line1">',
+      '/checkout':'<input autocomplete="billing cc-number"><input autocomplete="cc-csc"><input autocomplete="shipping address-line1"><select autocomplete="billing cc-exp-month"><option value="">Month</option><option value="02">2</option></select>',
       '/otp':'<input type=tel maxlength=6 autocomplete=one-time-code>',
     }
     if (parsed.origin!==origin||!Object.hasOwn(controls,parsed.pathname)||route.request().method()!=='GET')
@@ -130,6 +130,12 @@ try {
     assert.equal(await address.evaluate(permit=>permit.scope),'shipping')
     await address.evaluate(permit=>permit.confirm())
     assert.deepEqual(await values(),['synthetic-number','','sample-address'])
+    const month=await prepare({type:3,card:{expMonth:'2'}},'expMonth')
+    assert.equal(await month.evaluate(permit=>permit.scope),'billing')
+    await month.evaluate(permit=>permit.confirm())
+    assert.equal(await target.inputValue('select'),'02')
+    await assert.rejects(month.evaluate(permit=>permit.confirm()))
+    console.log('Installed extension filled only the approved expiry month dropdown')
     console.log('One-time permission and billing-to-shipping change rejection passed')
     console.log('Installed extension rejected a same-URL document replacement and isolated billing and shipping inputs')
   }

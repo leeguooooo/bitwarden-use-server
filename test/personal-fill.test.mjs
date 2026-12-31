@@ -56,3 +56,20 @@ test('changing selection, permissions, page, document support or value prevents 
     assert.equal(f.calls.length,1)
   }
 })
+test('dropdown permissions preserve purpose, disclose no probe values and bind the final mode',async()=>{
+  const f=setup()
+  f.item.card.expMonth='03'
+  f.state.scope=':shipping:select'
+  await assert.rejects(f.prepare('number'))
+  const month=await f.prepare('expMonth')
+  assert.equal(month.scope,'shipping')
+  assert.equal(month.dropdown,true)
+  assert.deepEqual(f.calls.at(-1).args,[f.tab.url,'','','field:cc-exp-month',true])
+  await month.confirm()
+  assert.deepEqual(f.calls.at(-1).args,[f.tab.url,'','03','field:cc-exp-month:shipping:select',false])
+  await assert.rejects(month.confirm())
+  f.state.scope=':country-select'
+  await assert.rejects(f.prepare('expMonth'))
+  f.state.scope=':select'
+  assert.equal((await f.prepare('expMonth')).scope,'')
+})

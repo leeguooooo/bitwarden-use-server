@@ -90,6 +90,55 @@ try {
     assert.equal(await personal('cc-number',true),false)
     assert.equal(await personal('cc-number:billing'),false)
   }
+  const chooseOption=(purpose,value,probe=false)=>page.evaluate(
+    `(${fillForm.toString()})('${url}','','${probe?'':value}','field:${purpose}',${probe})`)
+  const dropdown=(purpose,options,attrs='')=>'<select autocomplete="'+purpose+'" '+attrs+'><option value="">Choose</option>'+options+'</select>'
+  const monthOption='<option value="02">2</option>'
+  for (const [purpose,scope,options,secret,expected] of [
+    ['cc-exp-month','billing',monthOption,'2','02'],
+    ['cc-exp-year','','<option>2031</option>','2031','2031'],
+    ['country-name','shipping','<option value="JP">Japan</option>','Japan','JP'],
+    ['country','shipping','<option value="JP">日本</option>','jp','JP'],
+    ['address-level1','','<option value="13">東京都</option>','東京都','13'],
+    ['address-level2','','<option value="C">City</option>','City','C'],
+  ]) {
+    await page.setContent(form(dropdown(scope+' '+purpose,options)))
+    const token=purpose==='country'?'country-name':purpose
+    const bound=token+(scope?':'+scope:'')+(purpose==='country'?':country-select':':select')
+    assert.equal(await chooseOption(token,'',true),'field:'+bound)
+    assert.equal(await chooseOption(token,secret),false)
+    await page.evaluate(()=>{
+      window.sent=[]
+      for(const type of ['input','change','submit']) document.querySelector('form').addEventListener(type,e=>{
+        e.preventDefault()
+        window.sent.push(type)
+      })
+    })
+    assert.equal(await chooseOption(bound,secret),true)
+    assert.equal(await page.inputValue('select'),expected)
+    assert.equal(await chooseOption(bound,secret),false)
+    assert.deepEqual(await page.evaluate(()=>window.sent),['input','change'])
+  }
+  const selectMonth=(options,attrs)=>dropdown('billing cc-exp-month',options,attrs)
+  for (const markup of [
+    selectMonth(monthOption,'multiple'),selectMonth(monthOption,'size=3'),
+    selectMonth(monthOption,'disabled'),selectMonth(monthOption,'hidden'),
+    selectMonth(monthOption+'<option value="2">02</option>'),
+    selectMonth(monthOption+'<option value="02">3</option>'),
+    selectMonth('<option value="01">02</option>'),selectMonth('<option value="02">Feb</option>'),
+    selectMonth('<option disabled value="2">2</option>'),selectMonth('<option hidden>2</option>'),
+    selectMonth('<optgroup disabled label="months">'+monthOption+'</optgroup>'),
+    selectMonth(monthOption)+'<input autocomplete="cc-exp-month">',
+    selectMonth(monthOption)+'<button formaction="https://elsewhere.test">Submit</button>',
+    dropdown('shipping cc-exp-month',monthOption),'<input autocomplete="billing cc-exp-month">',
+  ]) {
+    await page.setContent(form(markup))
+    assert.equal(await chooseOption('cc-exp-month:billing:select','02'),false)
+    assert.equal(await page.locator('select,input').first().inputValue(),'')
+  }
+  await page.setContent(form(dropdown('cc-number',monthOption)))
+  assert.equal(await chooseOption('cc-number','',true),false)
+  console.log('Single-select scope, unique options, events and rejection cases passed')
   console.log('Chromium synthetic form checks passed')
   // Exercise the popup with Chrome APIs stubbed, independently of a user profile.
   const popup = await browser.newPage({ locale:'zh-CN',viewport: { width: 400, height: 590 } })

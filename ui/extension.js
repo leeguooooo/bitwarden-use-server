@@ -95,21 +95,62 @@ export function fillForm(expected, user, secret, mode='login', probe=false, expi
         'family-name','organization','address-line1','address-line2','address-line3','address-level2',
         'address-level1','postal-code','country-name','tel','email'].includes(token)) return false
     const targets=[]
-    for (const input of document.querySelectorAll('input[autocomplete]')) {
+    for (const input of document.querySelectorAll('input[autocomplete],select[autocomplete]')) {
       const parts=input.getAttribute('autocomplete').trim().toLowerCase().split(/\s+/)
-      if (parts.at(-1)!==token) continue
+      const code=token==='country-name' && parts.at(-1)==='country'
+      if (!code && parts.at(-1)!==token) continue
       if (/^section-[a-z0-9_-]+$/.test(parts[0])) parts.shift()
       const scope=['shipping','billing'].includes(parts[0])?':'+parts.shift():''
       if (parts.length!==1 || !visible(input)) return false
-      targets.push({input,kind:'field:'+token+scope})
+      const dropdown=input.localName==='select'
+      if (code && !dropdown) return false
+      const suffix=dropdown?(code?':country-select':':select'):''
+      targets.push({input,kind:'field:'+token+scope+suffix,dropdown,code})
     }
     if (targets.length!==1) return false
-    const [{input,kind}]=targets
+    const [{input,kind,dropdown,code}]=targets
     const types=token==='email'?['text','email']:token==='cc-csc'?['text','tel','password']:
       ['tel','cc-number','cc-exp-month','cc-exp-year','postal-code'].includes(token)?['text','tel']:['text']
-    if (!types.includes(input.type) || !input.form || !safeForm(input.form) || input.value ||
+    if (!input.form || !safeForm(input.form) || input.value || input.closest('[aria-disabled=true],[aria-readonly=true]') ||
         input.hasAttribute('list') || input.closest('fieldset:disabled') ||
         (probe?mode!=='field:'+token:mode!==kind)) return false
+    if (dropdown) {
+      if (!['cc-exp-month','cc-exp-year','address-level1','address-level2','country-name'].includes(token) ||
+          input.type!=='select-one' || input.multiple || input.size>1 ||
+          input.options.length>2000 || input.options.length===0) return false
+      if (probe) return kind
+      if (typeof secret!=='string' || !secret.trim()) return false
+      // Match displayed text, never infer a region from a similarly named option.
+      // Only a country-code field can consume a two-letter code directly.
+      const month=token==='cc-exp-month'
+      const year=token==='cc-exp-year'
+      const validMonth=value=>/^(?:0?[1-9]|1[0-2])$/.test(value)
+      if ((month && !validMonth(secret)) || (year && !/^[1-9][0-9]{3}$/.test(secret)) ||
+          (code && !/^[A-Za-z]{2}$/.test(secret))) return false
+      const options=Array.from(input.options)
+      const matches=options.filter(option=>{
+        const label=option.label.trim()
+        if (month) return validMonth(label) && Number(label)===Number(secret)
+        if (code) return option.value.toUpperCase()===secret.toUpperCase()
+        return label===secret.trim()
+      })
+      if (matches.length!==1) return false
+      const [option]=matches
+      const value=option.value
+      if (!value.trim() || !option.label.trim() ||
+          option.closest('[hidden],[disabled],[inert],[aria-hidden=true],[aria-disabled=true]') ||
+          options.some(other=>other!==option && other.value===value) ||
+          (month && (!validMonth(value) || Number(value)!==Number(secret))) ||
+          (year && value!==secret) || (code && !/^[A-Za-z]{2}$/.test(value))) return false
+      for (let node=option; node!==input; node=node.parentElement) {
+        const style=getComputedStyle(node)
+        if (style.display==='none' || style.visibility!=='visible' || style.opacity==='0') return false
+      }
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(input,value)
+      for (const type of ['input','change']) input.dispatchEvent(new Event(type,{bubbles:true}))
+      return input.isConnected && option.selected && input.value===value && input.options[input.selectedIndex]===option
+    }
+    if (!types.includes(input.type)) return false
     if (probe) return kind
     if (typeof secret!=='string' || !secret || (input.maxLength>=0 && input.maxLength<secret.length)) return false
     set(input,secret)
@@ -192,13 +233,21 @@ export async function preparePersonalFill(api,tab,item,key,selected) {
     target:{tabId,frameIds:[0]},world:'ISOLATED',func:fillForm,args:[url,'','',mode,true],
   })
   const doc=probe?.[0]
+  const kinds=[mode,mode+':shipping',mode+':billing']
+  if (['cc-exp-month','cc-exp-year','address-level1','address-level2','country-name'].includes(field.token)) {
+    for (const kind of [...kinds]) {
+      kinds.push(kind+':select')
+      if (field.token==='country-name') kinds.push(kind+':country-select')
+    }
+  }
   if (probe?.length!==1 || doc?.frameId!==0 || doc.error || typeof doc.documentId!=='string' ||
-      !doc.documentId.trim() || ![mode,mode+':shipping',mode+':billing'].includes(doc.result)) reject()
+      !doc.documentId.trim() || !kinds.includes(doc.result)) reject()
   const {documentId,result}=doc
   await verify()
   const until=performance.now()+30000
   let spent=false
-  return { origin,scope:result.split(':')[2] || '',async confirm() {
+  const scope=result.split(':')[2]
+  return { origin,dropdown:result.endsWith(':select') || result.endsWith(':country-select'),scope:['shipping','billing'].includes(scope)?scope:'',async confirm() {
     if (spent || !valid()) reject()
     spent=true
     await verify()
