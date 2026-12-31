@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-REPO = 'leeguooooo/bitwarden-use-server'
+REPO = 'leeguooooo/keytomo-server'
 
 
 def require(ok, message):

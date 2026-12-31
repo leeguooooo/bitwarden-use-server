@@ -12,7 +12,7 @@
 
 [解锁页](docs/auth.png) · [手机列表](docs/mobile.png) · [手机详情](docs/detail.png)
 
-[下载新版 macOS、Android、扩展和 CLI](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)。以上链接和源码在私有仓库，需要 GitHub 读取权限。命令行已公开，`brew install leeguooooo/tap/keytomo` 即可安装，不用 Homebrew 的看[命令行安装和校验](docs/PACKAGING.md)。
+[下载 0.3.1 预览版 macOS、Android、扩展和 CLI](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.3.1-preview.1)。[KeyTomo 源码](https://github.com/leeguooooo/keytomo-server)公开可读。安装最新版命令行可用 `brew install leeguooooo/tap/keytomo` 即可安装，不用 Homebrew 的看[命令行安装和校验](docs/PACKAGING.md)。
 
 ## 开发分支的新功能
 
@@ -52,15 +52,15 @@ keytomo attachment download ITEM_ID FILE_ID ./saved.bin
 keytomo attachment remove ITEM_ID FILE_ID
 ```
 
-**iPhone 内部测试**　收到邀请后，在 iPhone 上用受邀账号打开 TestFlight，接受 KeyTomo 邀请并安装 0.3.1（2）。首次使用请连接自己的 KeyTomo HTTPS 测试服务器，只用合成账号。GitHub 上的未签名 IPA 仅供开发者使用。
+**iPhone 内部测试**　收到邀请后，在 iPhone 上用受邀账号打开 TestFlight，接受 KeyTomo 邀请并安装最新测试版。首次使用请连接自己的 KeyTomo HTTPS 测试服务器，只用合成账号。GitHub 上的未签名 IPA 仅供开发者使用。
 
 ## 五分钟试用
 
 需要 Node.js 24.2 或更高版本。基础功能不需要安装 npm 依赖，也不需要注册 Cloudflare 或 Bitwarden。
 
 ```sh
-git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytomo
-cd keytomo
+git clone --branch rewrite --single-branch https://github.com/leeguooooo/keytomo-server.git
+cd keytomo-server
 npm run dev
 ```
 
@@ -159,9 +159,9 @@ npm run dev
 | [KeyTomo 浏览器扩展](EXTENSION.md) | Chrome for Testing、Edge、Brave 已验证登录、查看、锁定和合成表单。Firefox 验证临时安装和密码库操作。Safari 仍待实机验收 |
 | 官方 Bitwarden CLI 2026.11.2、bitwarden-use 0.12.9 | 本机测试库三端编辑同一登录项。开发分支验证 1PUX 附件跨库恢复、旧版上传和下载、官方端保留文件名及隐藏字段 |
 | 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
-| [macOS、iOS、Android](NATIVE.md) | macOS 已签名公证并启动，iOS 模拟器已安装启动，[iPhone 开发包](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1)需先签名，Android 真机已验证公网登录、同步和密码填充 |
+| [macOS、iOS、Android](NATIVE.md) | macOS 已签名公证并启动，iOS 模拟器已安装启动，[iPhone 开发包](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.0-ios.1)需先签名，Android 真机已验证公网登录、同步和密码填充 |
 
-兼容范围以已测试的个人登录项为准。[Android 补丁](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) 已在 Android 15 模拟器和 Android 16 小米真机上验证原生应用密码填充。首次唤起曾超时，重测通过。[iOS](IOS.md) 密码填充和两端通行密钥仍待真机验收。暂不支持组织共享或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
+兼容范围以已测试的个人登录项为准。[Android 补丁](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.1-android.1) 已在 Android 15 模拟器和 Android 16 小米真机上验证原生应用密码填充。首次唤起曾超时，重测通过。[iOS](IOS.md) 密码填充和两端通行密钥仍待真机验收。暂不支持组织共享或遗忘主密码后的原库找回。完整支持情况见[验证记录](docs/verification.md)。
 
 ## 开发
 

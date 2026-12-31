@@ -18,7 +18,7 @@ curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/instal
 "$HOME/.local/bin/keytomo" --lang zh-CN setup
 ```
 
-安装包公开在 [leeguooooo/keytomo](https://github.com/leeguooooo/keytomo/releases)，源码仍在私有仓库。要装指定版本，把标签传给脚本：`sh -s -- v0.6.0-preview.1`。
+安装包公开在 [leeguooooo/keytomo](https://github.com/leeguooooo/keytomo/releases)，源码在 [leeguooooo/keytomo-server](https://github.com/leeguooooo/keytomo-server)。要装指定版本，把标签传给脚本：`sh -s -- v0.6.0-preview.1`。
 
 - 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
 - 仅安装 `~/.local/bin/keytomo`，保留其他工具的 bwu 命令。每次安装创建独立版本目录，切换 `~/.local/share/keytomo/current`，旧版本仍在 releases 目录。不要在部署过程中升级。

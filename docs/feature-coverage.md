@@ -1,6 +1,6 @@
 # KeyTomo 功能与发布验收矩阵
 
-**历史矩阵基线 2026-12-31 · `rewrite` · [705c30f](https://github.com/leeguooooo/bitwarden-use-server/tree/705c30f6ce04419841800b0ee732f5f3a08d812b)**
+**历史矩阵基线 2026-12-31 · `rewrite` · [705c30f](https://github.com/leeguooooo/keytomo-server/tree/705c30f6ce04419841800b0ee732f5f3a08d812b)**
 
 当前可验证的核心是单人自托管库。[数据表](../worker/schema.sql)限制每个部署只有一位所有者。家庭、企业和机器身份都需要新增隔离、授权和密钥分发能力。现有桌面包、浏览器扩展、移动端和命令行的验证程度各不相同。暂时只用合成数据。
 

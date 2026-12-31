@@ -14,9 +14,9 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 [Unlock](docs/auth.png) · [Mobile list](docs/mobile.png) · [Mobile details](docs/detail.png)
 
-**iPhone internal beta**  Open TestFlight with the invited account and accept the KeyTomo invitation to install 0.3.1 (2). Use your own KeyTomo HTTPS server and synthetic data only. The unsigned IPA on GitHub is for developers.
+**iPhone internal beta**  Open TestFlight with the invited account and accept the KeyTomo invitation to install the latest available build. Use your own KeyTomo HTTPS server and synthetic data only. The unsigned IPA on GitHub is for developers.
 
-[Download KeyTomo 0.3.1 for macOS, Android, browsers and the command line](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1).
+[Download KeyTomo 0.3.1 for macOS, Android, browsers and the command line](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.3.1-preview.1).
 
 ## On the development branch
 
@@ -66,8 +66,8 @@ The installer preserves your existing `bwu`. Choose 1 for an existing server, 2 
 Use Node.js 24.2 or later. No npm dependencies or cloud account are needed for this demo.
 
 ```sh
-git clone --branch rewrite --single-branch https://github.com/leeguooooo/bitwarden-use-server.git keytomo
-cd keytomo
+git clone --branch rewrite --single-branch https://github.com/leeguooooo/keytomo-server.git
+cd keytomo-server
 npm run dev
 ```
 
@@ -125,7 +125,7 @@ Use Account security to change your master password, end all sessions or enroll 
 
 [Read and inject](docs/cli-references.md) validate personal vault references without printing values. Plaintext output requires `--reveal` and interactive confirmation. Verify any redirection yourself.
 
-The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The [Android patch](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.1-android.1) passed [cancellation and confirmed autofill](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52721044953/job/163170963139) on an Android 15 emulator after a retry. On a Xiaomi phone with Android 16, the first request timed out. Subsequent checks verified the app certificate, cancellation, filtering and both fields after confirmation. iOS password autofill still needs device testing. KeyTomo does not currently provide organization sharing or a way to retrieve a forgotten master password. The macOS preview is signed and notarized. Android uses a separate preview signing key. The simulator build runs on Apple Silicon Macs. The [unsigned iPhone IPA](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.2.0-ios.1) needs development signing and provisioning for both the app and its AutoFill extension before installation.
+The CLI supports [one-shot approvals](docs/AGENT.md) for trusted native programs. Personal folders and encrypted attachments up to 1 MiB each are available online. The [Android patch](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.1-android.1) passed [cancellation and confirmed autofill](https://github.com/leeguooooo/keytomo-server/actions/runs/52721044953/job/163170963139) on an Android 15 emulator after a retry. On a Xiaomi phone with Android 16, the first request timed out. Subsequent checks verified the app certificate, cancellation, filtering and both fields after confirmation. iOS password autofill still needs device testing. KeyTomo does not currently provide organization sharing or a way to retrieve a forgotten master password. The macOS preview is signed and notarized. Android uses a separate preview signing key. The simulator build runs on Apple Silicon Macs. The [unsigned iPhone IPA](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.0-ios.1) needs development signing and provisioning for both the app and its AutoFill extension before installation.
 
 KeyTomo is an independent project and is not affiliated with Bitwarden.
 
