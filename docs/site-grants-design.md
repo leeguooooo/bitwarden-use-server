@@ -1,0 +1,116 @@
+# 网站登录授权接口草案
+
+状态：草案，尚未实现。只用合成数据开发和验收。
+
+所有者对一个条目和一个网站确认一次，到期前 chrome-use 可以在这个网站取用这个条目来登录。首版只支持 macOS 13+。
+
+## 组成
+
+| 部分 | 做什么 |
+| --- | --- |
+| KeyTomo.app（开发者签名版） | 解锁密码库，展示授权内容，请本人用触控 ID 或 Mac 登录密码确认 |
+| 常驻代理（随 App 安装，登录 Mac 后启动） | 保存授权，核对调用方，交付字段，写记录 |
+| `keytomo` 命令 | 发起申请、查状态、列授权、收回、查记录。拿不到密码和动态码 |
+| chrome-use | 唯一能取到字段的一方 |
+
+## 授权怎么存
+
+- 发放时只取出这一个条目的用户名、密码、动态码种子和网址，单独加密保存。不保存主密码和密码库密钥，别的条目不受影响。
+- 加密密钥放在 macOS 数据保护钥匙串，绑定 KeyTomo 的签名访问组，仅限本机，不同步。重启后登录过一次 Mac 就能用，之后锁屏也能用。
+- 默认 30 天，最长 90 天。每份授权每天最多取用 20 次，防止反复试登录。
+- 收回时删除对应密钥，下一次取用立即被拒绝。已经交给浏览器的值收不回来。
+- 在别的设备改了密码，本机授权不会自动更新。旧密码登录失败后，这份授权标为 `stale`，需要重新确认。首版不能从其他设备收回，只能在这台 Mac 上收回。
+
+## 挡得住什么
+
+| 同一用户下的会话尝试 | 结果 |
+| --- | --- |
+| 读授权文件、复制到别的电脑 | 只有密文，拿不到密钥 |
+| 用 `security` 命令或自己写的程序读钥匙串 | 系统按签名拒绝 |
+| 冒充 chrome-use 连接代理 | 代理用系统提供的进程凭证核对签名团队和标识，不符即拒绝 |
+| 自己运行命令发放授权 | 只能弹出申请，没有本人的触控 ID 或 Mac 登录密码就不会生效 |
+| 改记录文件 | 记录带校验链，能发现改动，但拦不住删除整个文件 |
+
+以下情况挡不住：
+
+- **会话能操作浏览器。** 密码填进网页后，能执行页面脚本的会话就可能读到它，也可能在正确的网站上改页面。需要 chrome-use 在填写后禁止读取密码框、截图和请求正文，直到离开登录页。会话若绕开 chrome-use 直接连浏览器调试端口，仍然可能读到。
+- 会话在授权有效期内可以登录这个网站，登录后能做的事不受 KeyTomo 限制。
+- 知道 Mac 登录密码的人，以及取得管理员权限的程序。
+- Linux 和 Windows 没有同等的按程序签名隔离方式，首版不提供无人值守授权。
+
+所以能承诺的是“正常流程里密码不经过 AI”，不能承诺“恶意会话一定拿不到”。
+
+## 命令
+
+全部支持 `--json`，单行输出，带 `"v":1`。
+
+```text
+keytomo status
+keytomo accounts --site https://github.com
+keytomo grant request --site https://github.com --item <UUID> --days 30
+keytomo grant wait <REQUEST_ID> --timeout 120
+keytomo grant list
+keytomo grant revoke <GRANT_ID>
+keytomo grant log [--after N]
+```
+
+`grant request` 打开 KeyTomo.app 的确认窗口，返回 requestId。式神 App 里的点击可以发起申请，但不能代替确认，因为有辅助功能权限的会话也能点按钮。
+
+```json
+{"v":1,"ok":true,"state":"locked","reason":"vault_locked","grants":2}
+```
+
+state 取值为 `not_setup`、`locked`、`ready`、`unreachable`。没有安装时命令不存在，由调用方判断。`locked` 只表示不能发放新授权，已有授权照常可用，看 grants。
+
+```json
+{"v":1,"ok":true,"scope":"granted","accounts":[{"item":"00000000-0000-4000-8000-000000000000","title":"GitHub","username":"t***r@example.org","totp":true,"passkey":false,"grant":"active"}]}
+```
+
+密码库锁着时 scope 为 `granted`，只列已授权的条目。解锁时为 `vault`，列出该网站的全部条目。
+
+grant list 每行含 id、item、title、site、createdAt、expiresAt、state（active、expired、revoked、stale）和 usedToday。grant log 每行含 seq、at、grant、site、item、fields、caller、outcome。caller 是会话自己报的名字，未经核实。
+
+## 取用接口
+
+chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一个 JSON。双方互相核对签名。
+
+```json
+{"v":1,"op":"fill","requestId":"<UUID>","site":"https://github.com","frame":"https://github.com","item":"<UUID>","fields":["username","password"],"caller":"会话名"}
+```
+
+```json
+{"v":1,"ok":true,"grant":"<UUID>","values":{"username":"…","password":"…"}}
+```
+
+- 出现动态码输入框后再单独请求 `"fields":["totp"]`，返回当前码和 expiresAt，不返回种子。
+- site 和 frame 必须与本人确认过的来源完全一致，含协议、主机名和端口。不匹配子域名和相似域名。登录框嵌在另一个域名里时，确认窗口会把两个来源都列出来。
+- 填完后 chrome-use 发 `{"op":"outcome","requestId":"…","result":"signed_in|rejected|unknown"}`，写入记录。rejected 会把授权标为 stale，不自动重试。
+- 通行密钥首版不支持。后续可以加一个只返回签名结果的操作，不导出私钥。
+
+## 错误码
+
+| 退出码 | code | 含义 |
+| --- | --- | --- |
+| 0 | | 成功 |
+| 2 | bad_request | 参数错误 |
+| 10 | not_setup | 还没建库或没连接 |
+| 11 | locked | 需要先在 App 里解锁 |
+| 12 | unreachable | 服务或本机代理连不上 |
+| 20 | no_grant | 没有授权 |
+| 21 | expired | 授权到期 |
+| 22 | revoked | 已收回 |
+| 23 | stale | 密码可能已改，需要重新确认 |
+| 24 | site_mismatch | 网站与授权不一致 |
+| 25 | caller_denied | 调用方签名不符 |
+| 26 | rate_limited | 超过当天次数 |
+| 30 | canceled | 本人取消或确认超时 |
+| 40 | unsupported | 当前系统或条目不支持 |
+| 1 | internal | 其他错误 |
+
+## chrome-use 需要改的
+
+1. `auth login` 增加 `--keytomo`，沿用 `--item`、`--totp`、`--no-submit`。密码管理器配置增加 `keytomo`。
+2. 由已签名的 chrome-use 进程直接连接上面的套接字，不经过子进程环境变量。同一用户的其他进程有可能读到环境变量。
+3. site 和 frame 从浏览器读取，不接受命令行传入。浏览器忽略证书错误、改写了域名解析或挂了会话指定的代理时，拒绝取用。
+4. 填写后到离开登录页之前，拒绝读取密码框的值、页面脚本执行、截图、请求正文和 HAR 记录。
+5. 错误码原样放进现有的 needs / next 输出，登录被拒后不重试，并回报 outcome。
