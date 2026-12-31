@@ -59,7 +59,8 @@ if ! python3 "$here/picker.py" "$hash"; then
 fi
 
 if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
-  adb shell cmd autofill set log_level off
+  # Framework control flow only. It redacts values, and every account is synthetic.
+  adb shell cmd autofill set log_level debug
   umask 077
   if [[ "$TARGET" == fill ]]; then
     KEYTOMO_ANDROID_FIXTURE="$fixture_account" node "$here/fixture.mjs" "$hash"
@@ -89,6 +90,11 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     grep -Fxq 'Status: ok' <<< "$launch"
     if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -Bu "$here/fill.py" "$hash" "${args[@]}"; then
       failed=1
+      # Did the picker close at once, on a timeout, or after delivering a result?
+      adb shell date '+device clock %m-%d %H:%M:%S'
+      adb logcat -d -b events -v time | grep -E 'wm_(finish_activity|on_(paused|resumed|stop|destroy|activity_result|top_resumed)[a-z_]*|pause_activity|set_resumed_activity)' | grep -E 'keytomotest|bwupreview|dev.keytomo' | cut -c1-220 | tail -40 || true
+      adb logcat -d -v time | grep -E 'Autofill|AutoFill' | grep -E 'setAuthenticationResult|uthentication|autoFill\(|autofill\(|Ignoring|onFillRequest|requestNewFillResponse|removeSelf|destroy' | cut -c1-260 | tail -40 || true
+      adb logcat -d -v time | grep -E 'FATAL|AndroidRuntime|Render process|ANR in' | cut -c1-200 | tail -10 || true
       adb shell dumpsys window windows | grep 'mCurrentFocus=' | grep -Eo 'PreviewLogin|PickerActivity|MainActivity|StatusBar|InputMethod|PermissionController' || true
       echo "::error::Android $mode fill failed"
       adb logcat -d -s KeyTomoTest | grep -Eo 'code focus request=(true|false)|code field clicked|code state [a-z= ]+|code field focused|test form created|test form resumed|single fallback request|autofill event [0-9]+|username matches=(true|false) password matches=(true|false)' | tail -20 || true
