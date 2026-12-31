@@ -132,6 +132,6 @@ npm run extension    # 构建浏览器扩展
 
 ## 许可
 
-源码公开，但 KeyTomo 不是开源软件。个人和其他非商业用途免费，条款见 [PolyForm Strict 1.0.0](LICENSE)。商用、改作和再分发需要另外授权。第三方部分见 [NOTICE](NOTICE)。
+源码公开，但 KeyTomo 不是开源软件。个人和其他非商业用途免费，条款见 [PolyForm Strict 1.0.0](LICENSE)。商用、改作和再分发需要另外授权。通过式神安装的人也可以在公司里用于工作，范围见[附加许可](LICENSE-SHIKIGAMI.md)。第三方部分见 [NOTICE](NOTICE)。
 
 KeyTomo 是独立项目，与 Bitwarden、1Password、Apple 和 Cloudflare 没有隶属或背书关系。

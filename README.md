@@ -133,6 +133,6 @@ The web vault, extension and native apps share `ui/`. The server is in `worker/`
 
 ## License
 
-The source is public, but KeyTomo is not open source. It is free for personal and other noncommercial use under [PolyForm Strict 1.0.0](LICENSE). Commercial use, modified versions and redistribution need permission. Third-party parts are listed in [NOTICE](NOTICE).
+The source is public, but KeyTomo is not open source. It is free for personal and other noncommercial use under [PolyForm Strict 1.0.0](LICENSE). Commercial use, modified versions and redistribution need permission. People who install KeyTomo through Shikigami may also use it at work, under a separate [additional permission](LICENSE-SHIKIGAMI.md). Third-party parts are listed in [NOTICE](NOTICE).
 
 KeyTomo is an independent project. It is not affiliated with or endorsed by Bitwarden, 1Password, Apple or Cloudflare.

@@ -26,7 +26,7 @@ DIGESTS = {
 }
 # Everything here is published. Guides, designs and test records stay in the source repository.
 FIXED = [
-    'package.json', 'LICENSE', 'NOTICE',
+    'package.json', 'LICENSE', 'LICENSE-SHIKIGAMI.md', 'NOTICE',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs', 'scripts/safari-preview.py', 'scripts/recovery-inbox.mjs',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html', 'ui/share.html', 'ui/team.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',
