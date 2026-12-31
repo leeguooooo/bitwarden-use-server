@@ -12,6 +12,7 @@
 - [第三轮签名包复测](https://github.com/leeguooooo/keytomo-server/actions/runs/52916971092)显示原生确认框，确认后目标应用仍显示两个输入框未收到值。未进入验证码阶段。此后分开启动两个表单，任一未通过都判整轮失败。
 - [验证码未回填的诊断](https://github.com/leeguooooo/keytomo-server/actions/runs/52931508399)显示，点确认后不到 1 秒选择器就交回了结果，但 Android 报 `session not active` 并丢弃。交付前 0.8 秒内，新模拟器两次收到 Google 下发的自动填充配置。同一轮稍后用同一个签名包再填，验证码通过。[不联网的发行构建](https://github.com/leeguooooo/keytomo-server/actions/runs/52928477633)也通过。判断是测试环境中断了系统会话，应用代码未改。
 - [关闭配置同步后的签名包复测](https://github.com/leeguooooo/keytomo-server/actions/runs/52932549260)通过。1.0.2 签名包连接临时合成库，目标应用分别核对密码和验证码，取消时没有填入内容。范围是 API 35 模拟器，尚未在真机上验证。真机如在填充途中遇到同类系统配置更新，会重新显示建议，需要再点一次。
+- 关闭配置同步后，同一签名包共跑 6 轮，4 轮通过（52932549260、[52934413687](https://github.com/leeguooooo/keytomo-server/actions/runs/52934413687)、[52936346665](https://github.com/leeguooooo/keytomo-server/actions/runs/52936346665)、[52937269440](https://github.com/leeguooooo/keytomo-server/actions/runs/52937269440)）。另外 2 轮（[52933510990](https://github.com/leeguooooo/keytomo-server/actions/runs/52933510990)、[52935274463](https://github.com/leeguooooo/keytomo-server/actions/runs/52935274463)）的验证码表单停在登录前：测试脚本读到的界面缺一个输入框，没有进入填充。脚本随后改为直接查询当前焦点，改后连续 2 轮通过，但这 2 轮没有遇到缺框，补读逻辑尚未在实际缺框时验证。
 
 ## 0.6.1-preview.1 候选包 · 2026-12-31
 
@@ -79,6 +80,8 @@
 从[官网下载页](https://keytomo.leeguoo.com/en/android/)取得的 ARM64 APK 长 12,664,302 字节。SHA-256 与 0.4.1 预览包及网站配置一致，Android Build Tools 36.0.0 的 apksigner 验证通过，证书 SHA-256 与页面公示一致。0.5.0 草稿同名 APK 为 12,709,435 字节，两者的 versionName 均为 1.0.0，versionCode 均为 1000000。不能根据应用显示版本推断下载内容。下次 Android 发布前须使用更高版本码并验证原地升级，避免卸载丢失本机草稿。
 
 ## Chrome 商店与开发版的区别 · 2026-12-31
+
+2026-12-31 再次只读查询，Chrome Web Store 的 0.3.2 状态为 `PUBLISHED`。App Store Connect 中 Mac 1.0（4）为 WAITING_FOR_REVIEW，iOS 1.0（3）为 REJECTED。以下是上架前的记录。
 
 Chrome Web Store 的 `fetchStatus` 在本次只读查询中返回已提交版本 0.3.2，状态 `PENDING_REVIEW`。尚无发布成功的确认。此次没有重新提交。与该版本对应的本地 ZIP 有 31 个文件，清单声明 `activeTab` 和 `scripting`，SHA-256 为 `86d93390c205041e23ee4f0a0585f84c4f3d51ee07e2cc704b4e0b0c074a13e6`。该摘要仅指本地文件，未从商店下载比对。0.5.0 草稿和其后开发分支的测试均不能作为 0.3.2 商店安装的证据。
 
