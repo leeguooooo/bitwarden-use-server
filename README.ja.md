@@ -105,6 +105,8 @@ Web の「インポート」または設定後の `keytomo import ./sample.csv -
 
 CLI 0.2.2 プレビュー版またはこのブランチを使います。`keytomo list` で項目 ID を調べ、下の一覧コマンドで添付ファイル ID を確認してください。ダウンロード先には非公開の新しいパスを指定してください。ファイルは平文で保存されます。`remove` と入力して削除すると元に戻せません。Bitwarden 公式 CLI でのダウンロードには Premium が必要です。
 
+開発版の macOS と Linux では `keytomo document add ./sample.bin` で[書類を単独で保存](STORAGE.md)できます。名前を入力して確認すると、保存した内容を読み戻し、項目と添付の ID を表示します。
+
 ```sh
 keytomo attachment upload ITEM_ID ./sample.bin
 keytomo attachment list ITEM_ID

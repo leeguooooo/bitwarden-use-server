@@ -8,7 +8,7 @@ import { teamCommand, validTeamArgs, teamHelp } from './team.mjs'
 import { linkArgs, linkCommand } from './links.mjs'
 import { versionCommand, versionArgs } from './versions.mjs'
 import { shelfCommand, validShelfArgs } from './shelf.mjs'
-import { attachment, validAttachmentArgs } from './attachment.mjs'
+import { attachment, validAttachmentArgs, createDocument, validDocumentArgs } from './attachment.mjs'
 import { serverCommand } from './server.mjs'
 import { referenceCommand, validReferenceArgs } from './reference.mjs'
 import { runOnce, validRunArgs } from './agent.mjs'
@@ -172,6 +172,7 @@ function help() {
   console.log('  machine rotate <ID> <MINUTES> <LIMIT> -- <PROGRAM> [args...]')
   console.log(t('machineHelp'))
   console.log('  team-preview  ' + t('teamPreview'))
+  console.log('  document add <'+t('file')+'> [--folder ID]')
   console.log('  verify-backup <'+t('file')+'>')
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  read kt://<UUID>/{username|password|notes|field/<NAME>} [--reveal]')
@@ -259,6 +260,7 @@ async function main() {
     (cmd === 'versions' && versionArgs(args)) ||
     validShelfArgs(cmd, args) ||
     (cmd === 'attachment' && validAttachmentArgs(args)) ||
+    (cmd === 'document' && validDocumentArgs(args)) ||
     validReferenceArgs(cmd, args) ||
     (cmd === 'run' && validRunArgs(args)) ||
     ['list', 'ls', 'search'].includes(cmd) ||
@@ -300,6 +302,11 @@ async function main() {
     return
   }
   pass = null
+  if (cmd === 'document') {
+    const {id,attachmentId}=await createDocument(args,vault,{ask,t,lang})
+    console.log(id,attachmentId)
+    return
+  }
   if (cmd === 'read' || cmd === 'inject') return referenceCommand(cmd, args, vault, { ask, t })
   if (cmd === 'machine') return machineCommand(args,vault,{home,principal:config,ask,t,lang})
   if (cmd === 'task') return taskCommand(args, vault, {

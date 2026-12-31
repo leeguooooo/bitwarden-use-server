@@ -81,6 +81,8 @@ On the development branch, Bitwarden CLI 2026.11.2 and bitwarden-use 0.12.9 edit
 
 Use CLI 0.2.2 preview or this branch. Run `keytomo list` for the item ID. Use the attachment ID from the listing below. Downloads are plaintext and require a new private path. Deletion is permanent and requires typing `remove`. The official Bitwarden CLI requires Premium to download attachments.
 
+On macOS and Linux, the development CLI supports `keytomo document add ./sample.bin` to [save a standalone document](STORAGE.md). Enter a title and confirm. The command verifies the saved bytes before returning the item and file IDs.
+
 ```sh
 keytomo attachment upload ITEM_ID ./sample.bin
 keytomo attachment list ITEM_ID

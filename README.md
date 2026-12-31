@@ -43,6 +43,8 @@
 
 使用 0.2.2 预览版 CLI 或本分支源码。官方 Bitwarden CLI 下载附件要求 Premium。先用 `keytomo list` 查看条目 ID，再用 `keytomo attachment list 条目ID` 查找附件 ID。下载的是明文，请指定新的私有文件路径。删除前需输入 `remove`，没有回收站。
 
+开发分支的 macOS 和 Linux CLI 可用 `keytomo document add ./sample.bin` [单独保存文档](STORAGE.md)。输入标题并确认后，会读回核对内容，成功时只输出条目和附件的 ID。
+
 ```sh
 keytomo attachment upload ITEM_ID ./sample.bin
 keytomo attachment list ITEM_ID
