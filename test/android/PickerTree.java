@@ -10,15 +10,18 @@ import java.nio.charset.StandardCharsets;
 final class PickerTree {
     private StringBuilder xml;
     private int count;
+    private int fields;
 
     Bundle read(UiAutomation ui) {
         int previous = -1;
         for (int i = 0; i < 20; i++) {
             xml = new StringBuilder("<hierarchy>");
             count = 0;
-            walk(ui.getRootInActiveWindow());
+            fields = 0;
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root != null && root.refresh()) walk(root);
             // Chromium can publish the heading before any of the inputs.
-            if (count > 5 && count == previous) break;
+            if (count > 5 && count == previous && (fields == 4 || i >= 4)) break;
             previous = count;
             android.os.SystemClock.sleep(250);
         }
@@ -34,6 +37,7 @@ final class PickerTree {
             "com.leeguooooo.bwupreview".equals(String.valueOf(node.getPackageName()));
         if (include) {
             count++;
+            if ("android.widget.EditText".equals(String.valueOf(node.getClassName()))) fields++;
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
             xml.append("<node package='com.leeguooooo.bwupreview'");

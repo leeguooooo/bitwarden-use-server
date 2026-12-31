@@ -78,19 +78,15 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
       intent=(--ez oneTime true)
       args=(--code)
     fi
-    if [[ "$failed" == 1 ]]; then
-      # Only the disposable picker can receive Back, never the release vault.
-      for count in 1 2 3; do
-        focus=$(adb shell dumpsys window windows | grep 'mCurrentFocus=' || true)
-        [[ "$focus" == *"com.leeguooooo.bwupreview/dev.keytomo.autofill.PickerActivity"* ]] || break
-        adb shell input keyevent BACK
-        sleep 1
-      done
-    fi
     adb shell am force-stop org.example.keytomotest
     wait_for_provider
     echo "Starting isolated $mode fill"
-    adb shell am start -W -n org.example.keytomotest/.PreviewLogin "${intent[@]}"
+    # The previous picker can still be on top of the test app's task even
+    # after force-stopping that app. Clear only this disposable task.
+    launch=$(adb shell am start -W -f 0x10008000 -n org.example.keytomotest/.PreviewLogin "${intent[@]}")
+    echo "$launch"
+    grep -Fxq 'Activity: org.example.keytomotest/.PreviewLogin' <<< "$launch"
+    grep -Fxq 'Status: ok' <<< "$launch"
     if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -Bu "$here/fill.py" "$hash" "${args[@]}"; then
       failed=1
       echo "::error::Android $mode fill failed"
