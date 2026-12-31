@@ -25,6 +25,12 @@ hash=$("$build/apksigner" verify --print-certs aligned.apk | awk '/certificate S
 [[ ${#hash} == 64 ]]
 adb install aligned.apk
 
+# A fresh AVD downloads Google's feature flags about a minute after boot. Each
+# change to the autofill flags drops live sessions, so Android then discards
+# the picker's result ("session not active"). Keep the flags fixed instead.
+adb shell device_config set_sync_disabled_for_tests persistent
+[[ "$(adb shell device_config get_sync_disabled_for_tests | tr -d '\r')" == persistent ]]
+
 adb shell pm log-visibility --enable com.leeguooooo.bwupreview || true
 provider=com.leeguooooo.bwupreview/dev.keytomo.autofill.KeyTomoService
 adb shell settings put secure autofill_service "$provider"
@@ -71,7 +77,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
   # the workflow, but cannot suppress diagnostics for the other field type.
   failed=0
   modes=(password)
-  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes=(code password code); fi
+  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes=(code password); fi
   for mode in "${modes[@]}"; do
     intent=()
     args=()
@@ -93,7 +99,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
       # Did the picker close at once, on a timeout, or after delivering a result?
       adb shell "date '+device clock %m-%d %H:%M:%S'" || true
       adb logcat -d -b events -v time | grep -E 'wm_(finish_activity|on_(paused|resumed|stop|destroy|activity_result|top_resumed)[a-z_]*|pause_activity|set_resumed_activity)' | grep -E 'keytomotest|bwupreview|dev.keytomo' | cut -c1-220 | tail -40 || true
-      adb logcat -d -v time | grep -E 'Autofill|AutoFill' | grep -E 'setAuthenticationResult|uthentication|autoFill\(|autofill\(|Ignoring|onFillRequest|requestNewFillResponse|removeSelf|destroy' | cut -c1-260 | tail -40 || true
+      adb logcat -d -v time | grep -E 'Autofill|AutoFill' | grep -E 'setAuthenticationResult|uthentication|autoFill\(|autofill\(|not active|onFillRequest|requestNewFillResponse|removeSelf|destroy' | cut -c1-260 | tail -40 || true
       adb logcat -d -v time | grep -E 'FATAL|AndroidRuntime|Render process|ANR in' | cut -c1-200 | tail -10 || true
       adb shell dumpsys window windows | grep 'mCurrentFocus=' | grep -Eo 'PreviewLogin|PickerActivity|MainActivity|StatusBar|InputMethod|PermissionController' || true
       echo "::error::Android $mode fill failed"
