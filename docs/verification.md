@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## 历史版本恢复原位置 · 2026-12-31
+
+[提交 5e0c4a2](https://github.com/leeguooooo/bitwarden-use-server/tree/5e0c4a2cbf49ca44ef909468af7b5f5570cb66e3) 在隔离的远端 macOS 目录通过 394 项 Node 测试，零跳过。合成库覆盖同名文件夹、原文件夹改名、移回未分类、取消、确认时删除、指定错误 ID 和仅还原内容。测试保留当前附件并核对解密结果。
+
+Chrome 通过 `node test/version-browser.mjs` 核对原文件夹名称按文本展示、确认界面包含 ID、保存后重新读取名称和位置。原有终端、扩展构建与弹窗、浏览器安全设置、多语言和恢复提醒回归通过。初次运行 D1 脚本时临时目录未安装 Wrangler，未进入 D1 断言。尚未在原生安装包、常驻服务或商店版本上验收此功能。
+
 ## 邮箱验证分享 · 2026-12-31
 
 [提交 2a02989](https://github.com/leeguooooo/bitwarden-use-server/tree/2a02989a28d40245a92f4384902bf058d674ab2a) 在远端 macOS 隔离目录通过 393 项 Node 测试，零跳过。覆盖过期、撤销、发码上限、尝试次数、重放、投递失败、迟到的失败回执及数据库迁移不完整。Chromium 用合成邮件验证了输错后重试和正确领取，扩展构建、弹窗、浏览器和多语言回归通过。
