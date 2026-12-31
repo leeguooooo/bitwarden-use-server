@@ -1,3 +1,4 @@
+import { installSearchPanel } from './search-panel.js'
 import { canDraft } from './drafts.js'
 import { linkGraph, structure } from './fields.js'
 import { locale, preference, setLocale, localize, t, errorText } from './i18n.js'
@@ -194,6 +195,7 @@ function resetTimer() {
 }
 let sessionCheck, sessionEpoch = 0
 function lock(automatic = false) {
+  clearSearchPanel()
   clearTags()
   clearDraftView()
   $('guideRows').replaceChildren()
@@ -762,6 +764,23 @@ $('confirm').addEventListener('close', () => {
   $('yes').textContent = t('confirm')
 })
 $('refresh').onclick = guard(refresh)
+function visibleItems(query) {
+  const folder = $('folderFilter').value
+  const subset = folder ? items.filter((i) => (i.folderId || '-') === folder) : items
+  return search(subset, query, page).filter(
+    (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
+  )
+}
+const clearSearchPanel=installSearchPanel({
+  active:()=>!!vault && !$('vault').hidden,
+  items:()=>items,
+  count:query=>visibleItems(query).length,
+  apply:query=>{
+    $('query').value=query
+    $('rows').scrollTop=0
+    render()
+  },
+})
 $('query').oninput = () => render()
 $('folderFilter').onchange = () => render()
 const filters = [...document.querySelectorAll('[data-filter]')]
@@ -786,12 +805,8 @@ function render() {
     if (key === filter) $('group').textContent = btn.textContent.trim()
     btn.append(el('small', totals[key], 'badge'))
   }
-  const query = $('query').value
-  const folder = $('folderFilter').value
-  const subset = folder ? items.filter((i) => (i.folderId || '-') === folder) : items
-  const results = search(subset, query, page).filter(
-    (i) => filter === 'all' || (filter === 'favorite' ? i.favorite : report[filter].has(i.id)),
-  )
+  const results = visibleItems($('query').value)
+  $('searchOptions').classList.toggle('filtered',!!$('query').value.trim())
   $('count').textContent = extension
     ? t('countSite', { site: results.filter((i) => matches(i, page)).length, count: results.length })
     : t(results.length === 1 ? 'oneItem' : 'count', { count: results.length })

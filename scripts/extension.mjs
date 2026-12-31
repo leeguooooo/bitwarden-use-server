@@ -30,6 +30,7 @@ for (const f of [
   'onepux.js',
   'import-documents.js',
   'tools.js',
+  'search-panel.js',
   'generate.js',
   'words.js',
   'fields.js',

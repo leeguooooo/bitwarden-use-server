@@ -154,6 +154,9 @@ with tempfile.TemporaryDirectory() as home:
             restored_target = identifier(drive(['search','AppleDemo'], auth, 'AppleDemo'))
             attachment_rows=drive(['attachment','list',restored_source],auth,'second-file.bin')
             assert b'test file.bin' in attachment_rows and b'ticket.txt' in attachment_rows
+            filtered=drive(['search','file:"test file"','has:file','-type:note','sort:recent'],auth,'OneDemo')
+            assert restored_source.encode() in filtered and restored_target.encode() not in filtered
+            assert b'test file.bin' not in filtered and b'ticket.txt' not in filtered
             drive(['restore',str(backup)],auth+[('备份密码',backup_key)],'待恢复 0 条')
             print('CLI multi-file restore and idempotent preview OK')
             assert source != restored_source and target != restored_target

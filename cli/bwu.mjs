@@ -149,6 +149,8 @@ function help() {
   console.log('  setup | login | unlock | sync | list | search <' + t('fragment') + '>')
   console.log('  get <' + t('lookup') + '> [--reveal] | code <' + t('lookup') + '> | review [--options]')
   console.log('  add [--folder ID] | remove <ID> | logout')
+  console.log('  search  title:… user:… tag:… site:… file:… type:login is:favorite is:untagged has:file has:otp')
+  console.log('          after:YYYY-MM-DD before:YYYY-MM-DD (UTC) -tag:… sort:recent|oldest|title')
   console.log('  archive list | archive move <ID> | archive restore <ID> | archive purge <ID>')
   console.log('  trash list | trash move <ID> | trash restore <ID> | trash purge <ID>')
   console.log(t('shelfHelp'))

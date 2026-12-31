@@ -282,12 +282,14 @@
           <div class="search" data-icon="search">
             <input
               type="search"
-              id="query"
+              id="query" autocomplete="off" spellcheck="false" autocapitalize="off"
               data-i18n-placeholder="searchHint"
               placeholder="搜索名称、账号或网址"
               data-i18n-aria-label="search"
               aria-label="搜索"
             /><kbd>⌘ K</kbd>
+            <button id="searchOptions" type="button" data-icon="filter" aria-haspopup="dialog"
+              data-i18n-aria-label="filterOptions" data-i18n-title="filterOptions"></button>
           </div>
           <button
             id="refresh"
@@ -553,6 +555,56 @@
         <button id="cancelImport" data-i18n="cancel"></button>
         <button class="primary" id="pickImport" data-i18n="migrationChoose"></button>
       </div>
+    </dialog>
+    <dialog id="searchPanel" aria-labelledby="searchHeading">
+      <form id="searchForm" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <div class="searchTop"><h2 id="searchHeading" data-i18n="filterOptions"></h2>
+          <button type="button" id="resetSearch" data-i18n="filterReset"></button></div>
+        <label><span data-i18n="filterKeywords"></span><input name="rest" type="text" /></label>
+        <div class="filterPairs">
+          <label><span data-i18n="filterKind"></span>
+            <select name="type">
+              <option value="" data-i18n="all"></option>
+              <option value="login" data-i18n="login"></option>
+              <option value="note" data-i18n="secureNote"></option>
+              <option value="card" data-i18n="card"></option>
+              <option value="identity" data-i18n="identity"></option>
+              <option value="ssh" data-i18n="sshKey"></option>
+            </select>
+          </label>
+          <label><span data-i18n="tagSource"></span><select name="tag"></select></label>
+          <label><span data-i18n="name"></span><input name="title" type="text" /></label>
+          <label><span data-i18n="username"></span><input name="user" type="text" /></label>
+          <label><span data-i18n="filterWebsite"></span><input name="site" type="text" placeholder="example.org" /></label>
+          <label><span data-i18n="filterFilename"></span><input name="file" type="text" /></label>
+        </div>
+        <div class="filterFlags">
+          <label><input type="checkbox" name="favorite"/><span data-i18n="favorites"></span></label>
+          <label><input type="checkbox" name="withfile"/><span data-i18n="filterWithFile"></span></label>
+          <label><input type="checkbox" name="withotp"/><span data-i18n="filterWithOtp"></span></label>
+          <label><input type="checkbox" name="untagged"/><span data-i18n="filterUntagged"></span></label>
+        </div>
+        <div class="filterPairs">
+          <label><span data-i18n="filterAfter"></span><input name="after" type="date" /></label>
+          <label><span data-i18n="filterBefore"></span><input name="before" type="date" /></label>
+        </div>
+        <label><span data-i18n="filterOrder"></span>
+          <select name="sort">
+            <option value="" data-i18n="filterDefault"></option>
+            <option value="recent" data-i18n="filterRecent"></option>
+            <option value="oldest" data-i18n="filterOldest"></option>
+            <option value="title" data-i18n="name"></option>
+          </select>
+        </label>
+        <div class="searchActions">
+          <small id="searchError" role="alert"></small>
+          <div class="bar">
+            <span id="searchTotal" role="status"></span>
+            <button type="button" id="closeSearch" data-i18n="cancel"></button>
+            <button class="primary" id="applySearch" type="submit" data-i18n="filterShow"></button>
+          </div>
+        </div>
+      </form>
     </dialog>
     <dialog id="tags" aria-labelledby="tagTitle">
       <h2 id="tagTitle" data-i18n="organizeTags"></h2>

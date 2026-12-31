@@ -47,37 +47,125 @@ export function tagsFor(item) {
   return [...new Set(values)]
 }
 
-export function search(items, query, website) {
-  const words = fold(query).match(/(?:[^\s"]+|"[^"]*")+/gu) || []
-  const matchers = words.map((raw) => {
-    const word = raw.replace(/"([^"]*)"/g, '$1')
-    const colon = word.indexOf(':')
-    if (colon > 0 && colon < word.length-1) {
-      const filter = word.slice(0,colon)
-      const value = word.slice(colon+1)
-      if (filter === 'tag') return i => tagsFor(i).some(tag => {
-        const name = fold(tag)
-        return name === value || name.startsWith(value + '/')
-      })
-      if (filter === 'type' && kinds.includes(value)) return i => kinds[i.type] === value
-      if (filter === 'user') return i => fold(i.login?.username || '').includes(value)
-      if (filter === 'title') return i => fold(i.name).includes(value)
-      if (filter === 'is' && value === 'favorite') return i => !!i.favorite
-      if (filter === 'has' && value === 'file') return i => !!i.attachments?.length
+// These are local selectors only. A search result never grants permission
+// to fill a page. The extension still checks the complete saved URI policy.
+function queryWords(query) {
+  return String(query).match(/(?:[^\s"]+|"[^"]*")+/gu) || []
+}
+function operator(raw) {
+  const word=raw.replace(/"([^"]*)"/g,'$1')
+  const exclude=word.startsWith('-')
+  const start=exclude?1:0
+  const colon=word.indexOf(':',start)
+  if (colon<=start || colon===word.length-1) return null
+  const name=fold(word.slice(start,colon))
+  const input=word.slice(colon+1)
+  const value=fold(input)
+  if (['title','user','tag','site','file','after','before'].includes(name) ||
+      (name==='type' && kinds.includes(value)) ||
+      (name==='is' && ['favorite','untagged'].includes(value)) ||
+      (name==='has' && ['file','otp'].includes(value)) ||
+      (!exclude && name==='sort' && ['recent','oldest','title'].includes(value)))
+    return {name,input,value,exclude}
+  return null
+}
+export function searchControls(query) {
+  const options={},rest=[]
+  for (const raw of queryWords(query)) {
+    const op=operator(raw)
+    if (!op || op.exclude || raw.startsWith('"') || /[\r\n]/.test(op.input)) {
+      rest.push(raw)
+      continue
     }
-    return (_, haystack) => haystack.includes(word)
+    const key=op.name==='has'?'with'+op.value:op.name==='is'?op.value:op.name
+    if (Object.hasOwn(options,key) ||
+        (['after','before'].includes(key) && !Number.isFinite(day(op.input)))) rest.push(raw)
+    else options[key]=['type','sort'].includes(key)?op.value:op.input
+  }
+  return {options,rest:rest.join(' ')}
+}
+function day(text) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(text)) return NaN
+  const time=Date.parse(text+'T00:00:00Z')
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(text)?time:NaN
+}
+export function siteHost(text) {
+  if (!text || /[\s\\\/?#@:%]/u.test(text)) return null
+  try { return new URL('https://'+text).hostname.replace(/\.$/,'') || null } catch { return null }
+}
+function locations(item) {
+  const result=[]
+  for (const rule of item.login?.uris || []) {
+    if (typeof rule?.uri!=='string') continue
+    try {
+      const u=new URL(rule.uri)
+      if (['keytomo-app:','android:','androidapp:','iosapp:'].includes(u.protocol) && u.hostname) {
+        result.push({host:null,text:u.protocol+'//'+u.hostname})
+        continue
+      }
+      if (!['https:','http:'].includes(u.protocol) || u.username || u.password) continue
+      result.push({host:u.hostname.replace(/\.$/,''),text:u.origin+u.pathname})
+    } catch { /* Do not expose malformed or opaque URI contents through search. */ }
+  }
+  return result
+}
+function searchMatcher(raw) {
+  const op=operator(raw)
+  if (!op) {
+    const text=fold(raw.replace(/"([^"]*)"/g,'$1'))
+    return (_,links,plain)=>plain.includes(text)
+  }
+  const {name,value,exclude}=op
+  let test
+  if (name==='tag') test=i=>tagsFor(i).some(tag=>{
+    const path=fold(tag)
+    return path===value || path.startsWith(value+'/')
   })
-  return items
-    .filter((i) => {
-      const haystack = fold([i.name, i.login?.username, ...(i.login?.uris || []).map((v) => v.uri)].join(' '))
-      return matchers.every(m => m(i,haystack))
-    })
-    .sort(
-      (a, b) =>
-        Number(matches(b, website)) - Number(matches(a, website)) ||
-        Number(!!b.favorite) - Number(!!a.favorite) ||
-        a.name.localeCompare(b.name),
-    )
+  if (name==='type') test=i=>kinds[i.type]===value
+  if (name==='user') test=i=>fold(i.login?.username || '').includes(value)
+  if (name==='title') test=i=>fold(i.name).includes(value)
+  if (name==='is') test=value==='favorite'?i=>!!i.favorite:i=>!tagsFor(i).length
+  if (name==='has') test=value==='file'?i=>!!i.attachments?.length:i=>!!i.login?.totp
+  if (name==='file') test=i=>i.attachments?.some(f=>typeof f?.fileName==='string' && fold(f.fileName).includes(value))
+  if (name==='site') {
+    const host=siteHost(value)
+    if (!host) return ()=>false
+    test=(_,links)=>links.some(link=>link.host===host)
+  }
+  if (name==='after' || name==='before') {
+    const cutoff=day(value)
+    if (!Number.isFinite(cutoff)) return ()=>false
+    test=i=>name==='after'?Date.parse(i.revisionDate)>=cutoff:Date.parse(i.revisionDate)<cutoff
+  }
+  return exclude?(i,links)=>!test(i,links):test
+}
+export function search(items, query, website) {
+  let order
+  const matchers=[]
+  let needLinks=false
+  for (const raw of queryWords(query)) {
+    const op=operator(raw)
+    if (op?.name==='sort') { order=op.value; continue }
+    if (!op || op.name==='site') needLinks=true
+    matchers.push(searchMatcher(raw))
+  }
+  const results=items.filter(i=>{
+    if (!matchers.length) return true
+    const links=needLinks?locations(i):[]
+    const plain=needLinks?fold([i.name,i.login?.username,...links.map(link=>link.text)].join(' ')):''
+    return matchers.every(match=>match(i,links,plain))
+  })
+  const dateOrder=(a,b)=>{
+    const left=Date.parse(a.revisionDate),right=Date.parse(b.revisionDate)
+    if (!Number.isFinite(left) || !Number.isFinite(right))
+      return Number(Number.isFinite(right))-Number(Number.isFinite(left))
+    return order==='recent'?right-left:left-right
+  }
+  return results.sort((a,b)=>{
+    if (order) return (order==='title'?0:dateOrder(a,b)) || a.name.localeCompare(b.name)
+    return Number(matches(b, website))-Number(matches(a, website)) ||
+      Number(!!b.favorite)-Number(!!a.favorite) || a.name.localeCompare(b.name)
+  })
 }
 
 // Only project portable, editable data. Never pass an exported id, wrapped

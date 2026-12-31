@@ -1990,3 +1990,33 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .personalFill { margin-block:12px; padding:12px; border:1px solid currentColor; border-radius:12px; }
 .personalFill summary { cursor:pointer; font-weight:600; }
 .personalFill p { overflow-wrap:anywhere; }
+
+/* Local search controls share the main search field and never save queries. */
+#query { min-width:0; }
+.search { padding-inline-end:4px; }
+#searchOptions { flex:0 0 36px; min-height:36px; padding:0; color:var(--dim); }
+#searchOptions.filtered { background:var(--ink); color:white; }
+#searchPanel { width:min(510px,94vw); padding:20px 22px 0; }
+.searchTop { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.searchTop h2 { margin:0; font-size:1.28rem; }
+#resetSearch { color:var(--violet); padding-inline:8px; }
+.filterPairs, .filterFlags { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
+#searchForm label { min-width:0; margin:10px 0 0; font-size:13px; overflow-wrap:anywhere; }
+#searchForm input:not([type=checkbox]), #searchForm select { min-width:0; width:100%; max-width:100%; height:40px; margin-top:5px; font-size:16px; }
+.filterFlags { margin-top:14px; padding:8px 12px; background:var(--mist); border-radius:15px; }
+#searchForm .filterFlags label { display:flex; align-items:center; min-height:34px; gap:8px; margin:0; cursor:pointer; }
+#searchForm input[type=checkbox] { width:17px; height:17px; flex:none; margin:0; accent-color:var(--violet); }
+.searchActions { position:sticky; bottom:0; padding:10px 0 16px; background:white; }
+#searchError:not(:empty) { display:block; margin:4px 0 8px; color:#9a303d; }
+.searchActions .bar { margin:0; gap:6px; }
+.searchActions .bar button { min-height:40px; padding-inline:14px; }
+#searchTotal { margin-right:auto; font-variant-numeric:tabular-nums; color:var(--dim); }
+@media(max-width:480px) {
+  #searchPanel { padding:14px 14px 0; }
+  .filterPairs,.filterFlags { column-gap:8px; }
+  #searchForm input:not([type=checkbox]), #searchForm select { padding-inline-start:8px; }
+  .filterFlags { padding-inline:8px; }
+  .searchActions .bar button { padding-inline:10px; }
+  .search { gap:5px; }
+  .search kbd { display:none; }
+}
