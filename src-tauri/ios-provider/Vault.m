@@ -242,7 +242,7 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
     clear(raw);
     NSMutableData *wrap = wrappingKey(master);
     clear(master);
-    if (!wrap || !proof) return nil;
+    if (!wrap || !proof) { clear(wrap); clear(proof); return nil; }
     NSMutableArray *fields = [NSMutableArray array];
     NSDictionary *values = @{@"client_id":@"mobile", @"grant_type":@"password",
         @"username":email, @"password":[proof base64EncodedStringWithOptions:0],
@@ -283,6 +283,18 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
     clear(key);
     return result;
 }
+// Deliver on the main queue. Cancellation may have happened after the
+// network request completed but before the selection UI could receive it.
+- (void)deliver:(NSArray<KTCandidate *> *)result completion:(void (^)(NSArray<KTCandidate *> *))completion {
+    @synchronized(self) {
+        _active=nil;
+        if (_cancelled) {
+            for (KTCandidate *item in result) [item invalidate];
+            return;
+        }
+        completion(result);
+    }
+}
 - (void)loadFrom:(NSString *)server destination:(NSString *)destination email:(NSString *)email
         password:(NSString *)password code:(NSString *)code
       completion:(void (^)(NSArray<KTCandidate *> *))completion {
@@ -290,10 +302,7 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
         @autoreleasepool {
             NSArray *result=[self fetch:server destination:destination email:email password:password code:code];
             dispatch_async(dispatch_get_main_queue(), ^{
-                @synchronized(self) {
-                    _active=nil;
-                    if (!_cancelled) completion(result);
-                }
+                [self deliver:result completion:completion];
             });
         }
     });

@@ -22,6 +22,7 @@ execFileSync(
     '-fobjc-arc',
     '-fblocks',
     '-fapplication-extension',
+    '-Werror=implicit-retain-self',
     '-target',
     arch + '-apple-ios16.0-simulator',
     '-isysroot',
@@ -86,6 +87,15 @@ int main(void) {
     KTCandidate *match=candidate(row,key,url);
     assert([match.username isEqual:input[@"user"]]);
     assert([match.approvedPassword isEqual:input[@"secret"]]);
+    KTVault *canceled=[KTVault new];
+    KTCandidate *pending=candidate(row,key,url);
+    assert(pending && [pending.approvedPassword isEqual:input[@"secret"]]);
+    [canceled cancel];
+    [canceled deliver:@[pending] completion:^(NSArray *items){assert(0); }];
+    assert(!pending.approvedPassword);
+    __block BOOL delivered=NO;
+    [[KTVault new] deliver:@[match] completion:^(NSArray *items){delivered=items.firstObject==match;}];
+    assert(delivered);
     [match invalidate];
     assert(!match.approvedPassword);
     assert(!candidate(row,key,@"https://example.org"));
