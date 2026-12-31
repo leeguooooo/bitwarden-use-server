@@ -1,5 +1,11 @@
 # KeyTomo 验证记录
 
+## 0.5.0 草稿回查 · 2026-12-31
+
+从 GitHub 重新下载 v0.5.0-preview.1 的 SHA256SUMS 和两份浏览器 ZIP。清单摘要与 GitHub 资产记录一致，清单包含 13 项，早期清单的 10 项全部保留。两份 ZIP 的哈希和[原始提交 5aa5035](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837)的逐文件清单均匹配。未替换草稿资产。此结果不包含后续新增的密码提醒和下拉框功能。
+
+安装工作流通过 actionlint。使用只读 GitHub 查询验证了草稿提交、已发布预览标签解析和 Mac 草稿限定。仅验证本地解析及包内容，托管运行器的实际执行单独记录。
+
 ## 扩展下拉框、密码提醒和发布包检查 · 2026-12-31
 
 [客户端 c20ae2a](https://github.com/leeguooooo/bitwarden-use-server/tree/c20ae2a7ffbe7170d50c90da542141b8fc07e109) 在远端 macOS 临时目录通过 397 项 Node 测试，零跳过。仅使用合成数据。中英日三种界面的密码提醒及安全指南测试通过，测试未观察到浏览器向外部站点发 HTTP 请求。测试目录已清理。

@@ -61,3 +61,9 @@ python3 -B test/release-assets.py --version "$version" --revision "$revision"
 解压与处理器对应的 `keytomo-win-x64.zip` 或 `keytomo-win-arm64.zip`，先用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 和发行版 SHA256SUMS 对照。进入解压后的 keytomo 目录，运行 `.\keytomo.cmd --lang zh-CN help`。同目录包含 bwu.cmd 和 keytuft.cmd，不会覆盖系统里已有的命令。不要将密码写入命令行参数。命令包自带校验过的 Node.js 运行时。
 
 Windows 的登录、文件权限及一次性程序授权仍需单独验收。不要在 Windows 使用依赖 POSIX 文件权限的程序授权功能。Windows 客户端安装程序与此 CLI 包独立。
+
+## 按候选版本验收
+
+在 Installed KeyTomo preview checks 里指定版本和 edge、brave 或 mac-cli。Edge 和 Brave 可以选择草稿或已有预览标签，mac-cli 只接受草稿。工作流先读取 GitHub 记录的 SHA256SUMS 文件摘要，再按草稿指定的完整提交号或已发布标签对应的提交检出代码。校验清单、安装文件和对应提交不一致时停止。浏览器先对比包内填充模块和检出文件，然后在临时配置中测试。Mac 安装后核对 RELEASE，再调用包内的 keytomo 和 bwu。
+
+安装用例来自候选提交。这样旧版不必支持后续增加的命令，也不会被记作已通过那些新功能的验证。缺少对应测试脚本的早期版本不能通过该项验收。分支上的新功能需另跑 KeyTomo synthetic acceptance，并在新候选版本中重做安装测试。GitHub 上的摘要只能核对下载内容，不能代替独立签名。
