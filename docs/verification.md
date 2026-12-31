@@ -1,5 +1,18 @@
 # KeyTomo 验证记录
 
+## Android 自动填充修复 · 2026-12-31
+
+- [离线复现](https://github.com/leeguooooo/keytomo-server/actions/runs/52912267735)中，用户在选择器输入服务器、邮箱和密码时，系统又发出填充请求，导致原应用的一次性授权失效。修改只拒绝选择器自身发来的请求。对其他应用继续执行旧授权撤销、精确签名绑定、用户确认、时限和单次交付检查。
+- [修复后复测](https://github.com/leeguooooo/keytomo-server/actions/runs/52913971299)使用 API 35 临时模拟器，调试包用虚构记录替代服务器。取消后两个输入框仍为空。证书不符的记录未出现，原生确认框中的包名和账号完全匹配。测试应用分别核验密码和单独填入的动态验证码。两次各有三次选择器自身的请求被拒绝。
+- [1.0.2 ARM64 构建](https://github.com/leeguooooo/keytomo-server/actions/runs/52913447362)来自 4550b33，版本码 1000002。核对 CI 归档、源码版本、权限、资源和库后在本机签名。独立测试草稿 `v0.6.1-android.2` 下载件与本地一致，APK SHA-256 为 `2e99badf89398854b2cbcb30681c67bdbe4e308cf58215b5adc46834da66b392`。未替换官网包。
+- [签名包覆盖升级](https://github.com/leeguooooo/keytomo-server/actions/runs/52914903925)从 1000000 升级至 1000002，确认 UID、首次安装时间和日语偏好保持不变。没有用真实密码库。
+- [659cbf9 综合验收](https://github.com/leeguooooo/keytomo-server/actions/runs/52914086838)通过 434 项 Node 测试，零跳过。旧数据升级、终端、D1、界面与本地化、Bitwarden CLI 及官方扩展互通、Firefox 和 RustSec 检查通过。与 4550b33 的差异仅涉及模拟器测试脚本。
+- [加入下载检查后重跑升级](https://github.com/leeguooooo/keytomo-server/actions/runs/52916589157)通过。下载件必须与发行元数据中唯一 APK、SHA256SUMS 及预览证书一致。另有 6 项用例覆盖正常下载、错误版本、重复条目、多余 APK 和文件变化。
+- [签名包首轮填充](https://github.com/leeguooooo/keytomo-server/actions/runs/52915133734)通过了密码填充。验证码表单启动后未看到自动建议。[第二轮](https://github.com/leeguooooo/keytomo-server/actions/runs/52916194476)未找到服务器输入框。后续测试由模拟器点选独立验证码输入框，等页面稳定后再定位服务器字段。
+- [第三轮签名包复测](https://github.com/leeguooooo/keytomo-server/actions/runs/52916971092)显示原生确认框，确认后目标应用仍显示两个输入框未收到值。未进入验证码阶段。此后分开启动两个表单，任一未通过都判整轮失败。
+- [验证码未回填的诊断](https://github.com/leeguooooo/keytomo-server/actions/runs/52931508399)显示，点确认后不到 1 秒选择器就交回了结果，但 Android 报 `session not active` 并丢弃。交付前 0.8 秒内，新模拟器两次收到 Google 下发的自动填充配置。同一轮稍后用同一个签名包再填，验证码通过。[不联网的发行构建](https://github.com/leeguooooo/keytomo-server/actions/runs/52928477633)也通过。判断是测试环境中断了系统会话，应用代码未改。
+- [关闭配置同步后的签名包复测](https://github.com/leeguooooo/keytomo-server/actions/runs/52932549260)通过。1.0.2 签名包连接临时合成库，目标应用分别核对密码和验证码，取消时没有填入内容。范围是 API 35 模拟器，尚未在真机上验证。真机如在填充途中遇到同类系统配置更新，会重新显示建议，需要再点一次。
+
 ## 0.6.1-preview.1 候选包 · 2026-12-31
 
 [候选提交 95f2d8c](https://github.com/leeguooooo/keytomo-server/tree/95f2d8c9f205c138bfe7673d6af3b8a02f513ca8) 对应 GitHub 发布草稿，尚未公开发布。以下结果使用合成数据，不能代替独立安全审计。
