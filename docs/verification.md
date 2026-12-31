@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## 离线新建与原库校验 · 2026-12-31
+
+[开发分支 996cc91](https://github.com/leeguooooo/bitwarden-use-server/tree/996cc91c34904647370a1df8859ab5ba7475f946) 使用本机内存 SQLite 和合成账号分批验证了新建、断网时继续编辑、空库、禁止自动提交、回包丢失和四次并发请求复用同一回执。强制插入失败不会留下回执；永久删除后重试不会重建，注销清理回执。相同邮箱和主密码重建的库不能接收旧草稿。缺少回执表时保留草稿，不改用普通创建接口。该功能尚未部署到官网服务或纳入 0.5.0 草稿。
+
+## Android 下载件核对 · 2026-12-31
+
+从[官网下载页](https://keytomo.leeguoo.com/en/android/)取得的 ARM64 APK 长 12,664,302 字节。SHA-256 与 0.4.1 预览包及网站配置一致，Android Build Tools 36.0.0 的 apksigner 验证通过，证书 SHA-256 与页面公示一致。0.5.0 草稿同名 APK 为 12,709,435 字节，两者的 versionName 均为 1.0.0，versionCode 均为 1000000。不能根据应用显示版本推断下载内容。下次 Android 发布前须使用更高版本码并验证原地升级，避免卸载丢失本机草稿。
+
 ## 0.5.0 草稿回查 · 2026-12-31
 
 从 GitHub 重新下载 v0.5.0-preview.1 的 SHA256SUMS 和两份浏览器 ZIP。清单摘要与 GitHub 资产记录一致，清单包含 13 项，早期清单的 10 项全部保留。两份 ZIP 的哈希和[原始提交 5aa5035](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837)的逐文件清单均匹配。未替换草稿资产。此结果不包含后续新增的密码提醒和下拉框功能。
