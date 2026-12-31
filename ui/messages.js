@@ -156,6 +156,7 @@ export const messages = {
   automatic: ['跟随系统', 'System default', 'システム設定'],
   unlockVault: ['解锁密码库', 'Unlock your vault', '保管庫をロック解除'],
   privacy: ["隐私与支持", "Privacy and support", "プライバシーとサポート"],
+  privacyActivity: ['支持安全记录的服务器会保存成功登录、会话和账户安全变更的时间、事件类型及适用的随机会话编号。库主最多可查看最近 500 条。','Servers with history enabled retain times, event types and, where applicable, random session IDs for successful sign-ins, session changes and account security changes. Owners can view up to 500 recent events.','履歴に対応するサーバーでは、ログイン成功、セッションとアカウント保護設定の変更について、時刻、種類、該当する場合はランダムなセッション ID を保存します。所有者は最新500件まで確認できます。'],
   privacyServer: ["账号邮箱和登录验证信息发送至你指定的服务器。条目在设备上加密后同步。开发者不代管你的密码库。", "Your email and sign-in verification data go to your chosen server. Items are encrypted before syncing. The developer does not host your vault.", "メールアドレスと認証情報は指定のサーバーに送信し、項目は暗号化して同期します。開発者は保管庫を管理しません。"],
   privacyLocal: ["设备会记住服务器地址、邮箱和语言，离线副本需要主动开启。请保留备份。尚未完成独立安全审计。", "This device remembers the server, email and language. Encrypted offline copies are optional. Keep a backup. No independent security audit has been completed.", "接続先、メールアドレス、言語を端末に保存します。暗号化されたオフラインコピーは任意です。バックアップを保管してください。第三者監査は未実施です。"],
   privacyFill: ["自动填充时，目标网站或应用能够读取你确认填入的内容。没有广告或行为跟踪。", "A destination site or app can read the credentials you choose to fill. No ads or behavioral tracking.", "入力先のサイトやアプリは転記した認証情報を読み取れます。広告や行動追跡はありません。"],

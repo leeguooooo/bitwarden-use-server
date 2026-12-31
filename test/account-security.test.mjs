@@ -150,6 +150,12 @@ test('MFA challenge survives password changes and recovery permission expires', 
   await v.disableTotp(next, await current())
   await v.unlock(email, next)
   assert.equal((await v.security()).twoFactorEnabled, false)
+  const events=await v.sessionEvents()
+  const changes=events.data.filter(e=>['mfa_on','credentials','mfa_off'].includes(e.kind))
+  assert.deepEqual(changes.map(e=>e.kind),['mfa_off','credentials','mfa_on'])
+  assert.ok(changes.every(e=>e.sessionId===null && !e.current))
+  const text=JSON.stringify(events)
+  for(const value of [email,pass,next,enrollment.secret,...enrollment.recoveryCodes]) assert.ok(!text.includes(value))
 })
 
 test('account-level second-factor limits reset without resetting the replay counter', async (t) => {
