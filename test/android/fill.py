@@ -99,10 +99,27 @@ offer = find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8)
 opened = time.monotonic()
 tap(offer)
 find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6)
+def focus_field(key):
+    # Traverse the WebView's focus order. Never type based on position:
+    # require a single visible edit with the expected verified form label.
+    for attempt in range(6):
+        nodes = ui()
+        fields = [n for n in nodes if owned(n) and n.get('class') == 'android.widget.EditText']
+        focused = [n for n in fields if n.get('focused')=='true']
+        if len(focused) == 1 and by_id(key)(focused[0]):
+            assert focused[0].get('password') == ('true' if key=='pass' else 'false')
+            return
+        matches = [n for n in fields if by_id(key)(n)]
+        assert any(owned(n) and n.get('class')=='android.webkit.WebView' for n in nodes)
+        if len(matches)==1 and attempt==0:
+            tap(matches[0])
+        else:
+            adb('shell','input','keyevent','TAB')
+            time.sleep(.35)
+    raise AssertionError('Could not confirm focus on '+key)
+
 for key in ('server','email','pass'):
-    tap(find(by_id(key),key,scroll=True))
-    field=find(lambda n:by_id(key)(n) and n.get('focused')=='true',key+' focused',2)
-    assert key!='pass' or field.get('password')=='true'
+    focus_field(key)
     assert re.fullmatch('[a-z0-9@:/.-]+',fixture[key])
     subprocess.run(['adb','shell','-T'],input="input text '"+fixture[key]+"'\n",text=True,check=True)
     time.sleep(.3)

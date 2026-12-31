@@ -21,11 +21,11 @@ final class PickerTree {
             // On the API 35 test image an incomplete WebView subtree can
             // remain cached even after refreshing its root. Read each child
             // synchronously and do not carry virtual nodes across frames.
-            ui.clearCache();
+            if (i > 0) ui.clearCache();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null && root.refresh()) walk(root);
             // Chromium can publish the heading before any of the inputs.
-            if (count > 5 && count == previous && (fields == 4 || i >= 4)) break;
+            if (count > 5 && count == previous && (fields == 4 || i >= 2)) break;
             previous = count;
             android.os.SystemClock.sleep(250);
         }
