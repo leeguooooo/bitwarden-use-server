@@ -25,7 +25,6 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
 
 private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val PAGE = "$ORIGIN/index.html"
@@ -38,7 +37,7 @@ private data class Target(val pkg: String, val binding: String, val user: Autofi
 }
 private data class Ticket(val id: String, val target: Target, val deadline: Long)
 // No credentials, entered values, intents or AssistStructure are retained.
-private val pending = AtomicReference<Ticket?>(null)
+private val requests = FillRequests<Ticket>()
 
 private fun Context.binding(pkg: String): String? {
     if (pkg == packageName || !pkg.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+"))) return null
@@ -124,11 +123,15 @@ class KeyTomoService : AutofillService() {
 
     override fun onFillRequest(request: FillRequest, signal: CancellationSignal, callback: FillCallback) {
         if (signal.isCanceled) return
+        val id = UUID.randomUUID().toString()
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT
+        requests.begin(id, deadline)
+        signal.setOnCancelListener { requests.cancel(id) }
         val response = runCatching {
             if (Build.VERSION.SDK_INT < 31) return@runCatching null
             val target = inspect(request.fillContexts.last().structure) ?: return@runCatching null
-            val ticket = Ticket(UUID.randomUUID().toString(), target, SystemClock.elapsedRealtime() + TIMEOUT)
-            pending.set(ticket)
+            val ticket = Ticket(id, target, deadline)
+            if (!requests.offer(id, ticket, SystemClock.elapsedRealtime())) return@runCatching null
             // Mutable only for the framework's EXTRA_ASSIST_STRUCTURE. The component and
             // single-use nonce are explicit and immutable to the fill-in intent.
             val intent = Intent(this, PickerActivity::class.java).setData(Uri.parse("keytomo-fill://request/" + ticket.id))
@@ -139,6 +142,7 @@ class KeyTomoService : AutofillService() {
             val locked = offer.setValue(target.credential, null).setAuthentication(sender.intentSender).build()
             FillResponse.Builder().addDataset(locked).build()
         }.getOrNull()
+        if (response == null || signal.isCanceled) requests.cancel(id)
         if (!signal.isCanceled) callback.onSuccess(response)
     }
 }
@@ -147,6 +151,7 @@ class PickerActivity : Activity() {
     private val timer = Handler(Looper.getMainLooper())
     private var picker: WebView? = null
     private var dialog: AlertDialog? = null
+    private var ownedRequest: String? = null
     private var challenge: String? = null
     private var afterFocus: (() -> Unit)? = null
 
@@ -171,7 +176,8 @@ class PickerActivity : Activity() {
             return
         }
         window.setHideOverlayWindows(true)
-        val ticket = pending.getAndSet(null)
+        val ticket = requests.claim(intent.data?.lastPathSegment, SystemClock.elapsedRealtime())
+        ownedRequest = ticket?.id
         val actual = runCatching {
             intent.getParcelableExtra<AssistStructure>(AutofillManager.EXTRA_ASSIST_STRUCTURE)?.let { inspect(it) }
         }.getOrNull()
@@ -231,7 +237,7 @@ class PickerActivity : Activity() {
     }
 
     private fun valid(ticket: Ticket): Boolean = !isFinishing &&
-        SystemClock.elapsedRealtime() < ticket.deadline &&
+        requests.active(ticket.id, SystemClock.elapsedRealtime()) &&
         runCatching { binding(ticket.target.pkg) }.getOrNull() == ticket.target.binding
 
     private fun deliverCode(ticket: Ticket, result: JSONObject) {
@@ -247,10 +253,14 @@ class PickerActivity : Activity() {
             expires in (now + 1001L)..(generated + 86400000L))
         val dataset = Dataset.Builder(presentation(ticket.target.pkg))
             .setValue(ticket.target.credential, AutofillValue.forText(code)).build()
-        complete(dataset)
+        complete(ticket, dataset)
     }
 
-    private fun complete(dataset: Dataset) {
+    private fun complete(ticket: Ticket, dataset: Dataset) {
+        if (!valid(ticket) || !requests.complete(ticket.id, SystemClock.elapsedRealtime())) {
+            finish()
+            return
+        }
         setResult(RESULT_OK, Intent()
             .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset)
             .putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET, true))
@@ -294,21 +304,28 @@ class PickerActivity : Activity() {
                     val dataset = Dataset.Builder(presentation(target.pkg))
                         .setValue(requireNotNull(target.user), AutofillValue.forText(user))
                         .setValue(target.credential, AutofillValue.forText(requireNotNull(pass))).build()
-                    complete(dataset)
+                    complete(ticket, dataset)
                 }
             }.show()
         dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
     }
 
+    private fun revoke() {
+        ownedRequest?.let { requests.cancel(it) }
+        ownedRequest = null
+        afterFocus = null
+        challenge = null
+    }
+
     override fun onStop() {
+        revoke()
         if (!isFinishing) finish()
         super.onStop()
     }
 
     override fun onDestroy() {
-        afterFocus = null
-        challenge = null
+        revoke()
         timer.removeCallbacksAndMessages(null)
         dialog?.dismiss()
         picker?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.destroy() }

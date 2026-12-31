@@ -87,6 +87,13 @@ test('generated project provider has private one-use picker and protected servic
   assert.doesNotMatch(store, /private\.encoded|PKCS8|setKeyEntry|Log\./)
   assert.match(source('../test/java/dev/keytomo/passkeys/AssociationTest.kt'), /wrongCertificate/)
   const kt = source('java/dev/keytomo/autofill/Provider.kt')
+  assert.equal(source('java/dev/keytomo/autofill/FillRequests.java'),
+    readFileSync('src-tauri/android-provider/FillRequests.java','utf8'))
+  assert.match(kt,/setOnCancelListener \{ requests\.cancel\(id\) \}/)
+  assert.match(kt,/requests\.claim\(intent\.data\?\.lastPathSegment/)
+  assert.match(kt,/onStop\(\) \{\s*revoke\(\)/)
+  assert.equal(kt.match(/setResult\(RESULT_OK/g)?.length,1)
+  assert.match(kt,/!requests\.complete\(ticket.id, SystemClock.elapsedRealtime\(\)\)[\s\S]*setResult\(RESULT_OK/)
   assert.match(kt, /View.AUTOFILL_HINT_PASSWORD in hints &&/)
   assert.match(kt, /it == View.AUTOFILL_HINT_PASSWORD \|\| it == "passwordAuto"/)
   assert.doesNotMatch(kt, /node\.(?:text|hint|idEntry)\b/)

@@ -66,12 +66,14 @@ python3 -B test/android/verify_apk.py KeyTomo-1.0.0-android-arm64-preview.apk
 
 ## 保护范围
 
-- 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。
+- 系统服务受 [BIND_AUTOFILL_SERVICE](https://developer.android.com/reference/android/service/autofill/AutofillService) 保护，内部选择页不可由第三方直接启动。初始建议没有凭据。一次性请求在两分钟后失效，切后台取消。系统提供的原生字段和包签名会再次核对。迟到的旧弹窗只能领取原请求，不能清除新请求。系统取消、界面退出、超时或新请求取代旧请求时，已有选择失效。交付密码和动态验证码共用一次性检查。
 - 密码填充仅接受单窗口、两个可见且用途明确的 Android EditText 登录表单。签名不可见、证书轮换、多签名、WebView、HTML、跨窗口、无明确用途、注册页和没有独立验证码标记的多步页面会被跳过。缺少应用包可见性时不会请求全设备应用清单。
 - 不接受网站地址、域名推断、正则、部分路径或仅含包名的绑定。没有对网页实施 Digital Asset Links 互信校验，因此不向网页提供凭据。浏览器请使用单独的浏览器扩展。该密码填充服务不处理通行密钥或系统保存回调。Android 14 以上可另选下文的系统凭据提供方。
 - 账号选择页加载 APK 内的静态资源，使用项目现有登录和解密模块，不保存密码到磁盘，不复用主窗口会话。只在主帧的固定应用来源接收用户选择。结果使用 [Android 一次性数据集](https://developer.android.com/reference/android/view/autofill/AutofillManager#EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET)。填入后目标应用能够读取明文，因此绑定目标和输入服务器地址时须谨慎。
 
 ## 验证
+
+装有 JDK 17 时，运行 `bash test/android/request-window.sh` 单独检查生产请求管理类，覆盖取消、超时、替换和并发领取。此用例不启动 Android 系统或读取设备数据。原生安装与系统输入框仍需单独验证。
 
 `node --test test/android-provider.test.mjs` 验证绑定筛选、拒绝错误目标、生成工程权限与静态资源依赖。尚需用两套不同证书的测试包分别检查系统授权、可见性、同包名替换、双账号选择、取消、后台切换、超时、网络故障、无 WebView 兼容功能和一次性填入。此测试不等于 Kotlin 编译通过或平台安全审计。
 

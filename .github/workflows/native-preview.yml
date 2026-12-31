@@ -79,7 +79,10 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - name: Verify Android version rules
         if: matrix.platform == 'android'
-        run: python3 -B test/android/version_test.py
+        run: |
+          python3 -B test/android/version_test.py
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash test/android/request-window.sh
       - name: Package isolated source snapshot
         run: node scripts/native-package.mjs "${{ matrix.platform }}"
       - name: Transfer unsigned build for local signing

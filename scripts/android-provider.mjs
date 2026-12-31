@@ -32,7 +32,9 @@ export function installAndroidProvider(project, source, ui) {
     'res/xml/keytomo_autofill.xml',
     '<autofill-service xmlns:android="http://schemas.android.com/apk/res/android" />\n',
   )
-  put('java/dev/keytomo/autofill/Provider.kt', readFileSync(join(source, 'Provider.kt')))
+  for (const file of ['Provider.kt','FillRequests.java']) {
+    put('java/dev/keytomo/autofill/'+file, readFileSync(join(source,file)))
+  }
   const dest = join(root, 'assets/keytomo-picker')
   mkdirSync(dest, { recursive: true })
   for (const file of ['index.html', 'picker.js', 'picker.css']) {
