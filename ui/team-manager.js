@@ -721,6 +721,7 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
       if (live()) await home()
     })
     main.append(form,button(cancel(),home))
+    if (previous) main.append(button(emergencyTitle(),()=>{ if (live()) return emergency(team,snapshot,previous) },'danger'))
     if (previous && !attached.length) main.append(button(t('removeVariable'),()=>{
       if (!live()) return
       clear()
@@ -730,6 +731,71 @@ export function setupTeam({element:el, view, button, field, submit, say, clear, 
         if (v===getVault()) await home()
       })
     },'danger'))
+  }
+
+  const emergencyTitle=()=>tr('Emergency stop','泄露应急','緊急停止')
+  const leakSteps=()=>tr(
+    'Issue a new value at the source, switch its users, disable the old value and check the source access log. Save the new value here before granting access again.',
+    '请在来源系统签发新值，切换使用方，停用旧值，并核对来源系统的访问日志。先在这里保存新值，再重新授权。',
+    '発行元で新しい値を発行し、利用側を切り替え、古い値を無効にして、アクセスログを確認してください。新しい値をここに保存してから、改めて許可してください。')
+  async function exposurePanel(team,id,members) {
+    const box=el('section',null,{className:'exposure'})
+    box.append(el('h3',tr('May already hold a value','可能已经拿到过值的对象','値を取得済みの可能性がある相手')))
+    let report
+    try { report=await team.exposure(id) } catch {
+      box.append(el('p',tr('History unavailable. Review each member separately.','无法取得交付情况，请逐个成员核对。',
+        '配信状況を取得できません。メンバーごとに確認してください。')))
+      return box
+    }
+    if (!report.complete) box.append(el('p',tr('Earlier history is incomplete.','早期记录不完整。','以前の記録は不完全です。')))
+    if (!report.rows.length) box.append(el('p',tr('No recorded release','未查到交付或启动记录','配信や起動の記録はありません')))
+    for (const row of report.rows) {
+      const m=members.find(x=>x.id===row.memberId)
+      const card=el('div',null,{className:'shelfRow'})
+      card.append(el('strong',m?memberName(m):row.memberId))
+      const last=[row.lastDeliveryAt,row.lastMachineAt,row.lastTaskAt].filter(at=>at!==null)
+      const line=(label,value)=>card.append(el('small',label+' · '+value))
+      if (!last.length) card.append(el('small',tr('Had access, no recorded delivery','有过权限，未查到交付','権限あり、配信記録なし')))
+      else {
+        if (row.deliveries) line(tr('Deliveries','交付次数','配信回数'),row.deliveries)
+        if (row.machineStarts) line(tr('Scheduled starts','定时启动','定期起動'),row.machineStarts)
+        if (row.taskStarts) line(tr('Task starts','任务启动','タスク起動'),row.taskStarts)
+        if (row.unfinished) line(tr('No result yet. Check the machine that ran it','未见结果，请到执行的机器上核对','結果未着。実行したマシンで確認'),row.unfinished)
+        line(tr('Latest','最近一次','直近'),new Date(Math.max(...last)).toLocaleString(locale))
+      }
+      box.append(card)
+    }
+    box.append(el('p',tr('Covers all versions released by this server. It does not prove decryption, and copies made elsewhere are not recorded.',
+      '统计本服务交付过的所有版本，不能证明有人解密，别处的副本没有记录。',
+      'このサーバーが渡した全バージョンの集計です。復号の証明ではなく、外部のコピーは記録されません。')))
+    return box
+  }
+  async function emergency(team,snapshot,resource) {
+    const {v,main,live}=view(emergencyTitle()+' · '+resourceName(resource))
+    const attached=snapshot.groups.filter(g=>g.resourceIds.includes(resource.id))
+    const readers=snapshot.members.filter(m=>resource.memberIds.includes(m.id) && eligible(m,snapshot.members))
+    main.append(el('p',tr('Removes every reader and group link, revokes scheduled grants and cancels pending tasks for this variable set. Others are not changed.',
+      '移除这组变量的全部读者和读者组关联，撤销定时授权，取消未接手的任务。其他变量不受影响。',
+      'この変数の閲覧者とグループの関連付けをすべて外し、定期許可を無効化し、未着手のタスクを取り消します。他の変数は変わりません。')))
+    main.append(el('p',tr('Can read now','当前可读','現在の閲覧者')+' · '+(readers.map(memberName).join(', ') || tr('Owner only','仅所有者','所有者のみ'))))
+    if (attached.length) main.append(el('p',tr('Groups','读者组','グループ')+' · '+attached.map(g=>g.label).join(', ')))
+    // The stop button never waits for the history report.
+    main.append(button(tr('Stop all access','立即停止全部访问','すべてのアクセスを停止'),()=>{
+      if (!live()) return
+      clear()
+      ask(emergencyTitle(),resourceName(resource)+'\n'+tr('The leaked value still works at the source until you replace it there.',
+        '泄露的值在来源系统换掉之前仍然有效。','発行元で変更するまで、漏えいした値は有効です。'),async()=>{
+        if (v!==getVault()) return
+        await team.stop(resource)
+        if (v!==getVault()) return
+        const result=view(emergencyTitle()+' · '+resourceName(resource))
+        result.main.append(el('p',tr('Access stopped','已停止全部访问','アクセスを停止しました'),{role:'status'}),el('p',leakSteps()))
+        const panel=await exposurePanel(team,resource.id,snapshot.members)
+        if (result.live()) result.main.append(panel,button(cancel(),home))
+      })
+    },'danger'),button(cancel(),home))
+    const panel=await exposurePanel(team,resource.id,snapshot.members)
+    if (live()) main.append(panel)
   }
 
   async function review(v,team,selected) {

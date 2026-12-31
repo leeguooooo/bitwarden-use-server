@@ -132,6 +132,37 @@ const messages = {
     '仅修改团队副本。请另行在来源系统轮换，已经领取的副本无法收回。',
     'チームのコピーだけを変更します。発行元でも値を更新してください。取得済みのコピーは回収できません。',
   ],
+  emergency: [
+    'Emergency stop: remove every reader, detach from all reader groups, revoke scheduled grants and cancel pending tasks for this resource. Other resources are not changed.',
+    '泄露应急：移除此资源的全部读者，解除所有读者组关联，撤销定时授权，取消未接手的任务。其他资源不受影响。',
+    '緊急停止：このリソースの閲覧者をすべて外し、全グループから切り離し、定期許可を無効化し、未着手のタスクを取り消します。他のリソースは変わりません。',
+  ],
+  exposure: ['May already hold a value from this resource', '可能已经拿到过此资源的值', 'このリソースの値を取得済みの可能性がある相手'],
+  exposureCounts: ['Deliveries / scheduled starts / task starts / unfinished', '领取 / 定时启动 / 任务启动 / 未见结果', '配信 / 定期起動 / タスク起動 / 結果未着'],
+  exposureLast: ['Latest', '最近一次', '直近'],
+  exposureOnlyGranted: ['Had access, no recorded delivery', '有过权限，未查到交付', '権限あり、配信記録なし'],
+  exposureNone: ['No recorded release', '未查到交付或启动记录', '配信や起動の記録はありません'],
+  exposureLimits: [
+    'Counts cover all versions and only what this server released. They do not prove decryption. Copies made elsewhere and reads by the owner are not recorded.',
+    '统计包含所有版本，只反映本服务交付过什么，不能证明有人解密。别处的副本和所有者自己的读取没有记录。',
+    '全バージョンの集計で、このサーバーが渡したものだけを示します。復号の証明にはなりません。外部のコピーや所有者自身の閲覧は記録されません。',
+  ],
+  exposureUnavailable: ['Exposure history unavailable. Check team review for each member.', '无法取得交付情况，请用 team review 逐人核对。', '配信状況を取得できません。team review でメンバーごとに確認してください。'],
+  stopped: [
+    'Stopped here only. The leaked value still works until you replace it at the source.',
+    '只停了这里的访问。泄露的值在来源系统换掉之前仍然有效。',
+    '停止したのはここでのアクセスだけです。発行元で値を変更するまで、漏えいした値は有効です。',
+  ],
+  stoppedNext: [
+    'Next: issue a new value at the source, switch its users, disable the old value, check the source access log, then run team set before granting access again.',
+    '接下来：在来源系统签发新值，切换使用方，停用旧值，核对来源系统的访问日志。用 team set 写入新值后，再重新授权。',
+    '次の手順：発行元で新しい値を発行し、利用側を切り替え、古い値を無効にして、発行元のアクセスログを確認します。team set で新しい値を保存してから、改めて許可してください。',
+  ],
+  stopUnfinished: [
+    'Runs already started cannot be stopped from here. Check them on the machine that ran them.',
+    '已经启动的操作无法从这里中止，请到执行的机器上核对。',
+    '起動済みの処理はここから止められません。実行したマシンで確認してください。',
+  ],
   confirm: ['Confirm by typing', '确认请输入', '確認のため入力'],
   cancel: ['Canceled.', '已取消。', 'キャンセルしました。'],
   done: ['Done', '已完成', '完了'],
@@ -155,6 +186,7 @@ export function teamHelp(lang) {
     '  team create | team set <RESOURCE_ID> | team unset <RESOURCE_ID>',
     '  team grant <RESOURCE_ID> <MEMBER_ID> | team deny <RESOURCE_ID> <MEMBER_ID>',
     '  team remove <RESOURCE_ID>',
+    '  team exposure <RESOURCE_ID> | team emergency <RESOURCE_ID>',
     translate(lang)('help'),
   ].join('\n')
 }
@@ -177,7 +209,7 @@ export function validTeamArgs(args) {
   if (['grant','deny','group-add','group-drop','group-attach','group-detach'].includes(verb))
     return args.length === 3 && uuid(first) && uuid(second)
   if (verb === 'group-delete') return args.length === 2 && uuid(first)
-  return args.length === 2 && ['review','revoke','set','unset','remove'].includes(verb) && uuid(first)
+  return args.length === 2 && ['review','revoke','set','unset','remove','exposure','emergency'].includes(verb) && uuid(first)
 }
 
 function eligible(m, members) {
@@ -366,6 +398,22 @@ function review(member, snapshot, t, taskSummary, machines, lang) {
   }
 }
 
+function showExposure({complete, rows}, members, t) {
+  console.log(t('exposure'))
+  if (!complete) console.log(t('unknown'))
+  if (!rows.length) console.log(t('exposureNone'))
+  for (const row of rows) {
+    const m = members.find(member => member.id === row.memberId)
+    console.log(m ? memberName(m,members,t) : row.memberId)
+    const last = [row.lastDeliveryAt,row.lastMachineAt,row.lastTaskAt].filter(at => at !== null)
+    if (!last.length) { console.log(t('exposureOnlyGranted')); continue }
+    console.log(t('exposureCounts'),[row.deliveries,row.machineStarts,row.taskStarts,row.unfinished].join(' / '))
+    console.log(t('exposureLast'),timestamp(Math.max(...last)))
+  }
+  if (rows.some(row => row.unfinished)) console.log(t('stopUnfinished'))
+  console.log(t('exposureLimits'))
+}
+
 async function groupAction([verb, id, target], team, snapshot, {t, ask, available, find, fail, confirm}) {
   const {groups, members, resources} = snapshot
   if (!Array.isArray(groups)) fail('failed')
@@ -544,8 +592,33 @@ export async function teamCommand(args, vault, { ask, lang }) {
       done(first)
       return
     }
+    if (verb === 'exposure') {
+      const r = resources.find(row => row.id === first)
+      console.log(r ? resourceName(r) : t('deleted') + ' ' + first)
+      showExposure(await team.exposure(first),members,t)
+      return
+    }
     const previous = verb === 'create' ? null : find(resources,first)
     if (previous) console.error(resourceName(previous))
+    if (verb === 'emergency') {
+      for (const group of linked(groups,first)) console.error(t('groups'),groupName(group))
+      console.error(t('lose'),joined(previous.memberIds.filter(available)))
+      console.error(t('emergency'))
+      await confirm('emergency')
+      await team.stop(previous)
+      done(first)
+      console.log(t('stopped'))
+      // Read this after the stop, so a delivery that raced it is included. The
+      // stop has succeeded, so a failed report must not read as a failed stop.
+      let report
+      try { report = await team.exposure(first) } catch { /* Reported below. */ }
+      try {
+        if (report) showExposure(report,members,t)
+        else console.log(t('exposureUnavailable'))
+      } catch { console.log(t('exposureUnavailable')) }
+      console.log(t('stoppedNext'))
+      return
+    }
     if (verb === 'remove') {
       const attachments = linked(groups,first)
       if (attachments.length) {

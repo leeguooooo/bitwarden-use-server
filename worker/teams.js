@@ -150,6 +150,13 @@ export async function ownerTeam(db, u, method, path, input, ifMatch) {
       version, envelopes, owner,
     ))
   }
+  const incident = path.match(/^\/v1\/team\/resources\/([^/]+)\/(exposure|stop)$/)
+  if (incident && uuid(incident[1])) {
+    const [, resourceId, operation] = incident
+    if (operation === 'exposure' && method === 'GET') return exposure(db, owner, resourceId)
+    if (operation === 'stop' && method === 'POST') return stopResource(db, owner, resourceId, input, ifMatch)
+    throw 405
+  }
   const match = path.match(/^\/v1\/team\/resources\/([^/]+)$/)
   if (!match || !uuid(match[1])) throw 404
   const id = match[1]
@@ -400,6 +407,115 @@ function resourceBatch(db, owner, rows) {
   )
 }
 
+async function commitBatch(db, statements) {
+  try {
+    await db.batch(statements)
+  } catch (error) {
+    if (String(error).includes('team_group_conflict') || String(error?.cause).includes('team_group_conflict')) throw 409
+    throw error
+  }
+  return { ok: true }
+}
+
+// Who may already hold a value from any version of this resource. Counts what
+// the server released, never whether anyone decrypted it. A deleted resource
+// stays reviewable through its registered versions.
+async function exposure(db, owner, id) {
+  const { results } = await db.read(
+    `WITH seen(member,kind,at,open) AS (
+       SELECT member_id,'link',at,0 FROM team_events WHERE owner_id=? AND resource_id=?
+       UNION ALL SELECT g.member_id,'machine',r.started_at,r.result IS NULL
+         FROM team_machines g JOIN team_machine_runs r ON r.machine_id=g.id
+         WHERE g.owner_id=? AND g.resource_id=? AND r.started_at IS NOT NULL
+       -- A claim without a start record may come from an older executor.
+       UNION ALL SELECT t.member_id,'task',COALESCE(s.started_at,t.claimed_at),t.finished_at IS NULL
+         FROM team_tasks t LEFT JOIN team_task_starts s ON s.task_id=t.id
+         WHERE t.owner_id=? AND t.resource_id=? AND t.claimed_at IS NOT NULL AND t.state<>'canceled'
+       UNION ALL SELECT j.value,'grant',c.at,0 FROM team_changes c,json_each(c.granted) j
+         WHERE c.owner_id=? AND c.resource_id=?
+     )
+     SELECT o.id AS orgId,
+       EXISTS(SELECT 1 FROM team_versions v WHERE v.owner_id=o.id AND v.resource_id=?) AS known,
+       NOT EXISTS(SELECT 1 FROM team_changes c WHERE c.owner_id=o.id AND c.resource_id=? AND c.kind='baseline') AS complete,
+       s.member AS memberId,
+       COUNT(CASE WHEN s.kind='grant' THEN 1 END) AS grants,
+       COUNT(CASE WHEN s.kind='link' THEN 1 END) AS deliveries,
+       MAX(CASE WHEN s.kind='link' THEN s.at END) AS lastDeliveryAt,
+       COUNT(CASE WHEN s.kind='machine' THEN 1 END) AS machineStarts,
+       MAX(CASE WHEN s.kind='machine' THEN s.at END) AS lastMachineAt,
+       COUNT(CASE WHEN s.kind='task' THEN 1 END) AS taskStarts,
+       MAX(CASE WHEN s.kind='task' THEN s.at END) AS lastTaskAt,
+       COALESCE(SUM(s.open),0) AS unfinished
+     FROM owner o LEFT JOIN seen s WHERE o.id=? GROUP BY s.member ORDER BY s.member`,
+    owner, id, owner, id, owner, id, owner, id, id, id, owner,
+  ).all()
+  if (!results.length) throw 401
+  if (!results[0].known) throw 404
+  return {
+    orgId: owner, id, complete: results[0].complete === 1,
+    rows: results.filter((row) => row.memberId).map(({ orgId, known, complete, ...row }) => row),
+  }
+}
+
+// Emergency stop for one resource. Unlike a group edit, removing this resource
+// from its groups leaves every other linked resource and its readers unchanged,
+// so only the affected group records need a new version.
+async function stopResource(db, owner, id, input, ifMatch) {
+  if (!ifMatch) throw 428
+  if (!uuid(ifMatch)) throw 409
+  shape(input, ['resource', 'groups'])
+  const { resource, groups } = input
+  validateResource(resource)
+  if (resource.id !== id || resource.envelopes.length || !Array.isArray(groups)) throw 422
+  const versions = new Set([ifMatch, resource.version])
+  if (versions.size !== 2) throw 409
+  const patch = new Map()
+  for (const g of groups) {
+    shape(g, ['id', 'previousVersion', 'version', 'wrapped'])
+    if (!uuid(g.id) || !uuid(g.previousVersion) || !uuid(g.version) || !wrapped(g.wrapped, 4096)) throw 422
+    if (patch.has(g.id) || versions.has(g.version)) throw 409
+    versions.add(g.version)
+    patch.set(g.id, g)
+  }
+  const attached = `g.owner_id=? AND EXISTS(SELECT 1 FROM json_each(g.resource_ids) link WHERE link.value=?)`
+  const list = JSON.stringify(groups)
+  return commitBatch(db, [
+    // Every currently linked group must be named at the version that was reviewed.
+    conflictIf(db,
+      `(SELECT version FROM team_resources WHERE owner_id=? AND id=? AND vault_id=? AND environment=?) IS NOT ?
+       OR EXISTS(SELECT 1 FROM team_versions WHERE version=?)
+       OR EXISTS(SELECT 1 FROM team_groups g WHERE ${attached} AND NOT EXISTS(
+         SELECT 1 FROM json_each(?) j WHERE json_extract(j.value,'$.id')=g.id
+           AND json_extract(j.value,'$.previousVersion')=g.version))
+       OR (SELECT count(*) FROM team_groups g WHERE ${attached})<>json_array_length(?)
+       OR EXISTS(SELECT 1 FROM json_each(?) j JOIN team_group_versions v ON v.version=json_extract(j.value,'$.version'))`,
+      owner, id, resource.vaultId, resource.environment, ifMatch, resource.version,
+      owner, id, list, owner, id, list, list),
+    db.authorized(
+      `UPDATE team_groups AS g SET version=json_extract(j.value,'$.version'),wrapped=json_extract(j.value,'$.wrapped'),
+         resource_ids=(SELECT json_group_array(link.value) FROM json_each(g.resource_ids) link WHERE link.value<>?)
+       FROM json_each(?) j WHERE g.id=json_extract(j.value,'$.id') AND g.owner_id=?`, id, list, owner),
+    db.authorized(
+      `UPDATE team_resources SET version=?,owner_wrapped=?,envelopes='[]' WHERE id=? AND owner_id=? AND version=?`,
+      resource.version, resource.ownerWrapped, id, owner, ifMatch),
+    db.authorized('DELETE FROM team_resource_direct WHERE resource_id=?', id),
+    db.authorized(
+      `UPDATE team_machines SET revoked_at=${nowMs},envelope=NULL
+       WHERE owner_id=? AND resource_id=? AND revoked_at IS NULL`, owner, id),
+    db.authorized(
+      `UPDATE team_tasks SET state='canceled',finished_at=${nowMs}
+       WHERE owner_id=? AND resource_id=? AND state IN ('ready','requested')`, owner, id),
+    // An expired session turns the writes above into no-ops. Abort in that case.
+    conflictIf(db,
+      `NOT EXISTS(SELECT 1 FROM team_resources WHERE owner_id=? AND id=? AND version=? AND envelopes='[]')
+       OR EXISTS(SELECT 1 FROM team_resource_direct WHERE resource_id=?)
+       OR EXISTS(SELECT 1 FROM team_groups g WHERE ${attached})
+       OR EXISTS(SELECT 1 FROM team_machines WHERE owner_id=? AND resource_id=? AND revoked_at IS NULL)
+       OR EXISTS(SELECT 1 FROM team_tasks WHERE owner_id=? AND resource_id=? AND state IN ('ready','requested'))`,
+      owner, id, resource.version, id, owner, id, owner, id, owner, id),
+  ])
+}
+
 async function rewrite(db, state, groups, updates, change) {
   const owner = state.orgId
   const members = new Map(state.members.map((m) => [m.id, m]))
@@ -499,11 +615,5 @@ async function rewrite(db, state, groups, updates, change) {
       SELECT 1 FROM team_active_members m WHERE m.owner_id=? AND m.id=j.value))`,
     JSON.stringify([...recipients]), owner,
   ))
-  try {
-    await db.batch(statements)
-  } catch (error) {
-    if (String(error).includes('team_group_conflict') || String(error?.cause).includes('team_group_conflict')) throw 409
-    throw error
-  }
-  return { ok: true }
+  return commitBatch(db, statements)
 }

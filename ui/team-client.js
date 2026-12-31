@@ -492,5 +492,47 @@ export function teamClient(vault,getKey) {
       check(validResource(resource))
       return request('/resources/'+resource.id,'DELETE',undefined,resource.version)
     },
+    // Who the server may already have released any version of this resource to.
+    // Works for deleted resources too. Never infers that a value was decrypted.
+    async exposure(id) {
+      check(isId(id))
+      const out=await request('/resources/'+id+'/exposure')
+      check(out.id===id && isId(out.orgId) && typeof out.complete==='boolean' && Array.isArray(out.rows))
+      const seen=new Set()
+      const rows=out.rows.map(row=>{
+        const {memberId,grants,deliveries,lastDeliveryAt,machineStarts,lastMachineAt,taskStarts,lastTaskAt,unfinished}=row
+        check(isId(memberId) && !seen.has(memberId))
+        seen.add(memberId)
+        check([grants,deliveries,machineStarts,taskStarts,unfinished].every(n=>Number.isSafeInteger(n) && n>=0))
+        check(unfinished<=machineStarts+taskStarts)
+        for (const [count,at] of [[deliveries,lastDeliveryAt],[machineStarts,lastMachineAt],[taskStarts,lastTaskAt]])
+          check(count ? taskTime(at) : at===null)
+        return {memberId,grants,deliveries,lastDeliveryAt,machineStarts,lastMachineAt,taskStarts,lastTaskAt,unfinished}
+      })
+      return {orgId:out.orgId,id,complete:out.complete,rows}
+    },
+    // Remove every reader, group link, scheduled grant and pending task in one
+    // write. Other resources in the same groups keep their readers.
+    async stop(resource) {
+      check(validResource(resource))
+      const state=await request()
+      const groups=await groupList(state)
+      const fields=await contents(state.orgId,resource,groups)
+      const {id,vaultId,environment}=resource
+      const patches=[], remaining=[]
+      for (const g of groups) {
+        if (!g.resourceIds.includes(id)) { remaining.push(g); continue }
+        const next={...g,version:crypto.randomUUID(),resourceIds:g.resourceIds.filter(x=>x!==id)}
+        remaining.push(next)
+        patches.push({id:g.id,previousVersion:g.version,version:next.version,
+          wrapped:await pack(groupBinding(state.orgId,next),{label:g.label})})
+      }
+      const {input,row}=await encryptResource(state,{id,version:crypto.randomUUID(),vaultId,environment},fields,[],remaining)
+      const body={resource:input,groups:patches}
+      check(JSON.stringify(body).length<=524288)
+      snapshot=null
+      await request('/resources/'+id+'/stop','POST',body,resource.version)
+      return row
+    },
   }
 }

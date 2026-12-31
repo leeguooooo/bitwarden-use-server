@@ -25,6 +25,8 @@
 | POST /v1/team/resources | 添加新资源和整套授权 |
 | PUT /v1/team/resources/{id} | 原子替换资源及全部授权，需要旧版本的 If-Match |
 | DELETE /v1/team/resources/{id} | 删除资源及所有密文副本，需要旧版本的 If-Match。若资源仍关联分组，先从所有分组移除它。已有领取事件和版本标识仍保留 |
+| GET /v1/team/resources/{id}/exposure | 按成员汇总这项资源所有版本的交付和启动情况，资源删除后仍可查询 |
+| POST /v1/team/resources/{id}/stop | 泄露应急，一次停掉这项资源的全部访问，需要旧版本的 If-Match |
 | POST /v1/team/groups | 新建分组，并更新全部关联资源 |
 | PUT /v1/team/groups/{id} | 替换分组和关联，If-Match 指定旧分组版本 |
 | DELETE /v1/team/groups/{id} | 删除分组，If-Match 指定旧分组版本，正文只含 updates |
@@ -121,6 +123,49 @@ ownerWrapped 是最多 90000 个字符的类型 2 密文。成员的 ciphertext 
 - 单独 PUT 关联分组的资源时，直接在资源正文顶层增加 directIds，可以修改直接读者。仍需提供全部有效收件人的新版密文。遗漏 directIds、误删继承授权、删除仍被引用的资源都会返回 409。发生冲突后重新读取组和资源，核对权限再重做。
 - 组 ID 和每次写入的版本 UUID 都须全新，更新时沿用组 ID。删除不会释放旧组 ID 或版本。每次组变更和资源替换在一次数据库事务中提交。授权变更记录按资源版本保存，不额外记录只涉及空组的操作。
 - 灾难恢复时一并保留 team_groups、team_group_versions、team_resource_direct。最后一张表依赖 team_resources。team_group_guard 是只用于断言失败的空表，无业务数据。注销账户时所有组和直接授权映射一起清除。
+
+### 泄露应急
+
+`POST /v1/team/resources/{id}/stop` 的正文只含 resource 和 groups。
+
+```json
+{
+  "resource": {
+    "id": "c178eb1e-7ddb-427d-b0ae-d0165fbebe11",
+    "vaultId": "ops",
+    "environment": "staging",
+    "version": "5b0b3c0e-6f0c-4b8e-9d53-0f6f0a3f5c11",
+    "ownerWrapped": "<按新版本重新封装的所有者副本>",
+    "envelopes": []
+  },
+  "groups": [
+    {
+      "id": "f27d5f6c-aefe-4442-99c7-b6dab6ad3017",
+      "previousVersion": "8b81a373-5705-47b7-8214-35650a903812",
+      "version": "2f0a7c55-0d0e-4a55-8a0c-6b1f1f2f9d20",
+      "wrapped": "<按移除该资源后的组重新封装的组名>"
+    }
+  ]
+}
+```
+
+- envelopes 必须为空。groups 必须恰好列出当前关联这项资源的全部分组及其旧版本，没有关联时传空数组。遗漏、多列或版本过期返回 409，格式不符返回 422，正文字段不全返回 400。
+- 服务端自行从各组的 resourceIds 中移除这项资源。与普通分组操作不同，组内其他资源不需要重新封装，版本和读者都不变。
+- 同一事务内撤销该资源所有版本的定时授权并清除密文，取消 ready 和 requested 状态的任务。已领取的任务和定时执行在 start 时因版本变化被拒绝。已经启动的执行仍可提交回执。
+- 变更日志记为一条 update，removed 列出失去授权的成员。没有单独的应急类型。
+
+`GET /v1/team/resources/{id}/exposure` 返回 orgId、id、complete 和 rows。complete 为 false 表示迁移前的历史缺失。从未存在的 ID 返回 404。
+
+| rows 字段 | 含义 |
+| --- | --- |
+| memberId | 成员或机器授权所属成员 |
+| grants | 变更日志中获得读取授权的次数 |
+| deliveries、lastDeliveryAt | 向成员链接交付密文的次数和最近时间 |
+| machineStarts、lastMachineAt | 定时授权获准取得密文的次数和最近时间 |
+| taskStarts、lastTaskAt | 一次性任务启动次数和最近时间。已接手但缺少启动记录的任务也计入，明确未启动的不计 |
+| unfinished | 上述启动中没有收到结果的次数 |
+
+次数为零时，对应时间为 null。
 
 ## 成员操作
 

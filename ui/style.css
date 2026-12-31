@@ -1879,6 +1879,7 @@ dialog.largeType { width: min(46rem, calc(100vw - 28px)); }
 .largeTypeIndex { font-variant-numeric: tabular-nums; }
 #vaultTools label.shareChoice { display:flex; align-items:center; gap:10px; overflow-wrap:anywhere; }
 .teamActions { display:flex; flex-wrap:wrap; }
+.exposure { margin-top: 24px; }
 .teamResource {
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
