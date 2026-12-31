@@ -422,9 +422,9 @@ final class Core {
   private func answer(_ m: [String: Any]) throws -> [String: Any] {
     let id = try uuid(m, "requestId"), choice = try text(m, "choice", 20), device = try uuid(m, "device")
     guard let signature = Data(base64Encoded: try text(m, "signature", 400)) else { throw Fail("bad_request", "Invalid signature.") }
+    lock.lock(); defer { lock.unlock() }
     guard let phone = try store.devices().first(where: { $0.id == device }) else { throw Fail("caller_denied", "This phone is not paired.") }
     let offered = try store.offers()
-    lock.lock(); defer { lock.unlock() }
     guard let p = pending[id], let payload = p.payload, p.outcome == nil, !p.deciding, p.chosen == nil, p.until > now() else {
       throw Fail("canceled", "This request has ended.")
     }
@@ -542,7 +542,9 @@ final class Core {
           guard person.confirm(rule == "all" ? L.offerAll : String(format: L.offerSome, items.count)) else { throw Fail("canceled", "Not confirmed.") }
         }
       }
-      next.rejected = next.rejected.filter { item, bad in known[item].map { mark($0.password) == bad } ?? false }
+      // Asked without the lock; a sign-in may have been refused meanwhile.
+      lock.lock(); defer { lock.unlock() }
+      next.rejected = try store.offers().rejected.filter { item, bad in known[item].map { mark($0.password) == bad } ?? false }
       next.items = items.filter { next.rejected[$0.item] == nil }
       if m["rule"] != nil { try log.add(now(), ["event": "offers", "rule": rule, "count": next.items.count]) }
       next.rule = rule; next.vault = vault
