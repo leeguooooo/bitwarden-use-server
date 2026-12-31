@@ -1,5 +1,13 @@
 # KeyTomo 验证记录
 
+## 扩展下拉框、密码提醒和发布包检查 · 2026-12-31
+
+[客户端 c20ae2a](https://github.com/leeguooooo/bitwarden-use-server/tree/c20ae2a7ffbe7170d50c90da542141b8fc07e109) 在远端 macOS 临时目录通过 397 项 Node 测试，零跳过。仅使用合成数据。中英日三种界面的密码提醒及安全指南测试通过，测试未观察到浏览器向外部站点发 HTTP 请求。测试目录已清理。
+
+- [浏览器验收脚本 08fd8a1](https://github.com/leeguooooo/bitwarden-use-server/tree/08fd8a17332391db840b8a9fe9f5d932cdb5a7d8) 在隔离网页中从构建出的扩展加载填充函数。数字月、四位年、国名、两字母国家代码、省州和城市通过。重复选项、禁用项、隐藏项、跨站提交、控件类型或用途变化均被拒绝。弹窗另外使用模拟浏览器接口测试。
+- Chrome for Testing 153.0.8010.12 使用空配置临时安装未打包的扩展，验证登录、读取和锁定。实际脚本接口填入获准的到期月，拒绝重复确认、账单改收货和同网址替换文档，跨站后原授权失效。此轮未在 Chrome 商店安装。Firefox、Safari 只验证构建。
+- [发布校验 d161087](https://github.com/leeguooooo/bitwarden-use-server/tree/d161087d4f4fa8acff176324ece300a5446a7386) 在隔离目录生成 Chromium 和 Firefox 测试 ZIP。每包 46 个文件，逐项核对路径、文件类型、正文、四份本地化元数据和版本化清单。两个正常包通过，共 18 个异常样本均被拒绝。未更改现有发布草稿。
+
 ## 历史版本恢复原位置 · 2026-12-31
 
 [提交 5e0c4a2](https://github.com/leeguooooo/bitwarden-use-server/tree/5e0c4a2cbf49ca44ef909468af7b5f5570cb66e3) 在隔离的远端 macOS 目录通过 394 项 Node 测试，零跳过。合成库覆盖同名文件夹、原文件夹改名、移回未分类、取消、确认时删除、指定错误 ID 和仅还原内容。测试保留当前附件并核对解密结果。
