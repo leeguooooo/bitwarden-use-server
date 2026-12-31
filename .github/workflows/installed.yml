@@ -191,6 +191,7 @@ jobs:
             bash test/android/probe.sh
             exit 0
           fi
+          bash test/android/observe.sh
           if [[ "$TARGET" == upgrade ]]; then
             python3 -B test/android/upgrade.py
             exit 0
@@ -202,18 +203,9 @@ jobs:
           fi
           adb install KeyTomo-*.apk
           adb shell am start -W -n com.leeguooooo.bwupreview/.MainActivity
-          for _ in {1..15}; do
-            sleep 2
-            adb shell uiautomator dump /sdcard/kt.xml >/dev/null || continue
-            if grep -q 'Master password' <<< "$(adb exec-out cat /sdcard/kt.xml)"; then
-              echo 'KeyTomo Android login form visible'
-              KEYTOMO_ANDROID_FIXTURE="$fixture_account" bash test/android/provider.sh
-              exit 0
-            fi
-          done
-          adb shell pidof com.leeguooooo.bwupreview || true
-          adb logcat -d -s AndroidRuntime:E | tail -24
-          exit 1
+          PYTHONPATH=test/android python3 -B -c "from upgrade import visible; visible('Master password', cold_start=True)"
+          echo 'KeyTomo Android login form visible'
+          KEYTOMO_ANDROID_FIXTURE="$fixture_account" bash test/android/provider.sh
   edge:
     needs: candidate
     env:

@@ -5,7 +5,6 @@ import re
 import subprocess
 import time
 
-from snapshot import snapshot
 from verify_apk import APP, require
 
 BASELINE_CODE = 1000000
@@ -40,18 +39,20 @@ def adb(*args):
 
 
 def visible(text, *, cold_start=False):
-    for _ in range(6):
-        nodes = [n for n in snapshot(adb,cold_start=cold_start) if n.get('package') == APP and
-                 text in (n.get('text'), n.get('content-desc'))]
-        if len(nodes) == 1:
-            return nodes[0]
+    label = ('Master password', 'Auto', '日本語', 'マスターパスワード').index(text)
+    for _ in range(15 if cold_start else 6):
+        result = adb('shell', 'am', 'instrument', '-w', '-r', 'org.example.ktobserve/.Observe')
+        require('INSTRUMENTATION_CODE: 0' in result, 'Observation failed')
+        bounds = re.findall(rf'^INSTRUMENTATION_RESULT: label{label}=([0-9]+ [0-9]+ [0-9]+ [0-9]+)$',
+                            result, re.M)
+        if len(bounds) == 1:
+            return tuple(map(int, bounds[0].split()))
         time.sleep(.5)
     raise AssertionError('Expected a single visible KeyTomo control: '+text)
 
 
 def tap(text):
-    node = visible(text)
-    x,y,u,v = map(int,re.findall(r'-?\d+',node.get('bounds','')))
+    x,y,u,v = visible(text)
     require(u > x >= 0 and v > y >= 0, 'Unexpected control position')
     adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
 
