@@ -11,7 +11,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, mac-cli, android, edge, brave, firefox, provider, fill, legacy]
+        options: [all, apple, mac-cli, android, upgrade, edge, brave, firefox, provider, fill, legacy]
         default: all
 permissions:
   contents: read
@@ -94,7 +94,7 @@ jobs:
     # No publish/edit operations. Only the download step receives this token.
     permissions:
       contents: write
-    if: inputs.platform == 'android' || inputs.platform == 'all' || inputs.platform == 'provider' || inputs.platform == 'fill'
+    if: inputs.platform == 'android' || inputs.platform == 'upgrade' || inputs.platform == 'all' || inputs.platform == 'provider' || inputs.platform == 'fill'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -115,6 +115,27 @@ jobs:
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-android-arm64-preview.apk'
           grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
+      - name: Pin the public Android baseline and target draft version
+        if: inputs.platform == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,targetCommitish,assets)
+          test "$(jq -r '.tagName' <<<"$release")" = "$VERSION"
+          rev=$(jq -er 'select(.isDraft == true) | .targetCommitish' <<<"$release")
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+          digest=$(jq -er '[.assets[] | select(.name=="SHA256SUMS" and .state=="uploaded")] | select(length == 1) | .[0].digest' <<<"$release")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "${digest#sha256:}  SHA256SUMS" | sha256sum -c -
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/src-tauri/tauri.android.conf.json?ref=$rev" > target-android.json
+          gh release download v0.4.1-preview.1 --repo "$GITHUB_REPOSITORY" --pattern KeyTomo-1.0.0-android-arm64-preview.apk --output baseline.apk
+          echo 'b2d9f1909a2d261651e034cc36c0a47906309e981d47b6656e33fbca107f49c9  baseline.apk' | sha256sum -c -
+      - name: Check the upgrade pair before starting the emulator
+        if: inputs.platform == 'upgrade'
+        run: |
+          python3 -B test/android/upgrade_test.py
+          python3 -B scripts/android-version.py --config target-android.json KeyTomo-*.apk
       - name: Verify merged Android permissions and credential entry points
         if: inputs.platform != 'provider'
         run: |
@@ -150,6 +171,10 @@ jobs:
           adb shell getprop ro.product.cpu.abilist
           if [[ "$TARGET" == provider ]]; then
             bash test/android/probe.sh
+            exit 0
+          fi
+          if [[ "$TARGET" == upgrade ]]; then
+            python3 -B test/android/upgrade.py
             exit 0
           fi
           adb install KeyTomo-*.apk

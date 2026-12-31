@@ -35,6 +35,27 @@ jobs:
         with:
           node-version: '24.22.1'
           package-manager-cache: false
+      - name: Read the 0.4.1 offline codec
+        if: matrix.platform == 'android'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 4d2602d587123b55916f2050e641bf14021ab500
+          path: .local/offline-upgrade/4d2602d587123b55916f2050e641bf14021ab500
+          sparse-checkout: ui
+          persist-credentials: false
+      - name: Read the 0.5.0 offline codec
+        if: matrix.platform == 'android'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 5aa5035bbaf193ac2f7836e329042acfd6433837
+          path: .local/offline-upgrade/5aa5035bbaf193ac2f7836e329042acfd6433837
+          sparse-checkout: ui
+          persist-credentials: false
+      - name: Read historical snapshots and recover pending edits
+        if: matrix.platform == 'android'
+        env:
+          KEYTOMO_OLD_CHECKOUTS: ${{ github.workspace }}/.local/offline-upgrade
+        run: node --test --test-concurrency=1 test/android/offline-upgrade.mjs
       - name: Pin Rust and prepare target
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "${{ matrix.platform == 'android' && 'aarch64-linux-android' || matrix.platform == 'ios-device' && 'aarch64-apple-ios' || matrix.platform == 'ios' && 'aarch64-apple-ios-sim' || 'aarch64-apple-darwin' }}"

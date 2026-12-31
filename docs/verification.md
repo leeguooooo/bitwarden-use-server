@@ -4,6 +4,12 @@
 
 [开发分支 996cc91](https://github.com/leeguooooo/bitwarden-use-server/tree/996cc91c34904647370a1df8859ab5ba7475f946) 使用本机内存 SQLite 和合成账号分批验证了新建、断网时继续编辑、空库、禁止自动提交、回包丢失和四次并发请求复用同一回执。强制插入失败不会留下回执；永久删除后重试不会重建，注销清理回执。相同邮箱和主密码重建的库不能接收旧草稿。缺少回执表时保留草稿，不改用普通创建接口。该功能尚未部署到官网服务或纳入 0.5.0 草稿。
 
+## 跨版本离线数据兼容 · 2026-12-31
+
+`node --test --test-concurrency=1 test/android/offline-upgrade.mjs` 的两条本机用例通过。从 [0.4.1](https://github.com/leeguooooo/bitwarden-use-server/tree/4d2602d587123b55916f2050e641bf14021ab500) 和 [0.5.0](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837) 的 Git 对象加载原版客户端及存储模块，连接临时回环服务。当前客户端断网解锁两份旧快照，原条目 ID、密钥和密码保持一致。错误主密码被拒绝，检查期间没有发出网络请求，也没有修改旧快照。0.5.0 的未提交草稿在另一端修改备注后提示冲突，明确选择后才覆盖。在线同步后，两种来源均能离线新建并经手动确认提交。
+
+实际 0.5.0 APK 的签名与包名核对通过，版本码仍与官网 0.4.1 相同。升级脚本的两项元数据测试通过。以上使用内存存储或只读安装包检查，没有安装 1.0.1，没有验证 Android 设备上的原地升级或 WebView 数据持久性。
+
 ## Android 下载件核对 · 2026-12-31
 
 从[官网下载页](https://keytomo.leeguoo.com/en/android/)取得的 ARM64 APK 长 12,664,302 字节。SHA-256 与 0.4.1 预览包及网站配置一致，Android Build Tools 36.0.0 的 apksigner 验证通过，证书 SHA-256 与页面公示一致。0.5.0 草稿同名 APK 为 12,709,435 字节，两者的 versionName 均为 1.0.0，versionCode 均为 1000000。不能根据应用显示版本推断下载内容。下次 Android 发布前须使用更高版本码并验证原地升级，避免卸载丢失本机草稿。
