@@ -517,6 +517,7 @@ const messages = {
   ],
   backedUp: ['已备份 {0} 条', 'Backed up {0} items', '{0} 件をバックアップしました'],
   backupPassword: ['备份密码', 'Backup password', 'バックアップ用パスワード'],
+  backupChecked: ['本机验证通过，{0} 条，附件 {1} 个，共 {2} 字节。未恢复。','Verified locally. Items {0}, attachments {1}, attachment bytes {2}. Nothing restored.','端末で確認済み。項目 {0} 件、添付 {1} 個、合計 {2} バイト。復元はしていません。'],
   backupCreated: ['备份创建时间 {0}', 'Backup created {0}', 'バックアップ作成日時 {0}'],
   previewRestore: [
     '备份共 {0} 条，重复 {1} 条，待恢复 {2} 条',

@@ -135,10 +135,13 @@ function fromBackup(item) {
         f.name !== f.name.trim() ||
         Object.keys(f).length !== 2 ||
         typeof f.data !== 'string' ||
-        f.data.length > 1398104 ||
-        decode(f.data).length > 1048576
+        f.data.length > 1398104
       )
         throw unsupported()
+      const bytes=decode(f.data)
+      try {
+        if (bytes.length>1048576) throw unsupported()
+      } finally { bytes.fill(0) }
     }
     out.files = files
   }
@@ -244,6 +247,22 @@ async function readBackup(text, password) {
   } finally {
     plain?.fill(0)
   }
+}
+
+// No vault or restore plan is involved. Return only summary data, even for
+// duplicate items, empty files and same-name attachments.
+export async function verifyBackup(text,password) {
+  const payload=await readBackup(text,password)
+  let attachments=0, bytes=0
+  for (const row of payload.items) {
+    const {files}=fromBackup(row)
+    for (const {data} of files || []) {
+      attachments++
+      // fromBackup accepted only canonical padded Base64.
+      bytes+=data.length/4*3-(data.endsWith('==')?2:data.endsWith('=')?1:0)
+    }
+  }
+  return {createdAt:payload.createdAt,total:payload.items.length,attachments,bytes}
 }
 
 function canonical(x) {

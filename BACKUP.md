@@ -35,6 +35,18 @@ keytomo links remove SOURCE TARGET
 
 版本 1 的外层 JSON 只包含格式名、版本、随机盐、随机 IV 和密文。客户端使用 Web Crypto 的 PBKDF2-HMAC-SHA-256（600000 次迭代，16 字节盐）派生 AES-256-GCM 密钥。每份备份使用新的随机盐和 12 字节 IV，认证标签为 128 位。头部字段参与认证。创建时间和条目内容一同加密，文件大小仍然可见。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) 和 [MDN AES-GCM 参数](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)。
 
+## 不登录，先检查文件
+
+在可信设备上打开开发版登录页，选择「检查备份」，或者在交互终端运行以下命令。网页需要提前加载好，确认来源后可以断网检查。
+
+```sh
+keytomo verify-backup ./backup.json
+```
+
+只输入备份专用密码。检查会在本机解密文件，按恢复预览相同的格式检查每条记录和附件，显示创建时间、记录数、附件数量及附件原始字节合计。同名附件和重复条目分别计数。身份资料、密码、标题、文件名均不打印。不会连接当前密码库、创建账号或执行恢复。
+
+通过表示这份文件可读。请另行核对时间和数量，确认没有选错文件。检查无法判断源库有多少条目漏备，也不验证目标服务器的写入能力。真正恢复前仍需保留原文件，在独立测试库读回核验。
+
 ## 恢复
 
 1. 登录已初始化的目标库，可以是空库，也可以已有条目。选择加密文件并输入独立备份密码。

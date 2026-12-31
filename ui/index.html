@@ -52,7 +52,10 @@
           <span data-i18n="unlockTouch">使用 Touch ID 解锁</span>
         </button>
         <button type="button" id="mode"><span data-i18n="createVault">创建新密码库</span></button>
-        <button type="button" class="privacyLink" data-i18n="privacy" data-privacy></button>
+        <div class="authLinks">
+          <button type="button" id="checkBackup" data-i18n="checkBackup"></button>
+          <button type="button" class="privacyLink" data-i18n="privacy" data-privacy></button>
+        </div>
       </form>
       <!-- Decoration only. The charms shut their eyes while a password field has the focus. -->
       <div class="scene" aria-hidden="true">
@@ -391,6 +394,8 @@
     <dialog id="archive">
       <form id="archiveForm" autocomplete="off">
         <h2 id="archiveTitle"></h2>
+        <p id="checkHint" data-i18n="checkHint" hidden></p>
+        <p id="checkResult" role="status" hidden></p>
         <label id="selectBackup"
           ><span data-i18n="backupFile">备份文件</span
           ><input id="archiveFile" type="file" accept=".json,application/json"

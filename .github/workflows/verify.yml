@@ -40,6 +40,7 @@ jobs:
       - name: CLI in isolated PTYs
         if: always() && !cancelled()
         run: |
+          python3 -B test/verify-backup.py
           python3 test/terminal.py --account
           python3 test/agent-terminal.py
           python3 -B test/recovery-terminal.py

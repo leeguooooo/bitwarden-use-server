@@ -125,6 +125,8 @@ npm run dev
 ./bin/keytomo backup ./keytomo-backup.json
 ```
 
+开发版可以在登录前点「检查备份」，或运行 `keytomo verify-backup ./keytomo-backup.json`。使用独立备份密码在本机核对时间、条目数和附件数量，不需要原服务器。
+
 恢复时先在目标库完成初始化，再运行以下命令。输入独立备份密码，预览后确认。已存在的相同条目会跳过，写入完成后会读回核验。
 
 ```sh

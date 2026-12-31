@@ -1774,7 +1774,10 @@ output {
 #vaultTools button.primary.danger { background: #9e1d2d; color: white; }
 #vaultTools strong { overflow-wrap: anywhere; }
 
-#auth > button.privacyLink {
+#auth > .authLinks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+#checkHint, #checkResult { overflow-wrap: anywhere; }
+#auth > .authLinks button {
+  min-height: 44px; padding: 6px; white-space: normal;
   margin: 0; font-size: 13px; font-weight: 500; color: var(--dim);
   background: transparent; border: 0; text-decoration: underline; text-underline-offset: 3px;
 }

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import {createBackup} from '../ui/backup.js'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
 import assert from 'node:assert/strict'
@@ -17,6 +18,20 @@ try {
   page.on('pageerror', (e) => console.error(e.message))
   await page.goto(host)
   await page.waitForSelector('#setupFields')
+  const backupKey=crypto.randomUUID(), privateName=crypto.randomUUID()
+  const localFile=await createBackup([{name:privateName,type:2,secureNote:{type:0}}],backupKey)
+  await context.setOffline(true)
+  await page.click('#checkBackup')
+  await page.setInputFiles('#archiveFile',{name:'test.json',mimeType:'application/json',buffer:Buffer.from(localFile)})
+  await page.fill('#archivePass',backupKey)
+  await page.click('#archiveSubmit')
+  await page.locator('#checkResult').filter({hasText:'本机验证通过'}).waitFor()
+  assert.ok(!(await page.innerText('#archive')).includes(privateName))
+  assert.equal(await page.inputValue('#archivePass'),'')
+  assert.equal(await page.inputValue('#archiveFile'),'')
+  await page.click('#archiveCancel')
+  await context.setOffline(false)
+  console.log('Fresh offline profile verified encrypted backup without sign-in')
   await page.click('#auth [data-privacy]')
   assert.match(await page.locator('#privacy').innerText(), /leeguooooo@gmail.com/)
   await page.click('#closePrivacy')

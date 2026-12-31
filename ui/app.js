@@ -33,7 +33,7 @@ function clearCustomEditor() {
   customEditor = null
 }
 import { review, signInOptions } from './review.js'
-import { createBackup, previewBackup, restoreBackup } from './backup.js'
+import { createBackup, previewBackup, restoreBackup, verifyBackup } from './backup.js'
 let paused,
   filter = 'all',
   account = '',
@@ -1735,13 +1735,24 @@ $('cache').onclick = guard(async () => {
   else await refresh()
   say(enabled ? t('cacheDeleted') : t('cacheSaved'))
 })
-for (const mode of ['export', 'restore'])
+let archiveGeneration=0, archiveMode
+function clearBackupCheck() {
+  $('checkResult').hidden=true
+  $('checkResult').textContent=''
+}
+$('archiveFile').onchange = $('archivePass').oninput = clearBackupCheck
+for (const mode of ['export', 'restore','checkBackup'])
   $(mode).onclick = () => {
-    const restoring = mode === 'restore'
+    const checking=mode==='checkBackup', restoring=mode!=='export'
+    if (checking ? vault : !vault || vault.offline) return
+    archiveGeneration++
+    archiveMode=mode
     $('preferences').close()
     $('archiveForm').reset()
-    $('archiveTitle').textContent = restoring ? t('restoreTitle') : t('export')
-    $('archiveSubmit').textContent = restoring ? t('previewRestore') : t('download')
+    clearBackupCheck()
+    $('checkHint').hidden=!checking
+    $('archiveTitle').textContent = checking?t('checkBackup'):restoring ? t('restoreTitle') : t('export')
+    $('archiveSubmit').textContent = checking?t('checkBackup'):restoring ? t('previewRestore') : t('download')
     $('selectBackup').hidden = !restoring
     $('verifyBackup').hidden = restoring
     $('archiveFile').required = restoring
@@ -1749,14 +1760,39 @@ for (const mode of ['export', 'restore'])
     $('archive').showModal()
   }
 $('archiveCancel').onclick = () => $('archive').close()
-$('archive').onclose = () => $('archiveForm').reset()
+$('archive').onclose = () => {
+  if ($('archive').open) return
+  archiveGeneration++
+  $('archiveForm').reset()
+  clearBackupCheck()
+}
 $('archiveForm').onsubmit = guard(async () => {
-  const v = vault,
+  const v = vault, generation=archiveGeneration,
     pass = $('archivePass').value
+  if (archiveMode==='checkBackup') {
+    if (v || !$('archive').open) return
+    const file=$('archiveFile').files[0]
+    clearBackupCheck()
+    if (!file || !file.size || file.size>32*1024*1024) throw Error(t('chooseBackup'))
+    $('archivePass').value=''
+    const active=()=>generation===archiveGeneration && $('archive').open && !vault &&
+      $('archiveFile').files[0]===file && !$('archivePass').value
+    try {
+      const summary=await verifyBackup(await file.text(),pass)
+      if (!active()) return
+      $('archiveForm').reset()
+      $('checkResult').textContent=t('backupChecked',summary)
+      $('checkResult').hidden=false
+    } catch(error) {
+      if (active()) throw error
+    }
+    return
+  }
+  if (!v || !['export','restore'].includes(archiveMode)) return
   if ($('selectBackup').hidden) {
     if (pass !== $('archiveAgain').value) throw Error(t('backupMismatch'))
     const data = await createBackup(await v.list(), pass, v)
-    if (v !== vault || !$('archive').open) return
+    if (generation!==archiveGeneration || v !== vault || !$('archive').open) return
     const link = el('a')
     link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
     link.download = 'keytomo-' + new Date().toISOString().slice(0, 10) + '.json'
@@ -1768,7 +1804,7 @@ $('archiveForm').onsubmit = guard(async () => {
   const file = $('archiveFile').files[0]
   if (!file || file.size > 32 * 1024 * 1024) throw Error(t('chooseBackup'))
   const plan = await previewBackup(await file.text(), pass, await v.list(), v)
-  if (v !== vault || !$('archive').open) return
+  if (generation!==archiveGeneration || v !== vault || !$('archive').open) return
   $('archive').close()
   const summary = t('backupCreated', { time: plan.createdAt, total: plan.total })
   if (!plan.items.length) {

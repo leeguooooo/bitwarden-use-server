@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture } from './local.mjs'
 import { Vault } from '../ui/client.js'
-import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
+import { createBackup, previewBackup, restoreBackup, verifyBackup } from '../ui/backup.js'
 
 const password = '测试专用-' + crypto.randomUUID()
 const entry = { name: 'private-demo-login', type: 1, login: { username: 'example',
@@ -174,4 +174,18 @@ test('cyclic references survive new IDs, repeated previews and independent copie
   assert.equal(itemLinks(withCopy,one.id).get(second.id).id,two.id)
   const roundTrip = await createBackup(withCopy,password,b)
   assert.equal((await previewBackup(roundTrip,password,withCopy,b)).duplicates,3)
+})
+
+test('offline backup check validates all files and returns only counts and time',async t=>{
+  t.mock.method(globalThis,'fetch',()=>assert.fail('unexpected network'))
+  const files=[0,1,2,3,4].map(size=>({fileName:'same.bin',size}))
+  const source={...entry,attachments:files}
+  const storage={download:async(_,file)=>new Uint8Array(file.size).fill(9)}
+  const backup=await createBackup([source,entry],password,{storage:()=>storage})
+  const result=await verifyBackup(backup,password)
+  assert.equal(new Date(result.createdAt).toISOString(),result.createdAt)
+  assert.deepEqual(result,{createdAt:result.createdAt,total:2,attachments:5,bytes:10})
+  await assert.rejects(verifyBackup(backup,password+'x'))
+  await assert.rejects(verifyBackup(backup.slice(0,-3),password))
+  await assert.rejects(restoreBackup({},result))
 })

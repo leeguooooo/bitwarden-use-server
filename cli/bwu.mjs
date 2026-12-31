@@ -25,7 +25,7 @@ import { fork, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { totp } from '../ui/totp.js'
 import { review, signInOptions } from '../ui/review.js'
-import { createBackup, previewBackup, restoreBackup } from '../ui/backup.js'
+import { createBackup, previewBackup, restoreBackup, verifyBackup } from '../ui/backup.js'
 import { Vault, endpoint } from '../ui/client.js'
 import { compareDocuments, password, search, migrate } from '../ui/tools.js'
 const home = join(homedir(), '.bwu-next')
@@ -172,6 +172,7 @@ function help() {
   console.log('  machine rotate <ID> <MINUTES> <LIMIT> -- <PROGRAM> [args...]')
   console.log(t('machineHelp'))
   console.log('  team-preview  ' + t('teamPreview'))
+  console.log('  verify-backup <'+t('file')+'>')
   console.log('  import <JSON|CSV|1PUX> [--map-folders] [--preview] | backup <' + t('file') + '> | restore <' + t('file') + '>')
   console.log('  read kt://<UUID>/{username|password|notes|field/<NAME>} [--reveal]')
   console.log('  inject <' + t('file') + '> [--reveal]')
@@ -217,6 +218,17 @@ function readExport(path) {
 
 async function main() {
   if (['help', '--help', '-h'].includes(cmd)) return help()
+  if (cmd === 'verify-backup') {
+    if (args.length!==1 || !args[0] || args[0].startsWith('-')) throw new CliError(t('invalid'))
+    const data=readExport(args[0])
+    try {
+      const pass=await ask(t('backupPassword'),true)
+      const summary=await verifyBackup(new TextDecoder('utf-8',{fatal:true}).decode(data),pass)
+      console.log(t('backupCreated',summary.createdAt))
+      console.log(t('backupChecked',summary.total,summary.attachments,summary.bytes))
+    } finally { data.fill(0) }
+    return
+  }
   if (cmd === 'recovery') return console.log(await recoveryCommand(args, { profile, ask, t }))
   if (cmd === 'task' && validMemberTaskArgs(args)) return memberTaskCommand(args,{ask,t})
   if (cmd === 'generate') return console.log(generateCommand(args, t))
