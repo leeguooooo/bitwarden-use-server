@@ -80,6 +80,8 @@ KEYTOMO_IOS_AUTOFILL=1 KEYTOMO_IOS_PASSKEYS=1 node scripts/native-package.mjs io
 
 ## TestFlight 分发前核对
 
+依据 [Apple 的 SDK 最低要求](https://developer.apple.com/news/upcoming-requirements/)，当前上传构建使用 Xcode 26 及以上和 iOS 26 及以上 SDK。最低部署系统版本和编译 SDK 是两个不同设置。构建脚本及导出验收会逐项比对主程序与扩展的 Info.plist 和 Mach-O 中记录的 SDK。可在签名前运行 `python3 -B scripts/ios-sdk.py Payload/KeyTomo.app`。不符合时换用匹配的工具链重新构建，不修改归档里的 SDK 标记。
+
 在签名机上确认 App Store Connect 中的应用、版本、构建号和目标测试组。先完成 App Store 分发导出，再把导出的真机 IPA 解压到全新目录检查。不要对未签名的模拟器包执行分发步骤。
 
 ```sh

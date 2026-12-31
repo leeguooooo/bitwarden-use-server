@@ -29,6 +29,19 @@ def validate(info,signing,profile):
 
 
 class DistributionTests(unittest.TestCase):
+    def test_matching_binary_and_current_apple_sdk(self):
+        check_sdk=runpy.run_path(str(Path(__file__).resolve().parents[1]/'scripts/ios-sdk.py'))['verify_sdk']
+        info={'DTSDKName':'iphoneos26.2','DTXcode':'2620','DTPlatformName':'iphoneos'}
+        commands=' platform IOS\n    minos 16.0\n      sdk 26.2\n'
+        self.assertEqual(check_sdk(info,commands),('26.2','2620'))
+        for patch,text in [
+            ({'DTSDKName':'iphoneos18.5'},commands.replace('26.2','18.5')),
+            ({'DTXcode':'1640'},commands), ({},commands.replace('26.2','18.5')),
+            ({},commands.replace('IOS','IOSSIMULATOR')), ({},''), ({},commands*2),
+        ]:
+            with self.assertRaises(ValueError):
+                check_sdk({**info,**patch},text)
+
     def test_expected(self):
         validate(*sample())
 

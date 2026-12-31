@@ -141,6 +141,7 @@ export async function pack(platform) {
       'scripts/native-package.mjs',
       'scripts/android-provider.mjs',
       'scripts/android-version.py',
+      ...(device ? ['scripts/ios-sdk.py'] : []),
       'scripts/ios-provider.mjs',
     ],
     { cwd: root, encoding: 'utf8' },
@@ -172,6 +173,7 @@ export async function pack(platform) {
       rev,
       'package.json',
       'scripts/android-version.py',
+      ...(device ? ['scripts/ios-sdk.py'] : []),
       'scripts/ios-provider.mjs',
       'src-tauri',
       'ui',
@@ -240,6 +242,7 @@ export async function pack(platform) {
         } else {
           app = join(apple, 'arm64-sim', 'KeyTomo.app')
         }
+        if (device) run('python3', '-B', 'scripts/ios-sdk.py', app)
         if (env.KEYTOMO_IOS_AUTOFILL === '1') run('node', 'scripts/ios-provider.mjs', '--verify', app)
       } else {
         tauri('build', '--ci', '--no-sign', '--bundles', 'app', '--target', targets.macos)

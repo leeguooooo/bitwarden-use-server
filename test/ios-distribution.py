@@ -2,6 +2,7 @@
 import argparse
 import datetime
 import plistlib
+import runpy
 import subprocess
 import tempfile
 from pathlib import Path
@@ -85,6 +86,7 @@ def main():
     app=args.app.resolve(strict=True)
     require(not any(p.is_symlink() for p in app.rglob('*')), 'Unexpected symlink in device app')
     require([p.name for p in (app/'PlugIns').iterdir()]==['KeyTomoAutoFill.appex'], 'Unexpected extension set')
+    runpy.run_path(str(Path(__file__).resolve().parents[1]/"scripts/ios-sdk.py"))["verify_product"](app)
     check_bundle(app,args)
     check_bundle(app/'PlugIns/KeyTomoAutoFill.appex',args,True)
     run('codesign','--verify','--deep','--strict',app)

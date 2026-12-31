@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'all' && '["android","ios","macos"]' || format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ matrix.platform == 'android' && 'ubuntu-24.04' || 'macos-15' }}
+    runs-on: ${{ matrix.platform == 'android' && 'ubuntu-24.04' || startsWith(matrix.platform, 'ios') && 'macos-26' || 'macos-15' }}
     timeout-minutes: 75
     env:
       RUSTUP_TOOLCHAIN: 1.101.0
@@ -56,6 +56,15 @@ jobs:
         env:
           KEYTOMO_OLD_CHECKOUTS: ${{ github.workspace }}/.local/offline-upgrade
         run: node --test --test-concurrency=1 test/android/offline-upgrade.mjs
+      - name: Check App Store toolchain before building the device archive
+        if: matrix.platform == 'ios-device'
+        run: |
+          set -euo pipefail
+          version=$(xcodebuild -version | awk '/^Xcode / {print $2}')
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Xcode $version, iPhoneOS SDK $sdk"
+          [[ "$version" =~ ^[0-9]+[.] && "$sdk" =~ ^[0-9]+[.] ]]
+          (( ${version%%.*} >= 26 && ${sdk%%.*} >= 26 ))
       - name: Pin Rust and prepare target
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "${{ matrix.platform == 'android' && 'aarch64-linux-android' || matrix.platform == 'ios-device' && 'aarch64-apple-ios' || matrix.platform == 'ios' && 'aarch64-apple-ios-sim' || 'aarch64-apple-darwin' }}"
