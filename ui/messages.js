@@ -156,6 +156,11 @@ export const messages = {
   automatic: ['跟随系统', 'System default', 'システム設定'],
   unlockVault: ['解锁密码库', 'Unlock your vault', '保管庫をロック解除'],
   privacy: ["隐私与支持", "Privacy and support", "プライバシーとサポート"],
+  privacyShares: [
+    '使用邮箱分享时，指定服务器会处理收件地址，邮件服务会处理地址和验证码。浏览器接收密钥只保存在接收网站的浏览器存储里，退出密码库不会删除它。',
+    'For email shares, the chosen server processes the recipient address. The mail provider processes the address and code. Browser receiving keys stay in site storage after vault sign-out.',
+    'メール確認付き共有では、指定サーバーが宛先を、メール事業者が宛先とコードを処理します。ブラウザーの受取鍵は保管庫からログアウトした後もサイトのストレージに残ります。',
+  ],
   privacyActivity: ['支持安全记录的服务器会保存成功登录、会话和账户安全变更的时间、事件类型及适用的随机会话编号。库主最多可查看最近 500 条。登录失败按 15 分钟单独汇总，不保存提交的账号。','Servers with history enabled retain times, event types and, where applicable, random session IDs for successful sign-ins, session changes and account security changes. Owners can view up to 500 recent events. Sign-in failures are counted separately in 15-minute intervals without storing the submitted account.','履歴に対応するサーバーでは、ログイン成功、セッションとアカウント保護設定の変更について、時刻、種類、該当する場合はランダムなセッション ID を保存します。所有者は最新500件まで確認できます。ログイン失敗は入力されたアカウントを保存せず、15分単位で別途集計します。'],
   privacyServer: ["账号邮箱和登录验证信息发送至你指定的服务器。条目在设备上加密后同步。开发者不代管你的密码库。", "Your email and sign-in verification data go to your chosen server. Items are encrypted before syncing. The developer does not host your vault.", "メールアドレスと認証情報は指定のサーバーに送信し、項目は暗号化して同期します。開発者は保管庫を管理しません。"],
   privacyLocal: ["设备会记住服务器地址、邮箱和语言，离线副本需要主动开启。请保留备份。尚未完成独立安全审计。", "This device remembers the server, email and language. Encrypted offline copies are optional. Keep a backup. No independent security audit has been completed.", "接続先、メールアドレス、言語を端末に保存します。暗号化されたオフラインコピーは任意です。バックアップを保管してください。第三者監査は未実施です。"],

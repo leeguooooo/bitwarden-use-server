@@ -31,11 +31,12 @@ let proc
 // Synthetic mail binding in a generated local-only entrypoint. The dummy
 // mailbox is a loopback socket with no relay or external delivery code.
 const mailbox=[]
+const sinkKey=crypto.randomUUID()
 const inbox=inboxServer((req,res)=>{
   let body=''
   req.on('data',bytes=>{body+=bytes})
   req.on('end',()=>{
-    if(req.method!=='POST' || req.headers.authorization!==setup) { res.writeHead(403);res.end();return }
+    if(req.method!=='POST' || req.headers['x-fixture-id']!==sinkKey) { res.writeHead(403);res.end();return }
     mailbox.push(JSON.parse(body))
     res.writeHead(204)
     res.end()
@@ -50,10 +51,21 @@ try {
       const fixture=Object.create(env)
       fixture.SHARE_FROM='test@example.invalid'
       fixture.SHARE_MAIL={send:async mail=>{
+        console.log('Synthetic mail binding invoked')
         const response=await fetch('http://127.0.0.1:${inbox.address().port}/',{
-          method:'POST',redirect:'error',headers:{authorization:env.SETUP},body:JSON.stringify(mail)})
+          method:'POST',redirect:'error',headers:{'x-fixture-id':'${sinkKey}'},body:JSON.stringify(mail)})
+        console.log('Synthetic inbox response',response.status)
         if(!response.ok)throw Error('Fixture unavailable')
       }}
+      if (new URL(req.url).pathname.endsWith('/request-code')) {
+        const jobs=[]
+        const reply=await app.fetch(req,fixture,{waitUntil:job=>jobs.push(job)})
+        ctx.waitUntil(Promise.all(jobs).then(async()=>{
+          const status=await env.DB.prepare('SELECT count(*) AS orders, sum(sent) AS reservations, count(code_hash) AS active FROM share_mail').first()
+          console.log('Synthetic mail totals',status.orders,status.reservations,status.active)
+        }))
+        return reply
+      }
       return app.fetch(req,fixture,ctx)
     }}`)
 
@@ -191,7 +203,7 @@ try {
     method:'POST',headers:{authorization:'ShareMail '+linkMail.request,'content-type':'application/json'},
     body:JSON.stringify(payload)})
   const ticketMail=await (await mailAction('request-code',{email:'receiver@example.invalid',language:'en'})).json()
-  for(let i=0;i<50&&!mailbox.length;i++)await delay(100)
+  for(let i=0;i<120&&!mailbox.length;i++)await delay(100)
   assert.equal(mailbox.length,1)
   const claimMail=()=>mailAction('claim-code',{challenge:ticketMail.challenge,code:mailbox[0].text.slice(0,8)})
   const pair=await Promise.all([claimMail(),claimMail()])

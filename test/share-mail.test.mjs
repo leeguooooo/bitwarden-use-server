@@ -148,3 +148,44 @@ test('incomplete migration cannot create or deliver a code for unusable shares',
   assert.equal(sent.length,0)
   assert.equal((await v.request(path)).data.length,1)
 })
+
+test('a late failed delivery cannot clear a newer challenge or consume another view',async t=>{
+  const {env,create,v,path}=await setup(t)
+  const {row,send,claim,nextWindow}=await create(2)
+  let release,notify
+  const pending=new Promise(resolve=>{release=resolve})
+  const waiting=new Promise(resolve=>{notify=resolve})
+  let latest
+  env.SHARE_MAIL.send=async mail=>{
+    if (!latest) {
+      latest=mail.text.slice(0,8)
+      notify()
+      await pending
+      throw Error('late delivery refusal')
+    }
+    latest=mail.text.slice(0,8)
+  }
+  const first=send()
+  await waiting
+  nextWindow()
+  const second=await send()
+  release()
+  await first
+  assert.equal((await claim(second,latest)).status,200)
+  assert.equal((await v.request(path)).data.find(s=>s.id===row.id).remainingViews,1)
+})
+
+test('a mail share bounds sends and expiry rejects both issuing and redeeming codes',async t=>{
+  const {sent,db,create}=await setup(t)
+  const {send,claim,latest,nextWindow}=await create()
+  db.exec('UPDATE share_mail SET sent=19')
+  const challenge=await send()
+  nextWindow()
+  await send()
+  assert.equal(sent.length,1)
+  assert.equal(db.prepare('SELECT sent FROM share_mail').get().sent,20)
+  db.exec("UPDATE shares SET expires_at='2000-01-01T00:00:00.000Z'; UPDATE share_mail SET sent=0")
+  await send()
+  assert.equal(sent.length,1)
+  assert.equal((await claim(challenge,latest())).status,404)
+})
