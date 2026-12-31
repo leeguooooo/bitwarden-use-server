@@ -40,13 +40,15 @@ def adb(*args):
 
 def visible(text, *, cold_start=False):
     label = ('Master password', 'Auto', '日本語', 'マスターパスワード').index(text)
-    for _ in range(15 if cold_start else 6):
-        result = adb('shell', 'am', 'instrument', '-w', '-r', 'org.example.ktobserve/.Observe')
+    for _ in range(5 if cold_start else 3):
+        result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'label', str(label),
+                     'org.example.ktobserve/.Observe')
         require('INSTRUMENTATION_CODE: 0' in result, 'Observation failed')
         bounds = re.findall(rf'^INSTRUMENTATION_RESULT: label{label}=([0-9]+ [0-9]+ [0-9]+ [0-9]+)$',
                             result, re.M)
         if len(bounds) == 1:
             return tuple(map(int, bounds[0].split()))
+        print("Visible app nodes", re.findall(r"visibleNodes=([0-9]+)", result), flush=True)
         time.sleep(.5)
     raise AssertionError('Expected a single visible KeyTomo control: '+text)
 

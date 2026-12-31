@@ -8,17 +8,30 @@ import android.view.accessibility.AccessibilityNodeInfo;
 // Disposable emulator only. Read the current frame without requiring the
 // entire WebView to stop animating. Only return known labels' coordinates.
 public final class Observe extends Instrumentation {
-    private final Bundle out = new Bundle();
+    private Bundle out;
+    private String expected;
+    private int nodes;
     private static final String[] labels = {"Master password", "Auto", "日本語", "マスターパスワード"};
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        expected = "label" + args.getString("label");
         start();
     }
 
     @Override public void onStart() {
-        AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
-        if (root != null) walk(root);
+        android.app.UiAutomation ui = getUiAutomation();
+        // Chromium starts exposing its virtual children asynchronously after
+        // an accessibility client connects. Keep the same connection alive.
+        for (int frame = 0; frame < 24; frame++) {
+            out = new Bundle();
+            nodes = 0;
+            AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            if (root != null) walk(root);
+            if (out.containsKey(expected)) break;
+            android.os.SystemClock.sleep(350);
+        }
+        out.putInt("visibleNodes", nodes);
         finish(0, out);
     }
 
@@ -26,6 +39,7 @@ public final class Observe extends Instrumentation {
         if (node == null) return;
         if (node.isVisibleToUser() && !node.isPassword() &&
             "com.leeguooooo.bwupreview".contentEquals(String.valueOf(node.getPackageName()))) {
+            nodes++;
             for (int i = 0; i < labels.length; i++) {
                 if (!labels[i].equals(String.valueOf(node.getText())) &&
                     !labels[i].equals(String.valueOf(node.getContentDescription()))) continue;
