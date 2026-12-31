@@ -6,8 +6,8 @@
 
 ## 开发分支的新功能
 
-- 开发分支可逐项确认[地址和银行卡填充](../EXTENSION.md)。空白单选下拉框支持城市、省州、国家和数字到期月、四位到期年。核对完整站点地址和用途后再确认。即使没有提交表单，网站也能读取选中的值。请仅用虚构数据测试。
-- 浏览器扩展新建登录项时，可只保存当前 HTTPS 站点的来源。分步登录时可分别选择「仅填账号」「填入此账号」和「仅填验证码」。[匹配与填充限制](../EXTENSION.md)
+- 开发分支可逐项确认[地址和银行卡填充](../EXTENSION.zh-CN.md)。空白单选下拉框支持城市、省州、国家和数字到期月、四位到期年。核对完整站点地址和用途后再确认。即使没有提交表单，网站也能读取选中的值。请仅用虚构数据测试。
+- 浏览器扩展新建登录项时，可只保存当前 HTTPS 站点的来源。分步登录时可分别选择「仅填账号」「填入此账号」和「仅填验证码」。[匹配与填充限制](../EXTENSION.zh-CN.md)
 - **团队访问**。在「管理 → 团队访问」创建成员链接，再新建环境变量并勾选读者。项目和环境固定，默认仅所有者可读。访客需要担保人和有效期。成员不能打开个人库。链接持有者均能以该成员身份取值，请只用合成数据。详见[命令行说明](team-cli.md)和[审核范围](teams-api.md)。
 - **一次性任务**。在「团队访问」允许成员申请指定操作，所有者在可信电脑上批准。申请人只能看到状态。程序通过标准输入接收所选变量的明文，必须单独审核。[查看操作流程和限制](team-tasks.md)。
 - **[定时任务](team-machines.md#中文)**。所有者可在可信的 macOS 或 Linux 机器上为固定程序授权，限制变量、次数和有效期。调度器只传授权编号。持有机器凭据的人可以取得所选明文，仅用合成数据演练。
@@ -70,13 +70,13 @@ npm run dev
 | 想在自己的 Cloudflare 上创建密码库 | 2 | 确认后授权 Wrangler，选账户，部署并初始化 |
 | 已有 Bitwarden 美区、欧区或 Vaultwarden | 3 | 通过已安装的 [bitwarden-use](https://github.com/leeguooooo/bitwarden-use) 创建独立配置，原库保持不变 |
 
-没有 Cloudflare 账号可先[免费注册](https://dash.cloudflare.com/sign-up)。部署使用 Workers、D1 和 SQLite Durable Objects，可以用 workers.dev 子域名，无需 R2、自有域名或个人 GitHub 仓库。账号共享免费额度，付费账户仍按原有套餐计费。先执行 `npm run deploy` 预览资源，准备好后再按照[部署指南](../CLOUD.md)操作。请单独加密保管部署密钥。
+没有 Cloudflare 账号可先[免费注册](https://dash.cloudflare.com/sign-up)。部署使用 Workers、D1 和 SQLite Durable Objects，可以用 workers.dev 子域名，无需 R2、自有域名或个人 GitHub 仓库。账号共享免费额度，付费账户仍按原有套餐计费。先执行 `npm run deploy` 预览资源，准备好后再按照[部署指南](../CLOUD.zh-CN.md)操作。请单独加密保管部署密钥。
 
 **想继续用官方应用？** 先在 KeyTomo 建库，在[官方客户端的自托管设置](https://bitwarden.com/help/change-client-environment/)填入同一 HTTPS 根地址，不加 /api。官方云上的账号不会自动出现在你的自托管服务中。
 
 ## 账户保护
 
-- 忘记真实库的主密码时，请使用事先保存的[加密备份](../BACKUP.md)。[一次性恢复文件](account-recovery-design.md)目前仅用于开发分支的本机合成演练，默认关闭，不能用于公网服务。不要把恢复文件提供给客服或 AI。
+- 忘记真实库的主密码时，请使用事先保存的[加密备份](../BACKUP.zh-CN.md)。[一次性恢复文件](account-recovery-design.md)目前仅用于开发分支的本机合成演练，默认关闭，不能用于公网服务。不要把恢复文件提供给客服或 AI。
 - 在「管理 → 账户安全」开启两步验证。把密钥添加到独立验证器，保存八个一次性恢复码。启用时使用的验证码不能重复使用，重新登录请等下一轮。
 - 验证器丢失时，使用主密码和一个未用的恢复码登录，五分钟内可以用主密码关闭两步验证。恢复码不能代替主密码。
 - 用 `keytomo activity --failures` 查看近 7 天账号或密码错误和第二步验证失败的次数。每 15 分钟分组，单类最多计到 64+。
@@ -86,12 +86,12 @@ npm run dev
 ## 日常操作
 
 - **切换语言**。登录页或管理页可切换简体中文、英语和日语。终端示例为 `./bin/keytomo --lang ja help`。
-- **开发分支的附件恢复**。请先升级服务端与数据库。恢复或复制时，每条记录与其全部附件一起写入。中断后请同步并[重新预览](../BACKUP.md)。
+- **开发分支的附件恢复**。请先升级服务端与数据库。恢复或复制时，每条记录与其全部附件一起写入。中断后请同步并[重新预览](../BACKUP.zh-CN.md)。
 - **分类与附件**。支持创建和编辑登录、安全笔记、银行卡、身份、SSH 密钥。在详情页管理[文件夹和加密附件](../STORAGE.md)，单个文件最多 1 MiB。
 - **引用密码库字段**。用 [read 和 inject](cli-references.md) 校验条目引用或本地模板。默认不输出明文。启用 `--reveal` 后仍需逐次确认，重定向前请自行核实接收方。
 - **授权本机程序**。通过[单次授权](AGENT.md)限定条目、程序摘要和参数，逐次同意后向受信程序的标准输入提供密码。
 
-- **一个网站有多个账号**。打开[浏览器扩展](../EXTENSION.md)，当前 HTTPS 来源匹配的账号排在前面。核对网址和用户名，点击填入。表单由你提交。
+- **一个网站有多个账号**。打开[浏览器扩展](../EXTENSION.zh-CN.md)，当前 HTTPS 来源匹配的账号排在前面。核对网址和用户名，点击填入。表单由你提交。
 - **查找需要更换的密码**。切换「重复密码」或「少于 12 位」。检查在本机完成，不会把密码发给外部查询服务。长度筛选无法判断所有弱密码。
 - **使用动态验证码**。登录项可保存 Base32 密钥或 otpauth TOTP 地址。选择查看或复制当前验证码。这是其他网站的登录验证码，不能为 KeyTomo 自身登录提供第二因素。
 - **离线查看**。在可信设备的「管理」中主动开启[加密快照](../OFFLINE.md)。断网时用主密码打开只读副本，核对快照时间。开发分支可离线新建和修改条目，草稿单独加密。新建需先同步新版快照。提交结果未知时使用原草稿重试，不要另建副本。联网后重新登录，在设置中逐项确认，冲突时选择保留的版本。
@@ -107,7 +107,7 @@ npm run dev
 
 开发分支可把 1PUX 独立文档和有明确引用的条目附件一起迁入，每个文件最多 1 MiB。通行密钥和无法核验的附件会导致整条跳过。
 
-网页和 CLI 可以识别 Apple 密码 CSV、1Password 1PUX v3 或 CSV、Chrome / Edge / Firefox CSV，以及 Bitwarden 个人库明文 JSON。打开「导入条目」后，先核对新增、重复和跳过原因。原文件留在本机，仅确认后才会写入加密条目。保留原库，核验后清理明文文件。详见[迁移中心](../MIGRATION.md)。
+网页和 CLI 可以识别 Apple 密码 CSV、1Password 1PUX v3 或 CSV、Chrome / Edge / Firefox CSV，以及 Bitwarden 个人库明文 JSON。打开「导入条目」后，先核对新增、重复和跳过原因。原文件留在本机，仅确认后才会写入加密条目。保留原库，核验后清理明文文件。详见[迁移中心](../MIGRATION.zh-CN.md)。
 
 ```sh
 ./bin/keytomo import ./passwords.csv --preview
@@ -125,7 +125,7 @@ npm run dev
 ./bin/keytomo restore ./keytomo-backup.json
 ```
 
-[加密备份](../BACKUP.md)保存条目，不包含主密码、设备会话或 Cloudflare 部署配置。请把备份密码和文件分开保存。遗失主密码时，只有可解密的独立备份才能帮助你在新库恢复条目。
+[加密备份](../BACKUP.zh-CN.md)保存条目，不包含主密码、设备会话或 Cloudflare 部署配置。请把备份密码和文件分开保存。遗失主密码时，只有可解密的独立备份才能帮助你在新库恢复条目。
 
 ## 终端
 
@@ -146,7 +146,7 @@ npm run dev
 | 客户端 | 当前验证 |
 | --- | --- |
 | KeyTomo Web 和 CLI | 建库、登录项管理、迁移、加密备份、恢复。Web 还验证了断网重载和只读解锁 |
-| [KeyTomo 浏览器扩展](../EXTENSION.md) | Chrome for Testing、Edge、Brave 已验证登录、查看、锁定和合成表单。Firefox 验证临时安装和密码库操作。Safari 仍待实机验收 |
+| [KeyTomo 浏览器扩展](../EXTENSION.zh-CN.md) | Chrome for Testing、Edge、Brave 已验证登录、查看、锁定和合成表单。Firefox 验证临时安装和密码库操作。Safari 仍待实机验收 |
 | 官方 Bitwarden CLI 2026.11.2、bitwarden-use 0.12.9 | 本机测试库三端编辑同一登录项。开发分支验证 1PUX 附件跨库恢复、旧版上传和下载、官方端保留文件名及隐藏字段 |
 | 官方 Bitwarden Chrome 扩展 2026.11.3 | 登录、同步、解密、编辑，读回账号、密码和网址 |
 | [macOS、iOS、Android](../NATIVE.md) | macOS 已签名公证并启动，iOS 模拟器已安装启动，[iPhone 开发包](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.0-ios.1)需先签名，Android 真机已验证公网登录、同步和密码填充 |
@@ -163,4 +163,4 @@ python3 test/terminal.py
 npm run extension
 ```
 
-KeyTomo 和 Bitwarden 没有隶属或背书关系。涉及安全问题请参阅 [SECURITY.md](../SECURITY.md)，不要提交真实密码库。
+KeyTomo 和 Bitwarden 没有隶属或背书关系。涉及安全问题请参阅 [SECURITY.md](../SECURITY.zh-CN.md)，不要提交真实密码库。

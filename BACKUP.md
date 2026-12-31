@@ -1,24 +1,26 @@
-# KeyTomo 个人条目加密备份
+# Encrypted backups of personal items
 
-请先用合成数据演练。恢复前保留原库和原备份文件，已有目标库也建议先单独备份。
+English · [简体中文](BACKUP.zh-CN.md)
 
-## 使用范围
+Practice with synthetic data first. Before restoring, keep the original vault and backup file. If the target vault already has items, back it up separately too.
 
-备份从解锁后的 `vault.list()` 读取个人条目，覆盖登录、笔记、银行卡、身份、SSH 密钥，以及这些条目中的自定义字段、密码历史、收藏和嵌套数据。备份不包含账户凭证、主密码、设备会话、源库密钥或服务端配置。恢复后会分配新的条目 ID、密钥和时间戳。
+## Scope
 
-备份包含条目所属文件夹的路径和加密附件的内容。需联网打开源库，文件夹与附件会单独读取。恢复时重建文件夹并复用同名路径；空文件夹、同名文件夹间的区别不保留。文件名中的路径符号、前导点和控制符会在客户端清理。当前不支持组织、受限或已删除的条目。遇到这些数据或未知顶层字段时，整份备份会报错，避免生成缺少记录的文件。加密文件上限为 32 MiB。保存到目标库时仍受单条写入限制。
+A backup reads personal items from the unlocked `vault.list()`. It covers logins, notes, cards, identities and SSH keys, with their custom fields, password history, favorites and nested data. It does not include account credentials, the master password, device sessions, source vault keys or server configuration. Restored items get new IDs, keys and timestamps.
 
-兼容客户端可能写入无法原样恢复的文件夹名。若条目所在的文件夹名为空、首尾含空白或超过 512 个 UTF-8 字节，导出和恢复预览都会停止。请在源库修改名称后重新备份。已有目标库中无关的文件夹不会被改名，也不会影响恢复。
+The backup contains the path of each item's folder and the content of encrypted attachments. The source vault must be open online, because folders and attachments are read separately. Restoring rebuilds folders and reuses paths with the same name. Empty folders and the distinction between folders with the same name are not kept. Path separators, leading dots and control characters in filenames are cleaned on the client. Organization, restricted and deleted items are not supported. If such data or an unknown top-level field is found, the whole backup fails, so that you do not get a file with missing records. The encrypted file can be up to 32 MiB. Saving to the target vault is still subject to the limit for a single write.
 
-## 条目关联
+Compatible clients may write folder names that cannot be restored exactly. If the folder of an item has an empty name, leading or trailing whitespace, or more than 512 UTF-8 bytes, export and restore preview both stop. Rename it in the source vault and back up again. Unrelated folders already in the target vault are not renamed and do not affect restoring.
 
-开发分支以加密的文本字段保存分区和关联。备份时，被引用的目标会带上加密的原始标识，恢复只新建条目，不用源标识选择写入目标。重名、双向关联和循环关联均按标识解析。目标已移出活动库或有多条记录使用同一标识时，界面显示不可用，不会按标题替换。复制条目会保留指向其他条目的关联，副本不会接管原条目的链接。
+## Linked items
 
-兼容应用可能将这些标识显示为普通自定义字段。请勿改动 KeyTomo Link ID、KeyTomo Related 和 KeyTomo Section 字段。它们不授予访问权限。目标已有 512 个字段且还需新增标识时，备份会停止，请先在源库整理字段。
+The development branch stores sections and links as encrypted text fields. In a backup, a linked target carries its encrypted original identifier. Restoring only creates items and never uses the source identifier to choose where to write. Duplicate names, two-way links and circular links are resolved by identifier. If the target has left the active vault, or several records use the same identifier, the interface shows the link as unavailable and does not substitute by title. Duplicating an item keeps its links to other items, and the copy does not take over links to the original.
 
-### 命令行
+Compatible apps may show these identifiers as ordinary custom fields. Do not change the KeyTomo Link ID, KeyTomo Related and KeyTomo Section fields. They grant no access. If a target already has 512 fields and needs another identifier, the backup stops. Tidy up its fields in the source vault first.
 
-用 `keytomo list` 查询当前库内完整 ID。下面的 `SOURCE` 和 `TARGET` 分别代表来源和目标的 ID。恢复后请重新查询。列表中的 `->` 指向目标，`<-` 表示引用来源。移除关联保留两个条目，遇到失效的目标请从网页编辑原条目并删除相应字段。
+### Command line
+
+Use `keytomo list` to find full IDs in the current vault. `SOURCE` and `TARGET` below stand for the IDs of the source and target. Look them up again after restoring. In the list, `->` points to a target and `<-` marks an incoming link. Removing a link keeps both items. For a broken target, edit the original item in the web vault and delete the field.
 
 ```sh
 keytomo links add SOURCE TARGET
@@ -27,88 +29,88 @@ bwu links list TARGET
 keytomo links remove SOURCE TARGET
 ```
 
-## 备份
+## Back up
 
-1. 先同步并确认源库记录完整。
-2. 设置至少 14 个字符的独立备份密码，请勿复用主密码。保管好密码和文件，分开存放。丢失密码后无法从服务器找回。
-3. 将生成的加密文件保存到单独的位置。尝试解密并预览，检查条目总数和创建时间，再决定是否轮换旧备份。
+1. Sync first and make sure the source vault is complete.
+2. Set a separate backup password of at least 14 characters. Do not reuse the master password. Keep the password and the file safe and apart. A lost password cannot be recovered from the server.
+3. Save the encrypted file in a separate place. Try to decrypt and preview it, and check the total number of items and the creation time before you rotate out an old backup.
 
-版本 1 的外层 JSON 只包含格式名、版本、随机盐、随机 IV 和密文。客户端使用 Web Crypto 的 PBKDF2-HMAC-SHA-256（600000 次迭代，16 字节盐）派生 AES-256-GCM 密钥。每份备份使用新的随机盐和 12 字节 IV，认证标签为 128 位。头部字段参与认证。创建时间和条目内容一同加密，文件大小仍然可见。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) 和 [MDN AES-GCM 参数](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams)。
+The outer JSON of version 1 contains only the format name, version, random salt, random IV and ciphertext. The client uses PBKDF2-HMAC-SHA-256 from Web Crypto (600,000 iterations, 16-byte salt) to derive an AES-256-GCM key. Each backup uses a new random salt and a 12-byte IV, with a 128-bit authentication tag. Header fields are authenticated. The creation time is encrypted with the items, while the file size stays visible. See the [OWASP password storage guide](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [MDN on AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
 
-## 不登录，先检查文件
+## Check a file without signing in
 
-在可信设备上打开开发版登录页，选择「检查备份」，或者在交互终端运行以下命令。网页需要提前加载好，确认来源后可以断网检查。
+On a trusted device, open the sign-in page of the development build and choose Check backup, or run the command below in an interactive terminal. The web page must be loaded beforehand. Once you have confirmed where it came from, you can check offline.
 
 ```sh
 keytomo verify-backup ./backup.json
 ```
 
-只输入备份专用密码。检查会在本机解密文件，按恢复预览相同的格式检查每条记录和附件，显示创建时间、记录数、附件数量及附件原始字节合计。同名附件和重复条目分别计数。身份资料、密码、标题、文件名均不打印。不会连接当前密码库、创建账号或执行恢复。
+Enter only the backup password. The file is decrypted on your device, and every record and attachment is checked in the same format as the restore preview. It shows the creation time, number of records, number of attachments and their total original size in bytes. Attachments with the same name and duplicate items are counted separately. Identity data, passwords, titles and filenames are not printed. It does not connect to the current vault, create an account or restore anything.
 
-通过表示这份文件可读。请另行核对时间和数量，确认没有选错文件。检查无法判断源库有多少条目漏备，也不验证目标服务器的写入能力。真正恢复前仍需保留原文件，在独立测试库读回核验。
+Passing means the file can be read. Check the time and counts yourself to be sure you chose the right file. The check cannot tell how many source items were left out, and does not verify that the target server can be written to. Before a real restore, keep the original file and verify by reading back in a separate test vault.
 
-## 恢复
+## Restore
 
-1. 登录已初始化的目标库，可以是空库，也可以已有条目。选择加密文件并输入独立备份密码。
-2. 预览时验证格式和完整性。密码不正确或文件损坏时不会写入。网页和命令行会显示文件内的创建时间（ISO 8601，UTC，由源设备时钟产生）。核对时间、总数、已有数量和将新增数量，再确认。
-3. 确认后重新读取目标库，按内容和数量匹配，逐条以目标库密钥重新加密后新增，已有条目不会被修改或删除。若源库有两条完全相同的记录而目标库只有一条，将补入一条。同名但密码、备注或其他可编辑字段不同的记录分别保留。
-4. 恢复后自动读回并比较内容。中断或核验失败时先同步，再重新预览。此前已成功写入的条目和已创建的文件夹会保留。不要同时从多个窗口恢复，跨条目写入没有事务保证。
+1. Sign in to a target vault that has been set up. It can be empty or already have items. Choose the encrypted file and enter the separate backup password.
+2. The preview verifies format and integrity. Nothing is written if the password is wrong or the file is damaged. The web vault and CLI show the creation time from the file (ISO 8601, UTC, from the source device's clock). Check the time, total, existing count and number to be added before you confirm.
+3. After confirmation the target vault is read again and matched by content and count. Missing items are encrypted with the target vault's key and added one by one. Existing items are never changed or deleted. If the source has two identical records and the target has one, one more is added. Records with the same name but a different password, note or other editable field are kept separately.
+4. Restored content is read back and compared automatically. If it is interrupted or verification fails, sync first and preview again. Items already written and folders already created are kept. Do not restore from several windows at once, because there is no transaction across items.
 
-### 多附件恢复（开发分支）
+### Restore several attachments (development branch)
 
-首次使用前升级服务端并执行配套的 `worker/schema.sql`。如果待新增条目包含附件，客户端会在创建任何条目和文件夹前检查服务能力。切换目标库、锁定或重新登录后应重新预览。
+Before first use, upgrade the server and run the matching `worker/schema.sql`. If items to be added have attachments, the client checks server support before creating any item or folder. Preview again after switching the target vault, locking or signing in again.
 
-每个条目与它的全部附件一起提交。任一文件暂存失败时，不会出现只含部分附件的新条目。提交响应丢失时整条记录可能已经保存，请重新预览，核对文件名、内容与重复次数。旧版客户端中断时可能已经产生不完整副本，系统不会自动删除。
+Each item is submitted together with all of its attachments. If staging any file fails, no new item appears with only some of its attachments. If the response is lost, the whole record may already be saved, so preview again and check filenames, content and repeat counts. An older client that was interrupted may have left incomplete copies, which are not deleted automatically.
 
-单个附件最多 1 MiB，整个备份仍受 32 MiB 限制。此上限不计入目标库中其他条目的文件。服务端额外检查本次写入的文件 ID 列表长度。单次暂存超过 15 分钟需要重新预览。服务端限制和清理时机见[多附件写入](STORAGE.md#多附件写入)。仅在合成数据中演练，原库和已有备份请保留。
+A single attachment can be up to 1 MiB, and the whole backup is still limited to 32 MiB. This limit does not count files of other items in the target vault. The server also checks the length of the file ID list in each write. Staging that lasts more than 15 minutes needs a new preview. For server limits and cleanup, see [writing several attachments](STORAGE.md#多附件写入). Practice only with synthetic data, and keep the original vault and existing backups.
 
-## 备份范围
+## What a backup leaves out
 
-常规加密导出只包含活动条目。归档和回收站中的条目及附件不会写入该文件。需要一起备份的条目请在到期前恢复，并在备份完成后复核数量。已有离线副本和备份不会被服务端移除操作远程清除。
+A regular encrypted export contains only active items. Items and attachments in the archive or trash are not written to the file. Restore the ones you need before they expire, and check the count after the backup finishes. Removing items on the server does not remotely erase existing offline copies and backups.
 
-## 接口
+## API
 
 ```js
 const text = await createBackup(await source.list(), backupPassword, source)
 const plan = await previewBackup(text, backupPassword, await target.list(), target)
-// 展示 plan.createdAt、plan.total、plan.duplicates、plan.items.length。
-// 用户确认后传入原始 plan。计划仅可执行一次，包含明文，禁止记录或持久化。
+// Show plan.createdAt, plan.total, plan.duplicates and plan.items.length.
+// After the user confirms, pass the original plan. A plan runs once and contains plaintext. Never log or store it.
 const saved = await restoreBackup(target, plan)
 ```
 
-测试命令为 `node --test test/backup.test.mjs test/storage.test.mjs`。测试使用临时本地数据库和合成数据。
+Test with `node --test test/backup.test.mjs test/storage.test.mjs`. The tests use a temporary local database and synthetic data.
 
-## 服务端隔离恢复演练
+## Isolated server recovery drill
 
-运行 `node --test test/restore-drill.test.mjs`。测试创建独立的内存源库和目标库，只监听本机。它不会读取真实账号、部署目录或 Cloudflare 凭据。演练覆盖活动条目、归档、回收站、附件、条目版本、错误服务端密钥和残缺数据回滚。
+Run `node --test test/restore-drill.test.mjs`. It creates separate in-memory source and target databases and listens only on the local machine. It does not read real accounts, deployment directories or Cloudflare credentials. The drill covers active items, archive, trash, attachments, item versions, a wrong server key and rollback of incomplete data.
 
-服务端灾难恢复与客户端导出是两种范围。保留同一时间点的数据库、对应版本的程序和数据库脚本，以及独立保护的 PEPPER。不要把初始化码、PEPPER、数据库或下载地址发给客服。数据库包含认证信息和个人元数据，即使条目已加密也应限制访问。
+Server disaster recovery and client export have different scopes. Keep a database from one point in time, the matching program and database scripts, and a separately protected PEPPER. Never send the setup code, PEPPER, database or download address to support. The database contains authentication data and personal metadata, so restrict access even though items are encrypted.
 
-1. 在隔离环境恢复，先核对快照生成时间和摘要，避免在生产库执行演练。验证目标为空，保存每张业务表的行数。涉及多张表的导出应来自一致的时间点。
-2. 不恢复旧会话、刷新凭证、下载票据和通知通道。仅恢复业务表时要防止将每一行重放成新编辑。测试在空白库中暂停触发器，导入后用对应版本的脚本重建触发器，并核对外键与完整性。该测试不接受外部 SQL 文件。
-3. 用授权测试身份实际解锁，逐项核对文件夹、条目、附件字节和旧版本，再修改一个隔离副本，确认版本和时间戳仍会前进。核对旧会话不可用。失败时丢弃隔离副本，保护源库与原备份。
+1. Restore in an isolated environment. Check the snapshot's creation time and digest first, and never run a drill on the production database. Verify that the target is empty and record the row count of every business table. An export of several tables should come from one consistent point in time.
+2. Do not restore old sessions, refresh credentials, download tickets or notification channels. When restoring only business tables, make sure each row is not replayed as a new edit. The test pauses triggers in an empty database, rebuilds them after import with the matching script, and checks foreign keys and integrity. It does not accept external SQL files.
+3. Unlock with an authorized test identity. Check folders, items, attachment bytes and old versions one by one, then edit an isolated copy and confirm that versions and timestamps still advance. Check that old sessions do not work. On failure, discard the isolated copy and protect the source database and original backup.
 
-本机测试不验证云端备份保留策略、真实灾难下的恢复时长、跨区切换或硬件通行密钥。包含 MFA 的部署还需要在隔离环境单独验证验证码、已用恢复码和账户撤销状态。
+The local test does not verify cloud backup retention, recovery time in a real disaster, cross-region failover or hardware passkeys. A deployment with MFA also needs separate checks, in an isolated environment, of codes, used recovery codes and account revocation state.
 
-### 执行记录与待处理操作
+### Execution records and pending operations
 
-开发分支的内存演练逐张检查数据库表。增加了未分类的新表、缺少历史表或数据列不一致时停止，避免把不完整的快照当成成功。演练只操作新建的内存库，不提供向在线 D1 写入快照的命令。
+The in-memory drill on the development branch checks every database table. It stops if there is a new unclassified table, a missing history table or different columns, so that an incomplete snapshot is not treated as a success. The drill works only on a newly created in-memory database and has no command for writing a snapshot to a live D1.
 
-- 保留一次性任务与启动记录（`team_tasks`、`team_task_starts`）、定时授权与回执（`team_machines`、`team_machine_runs`）。在对外开放前更新安全标识、暂停全部成员与访客、撤销机器授权并移除授权密文。演练另外替换机器令牌摘要、清空一次性任务的执行凭据，验证旧回调无法再改动历史。
-- 取消尚未领取的任务。已经领取又没有最终回执的记录在原确认期结束后仍按结果未知处理。先核对目标服务的实际状态，不能依据恢复后的状态自动补跑。重新启用定时器前先停用旧调度配置并逐项签发新授权。
-- 保留已完成的附件，忽略旧客户端未完成的上传和多附件暂存表 `file_stages`。临时上传不能当成已经保存的文件。
-- 保留 MFA 验证窗口、失败登录分时统计（`login_denials`）、登录与安全记录（`session_events`）和恢复通知历史，清除发送租约。恢复时更新安全标识会增加一条重置事件。不要带回原来的恢复材料、未用完的挑战或待确认请求。旧收件服务在核对前保持断开；重新绑定前根据事件 ID 核查未确认通知，避免重复发送。
+- Keep one-time tasks and launch records (`team_tasks`, `team_task_starts`), and scheduled grants and receipts (`team_machines`, `team_machine_runs`). Before opening access, update the security identifier, suspend all members and guests, revoke machine grants and remove grant ciphertext. The drill also replaces machine token digests and clears the execution credentials of one-time tasks, to verify that old callbacks can no longer change history.
+- Cancel tasks that have not been claimed. Records that were claimed but have no final receipt are still treated as having an unknown result after the original confirmation period. Check the actual state of the target service first, and never rerun automatically based on the restored state. Before enabling a timer again, disable the old schedule and issue new grants one by one.
+- Keep completed attachments. Ignore unfinished uploads from older clients and the `file_stages` table used to stage several attachments. A temporary upload is not a saved file.
+- Keep the MFA verification window, failed sign-in counts by period (`login_denials`), sign-in and security records (`session_events`) and recovery notification history, and clear sending leases. Updating the security identifier during recovery adds a reset event. Do not bring back old recovery material, unused challenges or pending requests. Keep the old inbox service disconnected until checked. Before binding it again, review unconfirmed notifications by event ID to avoid sending twice.
 
-## 防止旧链接重新生效
+## Keep old links from working again
 
-早于撤权时间的快照可能还保存着有效的会话、成员链接、附件票据或已用完的分享链接。请先在隔离环境恢复，保持对外入口关闭。恢复团队数据时保留 team_members、team_resources、team_versions、team_groups、team_group_versions、team_resource_direct、team_events 以及 team_changes，禁用原成员链接。不要导入旧的临时分享或会话。备份中看不到备份之后的权限变更，不能据此自动重新邀请所有人。
+A snapshot taken before a revocation may still contain valid sessions, member links, attachment tickets or used-up share links. Restore in an isolated environment first and keep public entry points closed. When restoring team data, keep team_members, team_resources, team_versions, team_groups, team_group_versions, team_resource_direct, team_events and team_changes, and disable the original member links. Do not import old temporary shares or sessions. Permission changes made after the backup are not in it, so do not use it to reinvite everyone automatically.
 
-开发分支提供「管理 → 账户安全 → 撤销全部链接和会话」，终端命令为 `keytomo reset-access`。操作前核对服务器地址和账户。需要当前主密码、明确输入 RESET，以及已启用两步登录时的新验证码。提交成功会退出所有在线设备，撤销团队成员与访客，清除临时分享和附件下载票据。恢复访问需重新登录和逐个重新邀请。条目、团队变量和交付记录仍保留。
+The development branch can revoke all links and sessions under Account security in Settings. The terminal command is `keytomo reset-access`. Check the server address and account first. It needs the current master password, an explicit RESET, and a new code if two-step login is enabled. On success, all online devices are signed out, team members and guests are revoked, and temporary shares and attachment download tickets are cleared. To regain access, sign in again and reinvite people one by one. Items, team variables and delivery records are kept.
 
-这个操作不会修改主密码、两步验证设置、设备通行密钥或外部服务中的实际密钥。无法远程清除他机离线副本，也无法收回已复制的数据。复核快照是否恢复了旧密码或已使用的恢复码。重新对外开放前，按需更新主密码、重新登记验证器、重发恢复码并轮换存在泄露风险的凭据。
+This does not change the master password, two-step login settings, device passkeys or actual keys in external services. It cannot remotely erase offline copies on other machines or recall copied data. Check whether the snapshot brought back an old password or used recovery codes. Before opening access again, change the master password, enroll the authenticator again, reissue recovery codes and rotate credentials at risk of exposure, as needed.
 
-撤销请求如果超时或返回了不能确认的结果，客户端会锁定原会话，尝试清除本机离线副本并提示核对。请重新登录检查在线会话、临时链接和成员状态。不要根据网络错误推断撤销失败，也不要自动重复操作。
+If the revocation request times out or returns an unclear result, the client locks the session, tries to clear the local offline copy and asks you to check. Sign in again and review online sessions, temporary links and member status. Do not assume from a network error that revocation failed, and do not repeat the operation automatically.
 
-从早期快照恢复时，快照之后导出的事件可能与新库的事件序号重复。保留旧导出，给本次恢复分配独立批次编号。清空旧的两条分页进度，从头读取恢复库中的交付和授权变更。各批次按恢复批次、组织、事件种类和序号分别去重，不能直接复用旧游标。
+After restoring from an early snapshot, events exported after that snapshot may have the same sequence numbers as events in the new database. Keep the old export and give this recovery its own batch number. Clear both old paging positions and read deliveries and grant changes in the restored database from the start. Deduplicate by recovery batch, organization, event type and sequence number, and never reuse old cursors directly.
 
-团队分组恢复后要分别核对每项变量的直接授权和关联组。部分授权来源缺失时客户端不应继续编辑，不能依据收件人列表补造直接授权。请重新核对完整备份。恢复演练会检查旧链接失效、组关系保留，以及重新批准后的新链接可读。
+After restoring team groups, check the direct grants and linked groups of each variable separately. If some grant sources are missing, the client should not continue editing, and direct grants must not be reconstructed from the recipient list. Check against the full backup. The recovery drill verifies that old links are invalid, group relationships are kept, and new links work after approval.

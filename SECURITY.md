@@ -1,89 +1,90 @@
-# 安全边界
+# Security boundaries
 
-仅用于测试。安全问题请私下报告给仓库维护者，不要附上真实密码库、初始化码、授权令牌或明文导出。
+English · [简体中文](SECURITY.zh-CN.md)
 
-## 保护范围
+For testing only. Report security issues privately to leeguooooo@gmail.com. Do not attach a real vault, setup codes, access tokens or plaintext exports.
 
-- 个人库遵循 Bitwarden 兼容的 PBKDF2-SHA256（600,000 次）、EncString 类型 2 和每条目密钥格式。密码在客户端派生。登录验证值可用于认证，必须像密码一样保护。服务端可以看到邮箱、请求来源、时间、条目数量、类型、大小、ID 等元数据。
-- 初始化必须提供独立于 PEPPER 的随机 SETUP，数据库单例约束阻止再次注册。PEPPER 丢失会导致登录失败。部署机上的 .local/cloud 包含敏感文件，应单独加密备份。
-- [登录和安全记录](docs/devices.md)在自托管数据库中保存时间、事件类型和随机会话编号等元数据。外部最多可读最近 500 条，另有一条数据库边界记录。会话移除不能证明离线副本已消失，客户端自动续期也不能证明有人在场。失败登录按站点分时计数，单独保存，不含请求中的账号、密码证明或验证码。历史记录与账户数据共用同一个数据库，不能用于独立证明数据库从未被修改。
-- 访问令牌以摘要在数据库中查验，有效期 1 小时。刷新令牌轮换。客户端主动锁定会尝试注销，网络中断或直接关闭时服务端会话仍可能存活。官方客户端自行管理会话。
-- 新客户端编辑和删除需要版本标识。官方兼容接口接受不带版本的写入。多个设备并发修改仍应保留独立备份。新版网页的删除按钮会将个人条目和附件移入回收站，30 天后不可恢复。归档不会自动到期。旧版客户端、CLI 的 remove 和原 DELETE 接口仍直接永久删除。详见[归档与回收站](docs/shelf.md)。
-- Web 使用服务端分发的脚本。部署账号、构建链或浏览器失陷时，攻击者可能读取解锁后的内容。客户端内存、系统剪贴板、终端历史以及未经加密的迁移文件不在服务端加密保护范围内。
+## What is protected
 
-## 密码和条目历史
+- The personal vault uses Bitwarden-compatible PBKDF2-SHA256 (600,000 iterations), EncString type 2 and per-item keys. Keys are derived on the client. The login verifier can be used to authenticate, so protect it like a password. The server can see metadata such as email, request origin, time, item count, type, size and IDs.
+- Setup requires a random SETUP value that is separate from PEPPER. A singleton constraint in the database blocks a second registration. If PEPPER is lost, sign-in fails. `.local/cloud` on the deployment machine contains sensitive files and needs its own encrypted backup.
+- [Sign-in and security records](docs/devices.md) store metadata in the self-hosted database, such as time, event type and random session numbers. At most the latest 500 events can be read, plus one database boundary record. Removing a session does not prove that offline copies are gone, and an automatic client refresh does not prove that a person was present. Failed sign-ins are counted per site and time window and stored separately, without the account, password proof or code from the request. The history shares a database with account data, so it cannot independently prove that the database was never modified.
+- Access tokens are checked against digests in the database and last 1 hour. Refresh tokens rotate. Locking a client tries to sign out, but the server session may survive a network failure or a client that is simply closed. Official clients manage their own sessions.
+- New clients must send a version identifier to edit or delete. The official-compatible endpoints accept writes without one, so keep an independent backup if several devices edit at once. The delete button in the new web vault moves personal items and attachments to Trash, where they cannot be recovered after 30 days. Archived items do not expire. Older clients, the CLI `remove` command and the original DELETE endpoint still delete permanently. See [archive and trash](docs/shelf.md).
+- The web vault runs scripts served by the server. If the deployment account, build chain or browser is compromised, an attacker may read unlocked content. Client memory, the system clipboard, terminal history and unencrypted migration files are outside the server-side encryption boundary.
 
-勾选保留旧密码会把上个密码写入当前条目的 passwordHistory 字段。单独开启[条目版本](docs/versions.md)则允许服务端在后续正文修改时保存最多 50 个旧密文版本，可能包含已移除的密码和验证码密钥。两项设置相互独立。关闭条目版本不会清除当前条目的 passwordHistory 字段。常规导出包含该字段，不含服务端的版本列表。
+## Password and item history
 
-编辑器的生成记录默认关闭，开启后会在本机保存加密的最近 10 次生成结果，包括未保存的值。24 小时是基于设备时间的界面恢复期限，过期密文在下次访问时清理。手动清空、改密和删除账户不会擦除其他设备、系统快照或第三方备份中的副本。
+Choosing to keep the old password writes it to the current item's passwordHistory field. Turning on [item versions](docs/versions.md) separately lets the server keep up to 50 old ciphertext versions when the item body changes later. These may contain passwords and one-time code secrets you have since removed. The two settings are independent. Turning off item versions does not clear passwordHistory from the current item. Regular exports include that field but not the server's version list.
 
-## 开发环境的原库恢复演练
+The editor's generation history is off by default. When enabled, it stores the last 10 generated results encrypted on the device, including values you never saved. The 24-hour limit is a recovery window in the interface based on the device clock. Expired ciphertext is removed the next time the history is accessed. Clearing it, changing the master password or deleting the account does not erase copies on other devices, in system snapshots or in third-party backups.
 
-[演练](docs/account-recovery-design.md)默认关闭。CLI 和测试服务分别要求显式开关，只接受本机回环服务和测试账号。公开部署不支持此流程。恢复文件中的两份私密材料分别用于本地解封和签名授权，仍需独立的六位动态码。请勿在同一密码库保存唯一的验证器种子或恢复材料。旧文件在换发、撤销、改密、两步验证变化、全局退出、重置访问或恢复完成后失效。服务端撤销无法销毁已复制的旧数据库和文件。
+## Original vault recovery drill in development
 
-恢复会失效所有成员链接、分享和下载票据，保留个人条目及所有者的团队数据。旧连接会收到重新检查会话的信号，信号不保证送达。回环演练支持独立进程的本机通知，记录仍在同一台设备上。异地通知和独立安全审计尚未完成，公网恢复保持关闭。
+[The drill](docs/account-recovery-design.md) is off by default. The CLI and the test server each need an explicit switch, and only a loopback server and test accounts are accepted. Public deployments do not support this flow. The recovery file holds two pieces of private material, one for local unsealing and one for signed authorization, and a separate six-digit code is still required. Do not keep your only authenticator seed or recovery material in the same vault. An old file stops working after it is reissued or revoked, after a password change, a two-step login change, a global sign-out or an access reset, and once recovery completes. Server-side revocation cannot destroy old databases or files that were already copied.
 
-## 启用真实密码前
+Recovery invalidates all member links, shares and download tickets. It keeps personal items and the owner's team data. Existing connections are told to recheck their session, but delivery of that signal is not guaranteed. The loopback drill supports local notifications in a separate process, with records still on the same device. Off-site notification and an independent security audit are not done, so recovery stays disabled on public servers.
 
-需要独立评审密码学互操作、账户与设备撤销、重放防护、恶意服务端响应、浏览器注入和供应链。两步验证、改密、会话撤销、备份还原已有合成数据测试。仍需验证灾难恢复、容量与限流、原生后台隐私及签名分发。第一方回归不等同于独立审计，不能据此判断安全性优于现有密码管理器。
+## Before real passwords
 
-## 本机数据与恢复
+Independent review is needed for cryptographic interoperability, account and device revocation, replay protection, malicious server responses, browser injection and the supply chain. Two-step login, password changes, session revocation and backup restore have been tested with synthetic data. Disaster recovery, capacity and rate limits, native background privacy and signed distribution still need verification. First-party regression tests are not an independent audit and do not show that KeyTomo is safer than existing password managers.
 
-- 离线查看默认关闭。启用后，会在当前服务与邮箱对应的浏览器存储中保存加密快照。删除服务端条目或撤销会话不能擦除已经离线的副本。丢失设备有离线猜测主密码的风险。公用电脑不要开启。
-- 导出的条目备份使用独立密码。备份有旧密码、动态验证码密钥和历史记录，泄露后无法从服务器收回。恢复前验证来源和生成时间。恢复文件不包含部署密钥。
-- macOS 快速解锁仅适用于当前会话，手动锁定会结束会话。Touch ID 暂停期间仍需保留可撤销的在线会话，恢复要求系统重新授权。指纹恢复后需要重新输入主密码才能更新本机离线快照。
-- 第三方网站的 TOTP 种子和密码如果保存在同一库，密码库失陷将同时影响两者。请根据账户风险决定是否分开保管。
-- 实时通知属于预览功能。接入层和代理不得记录完整 URL 或认证头，WebSocket 请求可能在查询参数中携带访问令牌。
+## Local data and recovery
 
-## 认证和数据范围
+- Offline access is off by default. When enabled, an encrypted snapshot is stored in browser storage for the current server and email. Deleting items on the server or revoking a session cannot erase a copy that is already offline. A lost device carries the risk of offline master password guessing. Do not enable this on a shared computer.
+- Exported item backups use a separate password. They contain old passwords, one-time code secrets and history, and cannot be recalled from the server once leaked. Check the source and creation time before restoring. The backup file does not include deployment keys.
+- Quick unlock on macOS applies only to the current session, and locking manually ends that session. While paused for Touch ID, a revocable online session is still kept, and resuming requires system authorization again. After resuming by fingerprint, you must enter the master password again before the local offline snapshot can be updated.
+- If a site's TOTP seed and password are in the same vault, a compromised vault affects both. Decide whether to keep them apart based on the risk of the account.
+- Live notifications are a preview. Access layers and proxies must not log full URLs or authentication headers, because WebSocket requests may carry an access token in the query string.
 
-- 账户两步验证的密钥需要由服务端校验，D1 内保存由独立派生密钥封装的密文，恢复码只留带密钥的校验值。请分开保护 PEPPER、数据库备份和个人恢复码。
-- 修改主密码会重新包装个人库密钥，不会重新加密全部历史备份。若怀疑密钥已泄露，请迁移到新库并更换实际网站凭证。
-- 附件大小、归属和时间属于元数据。下载票据在 60 秒内一次有效，代理不得记录其 URL。
-- 本机单次授权仅向用户批准的进程提供明文。受信进程必须自行保证安全使用与清理，详见 [AGENT.md](docs/AGENT.md)。
+## Authentication and data scope
 
-## 设备与撤销
+- The server has to verify the account's two-step login secret. D1 stores it as ciphertext sealed with a separately derived key, and keeps only keyed check values for recovery codes. Protect PEPPER, database backups and your recovery codes separately.
+- Changing the master password rewraps the vault key. It does not re-encrypt every old backup. If you suspect the key has leaked, move to a new vault and change the actual site credentials.
+- Attachment size, ownership and time are metadata. Download tickets work once within 60 seconds. Proxies must not log their URLs.
+- One-time local approval gives plaintext only to the process the user approved. That trusted process is responsible for safe use and cleanup. See [AGENT.md](docs/AGENT.md).
 
-- 在线界面每分钟检查一次会话状态。收到当前会话失效的 401 时同步清空本机解密密钥、条目和弹窗；过时请求不影响重新登录的会话。网络中断可能延迟检测。离线副本和另一设备上的密钥不会因为服务端撤销而消失。
-- 设备通行密钥属于本机系统提供方。密码库退出、改密或恢复不会删除或迁移这些凭据。在目标网站撤销之前，请保留其他登录方式。预览版尚无逐条删除设备密钥的界面。
+## Devices and revocation
 
-## 临时分享
+- The online interface checks the session every minute. On a 401 for the current session, it clears local decryption keys, items and dialogs together. Stale requests do not affect a session that has signed in again. A network failure may delay detection. Offline copies and keys on another device do not disappear when the server revokes a session.
+- Device passkeys belong to the operating system's provider. Signing out of the vault, changing the password or restoring does not delete or move them. Keep another sign-in method until you revoke the passkey on the target site. The preview has no interface for deleting device keys one by one.
 
-[普通分享链接](docs/shares.md)包含独立的解密密钥。服务端保存密文、随机标识、到期时间和剩余次数。接收页只在点击后取回密文。链接持有人可以读取选中的内容，不能据此验证收件人身份。分享与原条目相互独立，原条目改密、归档或删除不会撤销分享。不要将链接写入日志、工单或公开频道。服务端提供的网页代码不可信或终端失陷时，解密密钥可能被读取。未通过独立安全评审前仅限合成数据。
+## Temporary shares
 
-## 团队访问预览
+[Ordinary share links](docs/shares.md) contain a separate decryption key. The server stores ciphertext, a random identifier, the expiry time and the remaining count. The receiving page fetches the ciphertext only after a click. Anyone with the link can read the selected content, so a link does not verify the recipient. A share is independent of the original item: changing, archiving or deleting the item does not revoke it. Keep links out of logs, tickets and public channels. If the web code from the server cannot be trusted, or a device is compromised, the decryption key may be read. Use synthetic data only until an independent security review has passed.
 
-仅在隔离环境使用合成数据。成员链接包含长期访问令牌和独立解密密钥，不绑定收件人身份。链接泄露等同于该成员的访问权泄露。请立即撤销链接，复查受影响的访客、授权及交付记录，到签发系统轮换实际凭据。撤销不能收回已取得的数据。服务端可见项目和环境、成员关系、授权列表、版本和时间，成员标签和变量内容由客户端加密。交付记录只能确认服务器为该链接放行过密文，无法保证客户端收到或解密。
+## Team access preview
 
-团队数据不在常规个人备份内。删除所有者会同时清除团队和资源。仅更新个人库的主密码或退出所有设备不会撤销独立的成员链接。当前没有企业 SSO 或管理员恢复，交付记录可分页查询，尚无自动清理。详见[团队接口](docs/teams-api.md)和[管理命令](docs/team-cli.md)。
+Use synthetic data in an isolated environment only. A member link contains a long-lived access token and a separate decryption key, and is not bound to the recipient's identity. A leaked link is a leak of that member's access. Revoke it immediately, review the affected guests, grants and delivery records, and rotate the actual credentials at the system that issued them. Revocation cannot recall data already obtained. The server can see projects and environments, memberships, grant lists, versions and times. Member labels and variable contents are encrypted by the client. A delivery record only confirms that the server released ciphertext to that link, not that a client received or decrypted it.
 
-### 一次性任务的信任范围
+Team data is not part of regular personal backups. Deleting the owner also removes the team and its resources. Changing only the personal master password, or signing out all devices, does not revoke separate member links. There is currently no enterprise SSO or administrator recovery. Delivery records can be read page by page and are not cleaned up automatically. See the [team API](docs/teams-api.md) and [management commands](docs/team-cli.md).
 
-[任务](docs/team-tasks.md)允许成员申请操作。成员不能选择本地命令或修改参数。接手后、启动前再核对当前版本、成员、担保人和会话。成功返回启动授权后，已经交给程序的数据无法追回。超时、信号退出或输入管道中断均可能留下不确定的外部结果，不会自动重试。
+### Trust boundary for one-time tasks
 
-可信程序会收到所选变量的明文。操作系统、该程序、它加载的依赖和可修改程序的本机账号都在信任范围内。文件摘要和目录权限检查不能替代进程隔离。标准输出和错误流不会转交成员，但程序仍可能写文件、联网或产生可被观察的副作用。只授权经过审查的固定操作。程序路径、参数和所选变量名可能出现在本地配置中，禁止用它们传秘密。
+[Tasks](docs/team-tasks.md) let a member request an operation. Members cannot choose the local command or change its arguments. After a task is claimed and before it starts, the current version, member, sponsor and session are checked again. Once launch authorization has been returned, data already handed to the program cannot be recalled. A timeout, exit by signal or broken input pipe may leave an uncertain external result, and nothing is retried automatically.
 
-### 定时授权（合成数据预览）
+The trusted program receives the selected variables in plaintext. The operating system, the program, its loaded dependencies and any local account that can modify it are all inside the trust boundary. File digests and directory permission checks do not replace process isolation. Standard output and error are not passed to the member, but the program may still write files, use the network or have observable side effects. Authorize only fixed operations you have reviewed. The program path, arguments and selected variable names may appear in local configuration, so never use them to carry secrets.
 
-[机器凭据](docs/team-machines.md)包含独立令牌和解密密钥。受信主机管理员或能复制该凭据的人有机会读取所选值。程序摘要和固定参数由本机客户端核验，服务端无法强制凭据持有人仅运行指定程序。助手不在沙箱中。禁止将秘密放进程序路径、参数、任务名、日志或调度配置。
+### Scheduled grants (synthetic data preview)
 
-领取仅扣次，启动许可发出时按机器可能已取值处理。撤权无法收回已交付的密文、明文或已开始的操作。怀疑泄露时先撤销授权，再到源系统轮换相关值，复核历史授权与外部操作。不要通过重试验证结果未知的任务。离职核对分别记录成员交付、一次性任务和机器授权。
+A [machine credential](docs/team-machines.md) contains a separate token and decryption key. An administrator of the trusted host, or anyone who can copy the credential, may be able to read the selected values. The local client checks the program digest and fixed arguments. The server cannot force the credential holder to run only that program. The helper is not sandboxed. Never put secrets in program paths, arguments, task names, logs or scheduler configuration.
 
+Claiming only uses up a run. Once launch permission has been issued, assume the machine may have obtained the values. Revocation cannot recall delivered ciphertext, plaintext or an operation that has started. If you suspect a leak, revoke the grant first, then rotate the values at their source and review past grants and external operations. Do not retry a task to find out an unknown result. When someone leaves, review member deliveries, one-time tasks and machine grants separately.
 
-### 指定浏览器分享
+### Shares for a specific browser
 
-开发分支支持收件人生成公开接收码。只在双方通过独立渠道核对指纹后使用。浏览器的接收私钥保存在站点 IndexedDB，退出密码库不会删除，须在接收页单独删除。链接中的内容密钥和独立领取凭证由该接收公钥保护。服务端只在核验领取凭证后交付密文。站点脚本、设备或浏览器配置被控制时无法保障这一边界。不验证实际姓名、邮箱或组织成员资格，不提供硬件认证保证。
+On the development branch, a recipient can generate a public receiving code. Use it only after both sides have compared the fingerprint through a separate channel. The browser's private receiving key is kept in the site's IndexedDB. Signing out of the vault does not delete it, so remove it separately on the receiving page. The receiving public key protects the content key and the separate claim credential in the link. The server delivers ciphertext only after verifying the claim credential. This boundary does not hold if the site's scripts, the device or the browser profile are under someone else's control. It does not verify a real name, email or organization membership, and gives no hardware attestation.
 
-### 邮箱验证分享
+### Shares with email verification
 
-需显式配置发信通道。自托管服务处理双方提交的收件地址，发信提供方处理地址和一次性验证码。不可把链接和验证码一起转发。共享邮箱、邮件转发与被控制的浏览器可能让第三人领取。验证码验证的是当时对邮箱的访问能力，不代表身份或组织成员资格。数据库不保存明文验证码和收件地址。[验证规则与限制](docs/shares.md)
+You must configure an outbound email channel explicitly. The self-hosted server handles the recipient addresses that both sides submit, and the email provider handles the address and one-time code. Do not forward the link and the code together. Shared mailboxes, mail forwarding or a compromised browser may let a third person claim the share. The code verifies access to the mailbox at that moment, not identity or organization membership. The database stores neither the plaintext code nor the recipient address. See [verification rules and limits](docs/shares.md).
 
-## 个人条目进入自动填充前的检查
+## Checks before a personal item is filled
 
-开发分支在浏览器、Android 账号选择器、CLI 字段引用和本机程序授权中检查个人条目的权限字段。包含组织或非空集合、要求再次验证、已删除或禁止查看密码的记录不参与这些操作。异常的字段类型也会导致拒绝。iOS 凭据扩展要求服务端明确返回个人条目的权限信息。独立团队授权走自己的接口。
+On the development branch, the browser, the Android account picker, CLI field references and local program approvals check the permission fields of personal items. Records that belong to an organization or a non-empty collection, require reprompt, are deleted or hide the password are excluded. Unexpected field types are also refused. The iOS credential extension requires the server to state the item's personal permissions explicitly. Separate team grants use their own API.
 
-浏览器在填写前再次检查当前所选记录、本页地址和顶部文档。CLI 在确认后复查本次已读取的记录和程序摘要。这些检查基于本地已解锁的数据。服务器随后发生的变化需要重新同步，离线快照不能远程撤回。此限制不保证隐藏列表中的名称等元数据，也不替代服务端权限隔离。
+Before filling, the browser checks the selected record, page address and top-level document again. After confirmation, the CLI rechecks the record it read and the program digest. These checks use locally unlocked data. Later changes on the server need a new sync, and an offline snapshot cannot be recalled remotely. This restriction does not promise to hide metadata such as names in lists, and does not replace permission isolation on the server.
 
-### 兼容写入与共享范围
+### Compatible writes and sharing scope
 
-服务端会检查个人条目接口和兼容客户端写入的权限字段，创建时同时检查外层请求和内部条目。带组织、非空集合、再次验证、禁止查看密码、只读或删除标记的记录无法作为普通个人条目写入。遇到不支持的条目请保留原库，不要为绕过提示移除权限标记。此规则不向个人库添加组织权限管理。
+The server checks permission fields on the personal item endpoints and on writes from compatible clients. On creation it checks both the outer request and the inner item. Records marked with an organization, a non-empty collection, reprompt, hidden password, read-only or deleted cannot be written as ordinary personal items. Keep unsupported items in the original vault, and do not remove permission markers to get past the message. This rule does not add organization permission management to the personal vault.

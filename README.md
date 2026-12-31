@@ -119,7 +119,8 @@ Please do not post vulnerabilities in a public issue. Email leeguooooo@gmail.com
 
 - [Install](https://keytomo.leeguoo.com/en/install/) · [Self-host](https://keytomo.leeguoo.com/en/self-host/) · [Migrate](https://keytomo.leeguoo.com/en/migrate/) · [Android](https://keytomo.leeguoo.com/en/android/)
 - [User guide](docs/guide.md), with every feature and the ones still on the development branch
-- In Chinese for now: [security model](SECURITY.md), [deployment](CLOUD.md), [backups](BACKUP.md), [browser extension](EXTENSION.md), [test records](docs/verification.md)
+- [Security model](SECURITY.md) · [Deployment](CLOUD.md) · [Backups](BACKUP.md) · [Migration details](MIGRATION.md) · [Browser extension](EXTENSION.md)
+- In Chinese for now: [test records](docs/verification.md) and most other files in `docs/`
 
 ## Development
 
