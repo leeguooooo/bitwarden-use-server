@@ -9,7 +9,7 @@
 
 ## 命令行
 
-`keytomo attachment` 使用条目和附件的完整 UUID，支持 list、upload、download 和 remove，参数见 [README](README.md)。本机上传只接受不超过 1 MiB 的普通文件，拒绝末级符号链接。下载只向调用者明确提供的新路径写入，权限为 0600。请避开共享目录和自动云同步目录。终端历史可能保留文件名和 ID。
+`keytomo attachment` 使用条目和附件的完整 UUID，支持 list、upload、download 和 remove，参数见[使用手册](docs/guide.zh-CN.md#在终端管理附件)。本机上传只接受不超过 1 MiB 的普通文件，拒绝末级符号链接。下载只向调用者明确提供的新路径写入，权限为 0600。请避开共享目录和自动云同步目录。终端历史可能保留文件名和 ID。
 
 官方 Bitwarden CLI 2026.11.2 可以读取附件名，但下载命令要求 Premium。本服务不提供该订阅资格。需要下载时请使用 KeyTomo 的网页或命令行。
 

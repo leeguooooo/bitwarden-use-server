@@ -67,7 +67,7 @@ class PackagingTests(unittest.TestCase):
         packaging.copy_source(self.work, '0' * 40, ROOT)
         self.assertEqual([p.name for p in self.work.rglob('*.md')], [])
         self.assertIn('PolyForm Strict License 1.0.0', (self.work / 'LICENSE').read_text())
-        guides = ['README.md', 'README.en.md', 'README.ja.md']
+        guides = ['README.md', 'README.zh-CN.md', 'README.ja.md']
         for guide in guides:
             text = (ROOT / guide).read_text()
             links = re.findall(r'(?:\]\(|(?:href|src)=")([^")#]+)', text)
@@ -77,7 +77,7 @@ class PackagingTests(unittest.TestCase):
             for other in guides:
                 if other != guide:
                     self.assertIn(other, links)
-        for path, lang in [('docs/PACKAGING.md', 'zh-CN'), ('README.en.md', 'en'), ('README.ja.md', 'ja')]:
+        for path, lang in [('docs/PACKAGING.md', 'zh-CN'), ('README.md', 'en'), ('README.zh-CN.md', 'zh-CN'), ('README.ja.md', 'ja')]:
             guide = (ROOT / path).read_text()
             command, = [block for block in re.findall(r'```sh\n(.*?)```', guide, re.S)
                         if 'install.sh' in block]
