@@ -29,13 +29,21 @@ android {
     minSdk = 28
     targetSdk = 35
   }
+  // Match what is distributed: R8 on, same rule set, no debugger.
+  buildTypes {
+    getByName("release") {
+      isMinifyEnabled = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+      signingConfig = signingConfigs.getByName("debug")
+    }
+  }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
 }
 dependencies {
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.14.0")
     testImplementation("junit:junit:4.13.2")
 }
 GRADLE
@@ -64,13 +72,16 @@ writeFileSync(src,kt
  .replace('requests.begin(id, deadline)', 'android.util.Log.i("ProbeFlow","request"); requests.begin(id, deadline)')
  .replace('signal.setOnCancelListener {', 'signal.setOnCancelListener { android.util.Log.i("ProbeFlow","cancel");')
  .replace('val result = JSONObject(message.data', 'android.util.Log.i("ProbeFlow","bridge"); val result = JSONObject(message.data')
- .replaceAll('}.onFailure { finish() }', '}.onFailure { e -> android.util.Log.i("ProbeFlow","failed "+e.javaClass.simpleName+" line "+e.stackTrace.firstOrNull { it.fileName=="Provider.kt" }?.lineNumber); finish() }')
+ .replaceAll('}.onFailure { finish() }', '}.onFailure { e -> android.util.Log.i("ProbeFlow","failed "+e.javaClass.name+" "+e.message); finish() }')
+ .replace('reply(nonce) else finish()', 'reply(nonce) else { android.util.Log.i("ProbeFlow","code request no longer valid"); finish() }')
+ .replace('challenge = nonce', 'android.util.Log.i("ProbeFlow","approved"); challenge = nonce')
+ .replace('setResult(RESULT_OK', 'android.util.Log.i("ProbeFlow","delivered"); setResult(RESULT_OK')
  .replace('dialog = AlertDialog.Builder', 'android.util.Log.i("ProbeFlow","confirm"); dialog = AlertDialog.Builder')
  .replace('override fun onStop() {', 'override fun onStop() { android.util.Log.i("ProbeFlow","stop");'))
 writeFileSync(root+'/app/src/main/assets/keytomo-picker/client.js',readFileSync('test/android/probe-client.js'))
 JS
-(cd "$work" && ./gradlew --no-daemon --max-workers 2 :app:testDebugUnitTest :app:assembleDebug)
-adb install "$work/app/build/outputs/apk/debug/app-debug.apk"
+(cd "$work" && ./gradlew --no-daemon --max-workers 2 :app:testDebugUnitTest :app:assembleRelease)
+adb install "$work/app/build/outputs/apk/release/app-release.apk"
 bash test/android/observe.sh
 trap 'adb logcat -d -s ProbeFlow:I | tail -30' EXIT
 TEST_AUTHENTICATOR_CODE=1 bash test/android/provider.sh
