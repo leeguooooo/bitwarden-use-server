@@ -1,4 +1,5 @@
 """Temporary unsigned Firefox extension in a disposable CI profile, synthetic vault only."""
+import argparse
 import json
 import os
 import pathlib
@@ -15,13 +16,21 @@ from selenium.webdriver.support import expected_conditions as EC
 
 if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
     raise SystemExit('Use the isolated GitHub-hosted Firefox workflow.')
+parser = argparse.ArgumentParser()
+parser.add_argument('--candidate', action='store_true', help='Use the original unsigned Firefox release ZIP')
+args = parser.parse_args()
+if args.candidate:
+    from firefox_candidate import verified_package
+    package = verified_package(pathlib.Path.cwd(), os.environ['VERSION'], os.environ['FIREFOX_DIGEST'])
+    print('Installing downloaded Firefox ZIP', os.environ['VERSION'], os.environ['FIREFOX_DIGEST'])
+ident = 'keytomo@leeguoo.com'
 server = subprocess.Popen(['node', 'test/local.mjs'], stdout=subprocess.PIPE, text=True)
 try:
     _, _, _, host, _, code = server.stdout.readline().split()
     assert host.startswith('http://127.0.0.1:')
     with tempfile.TemporaryDirectory() as temp:
-        package = pathlib.Path(shutil.make_archive(str(pathlib.Path(temp)/'extension'),'zip','dist/firefox'))
-        ident = 'keytomo@leeguoo.com'
+        if not args.candidate:
+            package = pathlib.Path(shutil.make_archive(str(pathlib.Path(temp)/'extension'),'zip','dist/firefox'))
         origin = str(uuid.uuid4())
         options = webdriver.FirefoxOptions()
         options.add_argument('-headless')

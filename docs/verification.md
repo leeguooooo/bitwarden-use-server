@@ -4,7 +4,7 @@
 
 从 GitHub 重新下载 v0.5.0-preview.1 的 SHA256SUMS 和两份浏览器 ZIP。清单摘要与 GitHub 资产记录一致，清单包含 13 项，早期清单的 10 项全部保留。两份 ZIP 的哈希和[原始提交 5aa5035](https://github.com/leeguooooo/bitwarden-use-server/tree/5aa5035bbaf193ac2f7836e329042acfd6433837)的逐文件清单均匹配。未替换草稿资产。此结果不包含后续新增的密码提醒和下拉框功能。
 
-安装工作流通过 actionlint。使用只读 GitHub 查询验证了草稿提交、已发布预览标签解析和 Mac 草稿限定。仅验证本地解析及包内容，托管运行器的实际执行单独记录。
+安装工作流通过 actionlint。使用只读 GitHub 查询验证了草稿提交、已发布预览标签解析和 Mac 草稿限定。[Edge 验收任务](https://github.com/leeguooooo/bitwarden-use-server/actions/runs/52885988654)因 Actions 预算限制未启动，安装步骤未执行。Firefox 的下载件通过本地版本、摘要、权限和入口文件检查。错误版本与错误摘要均被拒绝。Firefox 实际安装仍待验收。
 
 ## 扩展下拉框、密码提醒和发布包检查 · 2026-12-31
 

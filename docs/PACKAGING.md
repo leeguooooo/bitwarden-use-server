@@ -64,6 +64,8 @@ Windows 的登录、文件权限及一次性程序授权仍需单独验收。不
 
 ## 按候选版本验收
 
-在 Installed KeyTomo preview checks 里指定版本和 edge、brave 或 mac-cli。Edge 和 Brave 可以选择草稿或已有预览标签，mac-cli 只接受草稿。工作流先读取 GitHub 记录的 SHA256SUMS 文件摘要，再按草稿指定的完整提交号或已发布标签对应的提交检出代码。校验清单、安装文件和对应提交不一致时停止。浏览器先对比包内填充模块和检出文件，然后在临时配置中测试。Mac 安装后核对 RELEASE，再调用包内的 keytomo 和 bwu。
+在 Installed KeyTomo preview checks 里指定版本和 edge、brave、firefox 或 mac-cli。Edge、Brave 和 Firefox 可以选择草稿或已有预览标签，mac-cli 只接受草稿。工作流先读取 GitHub 记录的 SHA256SUMS 文件摘要，再按草稿指定的完整提交号或已发布标签对应的提交检出代码。校验清单、安装文件和对应提交不一致时停止。浏览器先对比包内填充模块和检出文件，然后在临时配置中测试。Mac 安装后核对 RELEASE，再调用包内的 keytomo 和 bwu。
 
-安装用例来自候选提交。这样旧版不必支持后续增加的命令，也不会被记作已通过那些新功能的验证。缺少对应测试脚本的早期版本不能通过该项验收。分支上的新功能需另跑 KeyTomo synthetic acceptance，并在新候选版本中重做安装测试。GitHub 上的摘要只能核对下载内容，不能代替独立签名。
+Firefox 使用工作流提交中的安装脚本，直接临时安装下载的 keytomo-firefox-unsigned.zip。安装前再次检查摘要、版本、扩展 ID、权限和候选提交的四个入口文件。测试用合成账户建库、添加条目、锁定、刷新、重新解锁和读取，结束后移除临时扩展。该检查不代表 Firefox 商店签名或正式发布。
+
+Edge、Brave 和 Mac 的安装用例来自候选提交。这样旧版不必支持后续增加的命令，也不会被记作已通过那些新功能的验证。缺少对应测试脚本的早期版本不能通过该项验收。分支上的新功能需另跑 KeyTomo synthetic acceptance，并在新候选版本中重做安装测试。GitHub 上的摘要只能核对下载内容，不能代替独立签名。

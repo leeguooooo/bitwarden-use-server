@@ -11,7 +11,7 @@ on:
         type: string
       platform:
         type: choice
-        options: [all, apple, mac-cli, android, edge, brave, provider, fill, legacy]
+        options: [all, apple, mac-cli, android, edge, brave, firefox, provider, fill, legacy]
         default: all
 permissions:
   contents: read
@@ -20,7 +20,7 @@ env:
 jobs:
   candidate:
     # Resolve once, before any candidate checkout or executable runs.
-    if: contains(fromJSON('["edge","brave","mac-cli","all"]'), inputs.platform)
+    if: contains(fromJSON('["edge","brave","firefox","mac-cli","all"]'), inputs.platform)
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -264,6 +264,59 @@ jobs:
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: xvfb-run -a node test/extension-steps.mjs
+  firefox:
+    needs: candidate
+    if: inputs.platform == 'firefox' || inputs.platform == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.sha }}
+      CHECKSUMS_SHA: ${{ needs.candidate.outputs.checksums }}
+    steps:
+      - name: Read the ZIP installer harness from the workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            test/firefox-installed.py
+            test/firefox_candidate.py
+          sparse-checkout-cone-mode: false
+      - name: Check out the matching server and UI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify the exact unsigned release ZIP
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          file=keytomo-firefox-unsigned.zip
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern "$file"
+          echo "$CHECKSUMS_SHA  SHA256SUMS" | sha256sum -c -
+          digest=$(awk -v n="$file" '$2==n {print $1}' SHA256SUMS)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "$digest  $file" | sha256sum -c -
+          echo "FIREFOX_DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Install the archive without rebuilding it and check a disposable vault
+        working-directory: candidate
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          firefox --version
+          geckodriver --version
+          python3 -m venv "$RUNNER_TEMP/firefox-test"
+          "$RUNNER_TEMP/firefox-test/bin/pip" install --quiet selenium==4.36.0
+          "$RUNNER_TEMP/firefox-test/bin/python" -B ../test/firefox-installed.py --candidate
   legacy:
     # Draft download only, with checkout credentials disabled.
     permissions:
