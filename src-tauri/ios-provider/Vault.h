@@ -7,6 +7,7 @@ NSString *KTOrigin(NSString *value, BOOL rootOnly);
 @interface KTCandidate : NSObject
 @property(nonatomic, copy, readonly) NSString *username;
 - (NSString *)approvedPassword;
+- (NSString *)approvedCodeAt:(NSTimeInterval)now expires:(NSTimeInterval *)expires;
 - (void)invalidate;
 @end
 
@@ -16,6 +17,7 @@ NSString *KTOrigin(NSString *value, BOOL rootOnly);
            email:(NSString *)email
         password:(NSString *)password
             code:(NSString *)code
+         oneTime:(BOOL)oneTime
       completion:(void (^)(NSArray<KTCandidate *> *))completion;
 - (void)cancel;
 @end

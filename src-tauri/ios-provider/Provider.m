@@ -41,7 +41,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     KTVault *_vault;
     NSArray<KTCandidate *> *_matches;
     NSTimer *_timer;
-    BOOL _active, _configuring;
+    BOOL _active, _configuring, _oneTime;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -78,7 +78,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
 - (void)background:(NSNotification *)notification { [self cancel]; }
 
 - (void)wipe {
-    _active=NO;
+    _active=NO; _oneTime=NO;
     [_timer invalidate]; _timer=nil;
     [_vault cancel]; _vault=nil;
     _password.text=_otp.text=_email.text=@"";
@@ -167,8 +167,14 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     [self.extensionContext completeExtensionConfigurationRequest];
 }
 - (void)prepareCredentialListForServiceIdentifiers:(NSArray<ASCredentialServiceIdentifier *> *)identifiers {
+    [self prepareSite:identifiers oneTime:NO];
+}
+- (void)prepareOneTimeCodeCredentialListForServiceIdentifiers:(NSArray<ASCredentialServiceIdentifier *> *)identifiers API_AVAILABLE(ios(18.0)) {
+    [self prepareSite:identifiers oneTime:YES];
+}
+- (void)prepareSite:(NSArray<ASCredentialServiceIdentifier *> *)identifiers oneTime:(BOOL)oneTime {
     [self start];
-    _configuring=NO;
+    _configuring=NO; _oneTime=oneTime;
     _server=readRoot();
     if (!_server) {
         _status.text=tr(@"Enable KeyTomo in Settings and configure the server first.",
@@ -182,7 +188,8 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
         return;
     }
     _destination=[identifier.identifier copy];
-    [self label:tr(@"Fill on",@"填入网站",@"入力先")];
+    [self label:_oneTime ? tr(@"Fill a one-time code on",@"填入动态验证码的网站",@"確認コードの入力先") :
+        tr(@"Fill on",@"填入网站",@"入力先")];
     [self label:KTOrigin(_destination,NO)].lineBreakMode=NSLineBreakByCharWrapping;
     [self label:tr(@"Vault server",@"密码库服务器",@"保管庫サーバー")];
     [self label:_server].lineBreakMode=NSLineBreakByCharWrapping;
@@ -202,7 +209,7 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     _email.enabled=_password.enabled=_otp.enabled=NO;
     _vault=[KTVault new];
     __weak KTCredentialProvider *provider=self;
-    [_vault loadFrom:_server destination:_destination email:email password:_password.text code:_otp.text
+    [_vault loadFrom:_server destination:_destination email:email password:_password.text code:_otp.text oneTime:_oneTime
            completion:^(NSArray *matches){ [provider show:matches]; }];
     _password.text=_otp.text=@"";
 }
@@ -227,7 +234,9 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
     KTCandidate *item=_matches[button.tag];
     NSString *site=KTOrigin(_destination,NO);
     if (!site) return;
-    UIAlertController *alert=[UIAlertController alertControllerWithTitle:tr(@"Fill password?",@"填入密码？",@"パスワードを入力しますか？")
+    NSString *title=_oneTime ? tr(@"Fill a one-time code?",@"填入动态验证码？",@"確認コードを入力しますか？") :
+        tr(@"Fill password?",@"填入密码？",@"パスワードを入力しますか？");
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:title
          message:[NSString stringWithFormat:@"%@\n%@",site,item.username] preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:tr(@"Cancel",@"取消",@"キャンセル") style:UIAlertActionStyleCancel handler:nil]];
     __weak KTCredentialProvider *provider=self;
@@ -235,6 +244,24 @@ static NSString *tr(NSString *en, NSString *zh, NSString *ja) {
         KTCredentialProvider *strong=provider;
         if (!strong || !strong->_active || ![strong->_matches containsObject:item] ||
             ![strong->_server isEqual:readRoot()] || ![site isEqual:KTOrigin(strong->_destination,NO)]) return;
+        if (strong->_oneTime) {
+            if (@available(iOS 18.0, *)) {
+                NSTimeInterval until=0;
+                NSString *code=[item approvedCodeAt:NSDate.date.timeIntervalSince1970 expires:&until];
+                if (!code.length) {
+                    strong->_status.text=tr(@"Unsupported authenticator settings.",@"不支持此动态验证码配置。",@"この認証コードの設定には対応していません。");
+                    return;
+                }
+                if (until-NSDate.date.timeIntervalSince1970<=1.0) {
+                    strong->_status.text=tr(@"Code about to expire. Choose again in a moment.",@"验证码即将过期，请稍后重新选择。",@"有効期限が近いため、少し待って選び直してください。");
+                    return;
+                }
+                ASOneTimeCodeCredential *credential=[ASOneTimeCodeCredential credentialWithCode:code];
+                [strong wipe];
+                [strong.extensionContext completeOneTimeCodeRequestWithSelectedCredential:credential completionHandler:nil];
+            } else [strong cancel];
+            return;
+        }
         NSString *password=[item approvedPassword];
         if (!password.length) { [strong cancel]; return; }
         ASPasswordCredential *credential=[ASPasswordCredential credentialWithUser:item.username password:password];

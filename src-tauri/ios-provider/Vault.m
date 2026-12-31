@@ -2,6 +2,7 @@
 #import <CommonCrypto/CommonCrypto.h>
 #import <CommonCrypto/CommonKeyDerivation.h>
 #import <string.h>
+#import <math.h>
 
 static NSData *utf8(NSString *s) { return [s dataUsingEncoding:NSUTF8StringEncoding]; }
 
@@ -101,24 +102,101 @@ static BOOL matches(NSDictionary *entry, NSData *key, NSString *destination) {
     return [checksum isEqual:readText(key,entry[@"uriChecksum"])];
 }
 
+// RFC 6238. This runs only after a separate user confirmation. A request
+// for a code never gets a password, and a password request never gets a seed.
+static NSString *timeCode(NSString *input, NSTimeInterval now, NSTimeInterval *until) {
+    if (!input.length || input.length>4096 || !isfinite(now) || now<0 || now>253402300799.0) return nil;
+    NSString *secret=input;
+    NSUInteger period=30, digits=6;
+    CCHmacAlgorithm algorithm=kCCHmacAlgSHA1;
+    size_t length=CC_SHA1_DIGEST_LENGTH;
+    if ([input.lowercaseString hasPrefix:@"otpauth:"]) {
+        NSURLComponents *uri=[NSURLComponents componentsWithString:input];
+        if (![uri.host.lowercaseString isEqual:@"totp"] || uri.user || uri.password || uri.port || uri.fragment) return nil;
+        NSMutableDictionary *params=[NSMutableDictionary dictionary];
+        for (NSURLQueryItem *pair in uri.queryItems) {
+            if (![@[@"secret",@"period",@"digits",@"algorithm"] containsObject:pair.name]) continue;
+            if (params[pair.name] || !pair.value.length) return nil;
+            params[pair.name]=pair.value;
+        }
+        secret=params[@"secret"];
+        if (!secret.length) return nil;
+        NSString *hash=[params[@"algorithm"] uppercaseString] ?: @"SHA1";
+        if ([hash isEqual:@"SHA256"]) {algorithm=kCCHmacAlgSHA256;length=CC_SHA256_DIGEST_LENGTH;}
+        else if ([hash isEqual:@"SHA512"]) {algorithm=kCCHmacAlgSHA512;length=CC_SHA512_DIGEST_LENGTH;}
+        else if (![hash isEqual:@"SHA1"]) return nil;
+        NSString *interval=params[@"period"] ?: @"30", *count=params[@"digits"] ?: @"6";
+        if (![@[@"6",@"7",@"8"] containsObject:count] || interval.length>5 ||
+            [interval rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:@"0123456789"] invertedSet]].location!=NSNotFound)
+            return nil;
+        digits=count.integerValue;
+        period=interval.integerValue;
+        if (!period || period>86400) return nil;
+    }
+    NSMutableData *raw=[NSMutableData dataWithCapacity:(secret.length*5)/8];
+    NSMutableData *digest=[NSMutableData dataWithLength:CC_SHA512_DIGEST_LENGTH];
+    uint8_t *mac=digest.mutableBytes;
+    @try {
+        unsigned int buffer=0, bits=0, symbols=0, padding=0;
+        for (NSUInteger i=0;i<secret.length;i++) {
+            unichar c=[secret characterAtIndex:i];
+            if ([NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:c]) continue;
+            if (c=='=') {padding++; continue;}
+            if (padding) return nil;
+            if (c>='a' && c<='z') c-='a'-'A';
+            unsigned int n;
+            if (c>='A' && c<='Z') n=c-'A';
+            else if (c>='2' && c<='7') n=c-'2'+26;
+            else return nil;
+            symbols++;
+            buffer=(buffer<<5)|n;
+            bits+=5;
+            if (bits>=8) {
+                bits-=8;
+                uint8_t value=(uint8_t)(buffer>>bits);
+                [raw appendBytes:&value length:1];
+                buffer&=(1U<<bits)-1;
+            }
+        }
+        if (!raw.length || bits>=5 || buffer || (padding && (padding>6 || (symbols+padding)%8))) return nil;
+        uint64_t step=(uint64_t)now/period;
+        uint64_t counter=CFSwapInt64HostToBig(step);
+        CCHmac(algorithm,raw.bytes,raw.length,&counter,sizeof(counter),mac);
+        const uint8_t *p=mac+(mac[length-1]&15);
+        uint32_t value=((uint32_t)(p[0]&127)<<24) | ((uint32_t)p[1]<<16) | ((uint32_t)p[2]<<8) | p[3];
+        if (until) *until=(step+1)*period;
+        unsigned int modulus=digits==8 ? 100000000 : digits==7 ? 10000000 : 1000000;
+        return [NSString stringWithFormat:@"%0*u",(int)digits,value%modulus];
+    } @finally {
+        clear(raw);
+        clear(digest);
+    }
+}
+
 @implementation KTCandidate {
+    BOOL _oneTime;
     NSMutableData *_key;
     NSString *_wrapped;
 }
-- (instancetype)initWithUser:(NSString *)user key:(NSData *)key wrapped:(NSString *)wrapped {
+- (instancetype)initWithUser:(NSString *)user key:(NSData *)key wrapped:(NSString *)wrapped oneTime:(BOOL)oneTime {
     if ((self=[super init])) {
+        _oneTime=oneTime;
         _username = [user copy];
         _key = [key mutableCopy];
         _wrapped = [wrapped copy];
     }
     return self;
 }
-- (NSString *)approvedPassword { return readText(_key,_wrapped); }
+- (NSString *)approvedPassword { return _oneTime ? nil : readText(_key,_wrapped); }
+- (NSString *)approvedCodeAt:(NSTimeInterval)now expires:(NSTimeInterval *)expires {
+    if (!_oneTime || !_key || !_wrapped) return nil;
+    @autoreleasepool { return timeCode(readText(_key,_wrapped),now,expires); }
+}
 - (void)invalidate { clear(_key); _key=nil; _wrapped=nil; }
 - (void)dealloc { clear(_key); }
 @end
 
-static KTCandidate *candidate(NSDictionary *item, NSData *owner, NSString *destination) {
+static KTCandidate *candidate(NSDictionary *item, NSData *owner, NSString *destination, BOOL oneTime) {
     if (![item isKindOfClass:NSDictionary.class] || ![item[@"type"] isEqual:@1] ||
         ![item[@"reprompt"] isEqual:@0] || item[@"organizationId"] != NSNull.null ||
         item[@"deletedDate"] != NSNull.null || item[@"viewPassword"] != (__bridge id)kCFBooleanTrue ||
@@ -128,7 +206,7 @@ static KTCandidate *candidate(NSDictionary *item, NSData *owner, NSString *desti
         CFGetTypeID((__bridge CFTypeRef)item[@"reprompt"]) == CFBooleanGetTypeID()) return nil;
     NSDictionary *login = item[@"login"];
     if (![login isKindOfClass:NSDictionary.class] || ![login[@"uris"] isKindOfClass:NSArray.class] ||
-        ![login[@"password"] isKindOfClass:NSString.class]) return nil;
+        ![login[oneTime ? @"totp" : @"password"] isKindOfClass:NSString.class]) return nil;
     // Require item keys so an unrelated item cannot accidentally supply a URL.
     NSMutableData *key = decrypt(owner,item[@"key"]);
     if (key.length != 64) {clear(key); return nil;}
@@ -139,7 +217,7 @@ static KTCandidate *candidate(NSDictionary *item, NSData *owner, NSString *desti
         if (name.length && name.length<=256 && [name rangeOfCharacterFromSet:
             NSCharacterSet.controlCharacterSet].location==NSNotFound &&
             [name rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location==NSNotFound)
-            result = [[KTCandidate alloc] initWithUser:name key:key wrapped:login[@"password"]];
+            result = [[KTCandidate alloc] initWithUser:name key:key wrapped:login[oneTime ? @"totp" : @"password"] oneTime:oneTime];
         break;
     }
     clear(key);
@@ -238,7 +316,7 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
     }
 }
 - (NSArray<KTCandidate *> *)fetch:(NSString *)server destination:(NSString *)destination
-                            email:(NSString *)email password:(NSString *)password code:(NSString *)code {
+                            email:(NSString *)email password:(NSString *)password code:(NSString *)code oneTime:(BOOL)oneTime {
     if (!KTOrigin(server,YES) || !KTOrigin(destination,NO) || !password.length || !email.length) return nil;
     NSMutableData *raw = [utf8(password) mutableCopy];
     NSMutableData *master = derive(raw,utf8(email),600000);
@@ -281,7 +359,7 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
     if (![rows isKindOfClass:NSArray.class] || rows.count>2000) { clear(key); return nil; }
     NSMutableArray *result=[NSMutableArray array];
     for (NSDictionary *item in rows) @autoreleasepool {
-        KTCandidate *match=candidate(item,key,destination);
+        KTCandidate *match=candidate(item,key,destination,oneTime);
         if (match) [result addObject:match];
     }
     clear(key);
@@ -300,11 +378,11 @@ static NSMutableURLRequest *makeRequest(NSString *root, NSString *path, NSString
     }
 }
 - (void)loadFrom:(NSString *)server destination:(NSString *)destination email:(NSString *)email
-        password:(NSString *)password code:(NSString *)code
+        password:(NSString *)password code:(NSString *)code oneTime:(BOOL)oneTime
       completion:(void (^)(NSArray<KTCandidate *> *))completion {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         @autoreleasepool {
-            NSArray *result=[self fetch:server destination:destination email:email password:password code:code];
+            NSArray *result=[self fetch:server destination:destination email:email password:password code:code oneTime:oneTime];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self deliver:result completion:completion];
             });

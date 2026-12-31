@@ -87,3 +87,16 @@ test('device passkeys are opt-in, preserve passwords and never enable automatic 
   const exported = source.match(/SecKeyCopyExternalRepresentation\([^)]*\)/g)
   assert.deepEqual(exported, ['SecKeyCopyExternalRepresentation(publicKey,NULL)'])
 })
+
+test('password and passkey builds declare explicit, separate iOS 18 code delivery',()=>{
+  for (const options of [false,true]) {
+    const projectFile=withProvider(project,options)
+    assert.match(projectFile,/ProvidesPasswords: true\n +ProvidesOneTimeCodes: true/)
+  }
+  const provider=readFileSync(new URL('../src-tauri/ios-provider/Provider.m',import.meta.url),'utf8')
+  assert.match(provider,/prepareOneTimeCodeCredentialListForServiceIdentifiers:[\s\S]*?prepareSite:identifiers oneTime:YES/)
+  assert.match(provider,/prepareCredentialListForServiceIdentifiers:[\s\S]*?prepareSite:identifiers oneTime:NO/)
+  const branch=provider.slice(provider.indexOf('if (strong->_oneTime)'),provider.indexOf('NSString *password=[item approvedPassword]'))
+  assert.match(branch,/@available\(iOS 18.0,[\s\S]*approvedCodeAt:[\s\S]*until-NSDate[\s\S]*credentialWithCode:code[\s\S]*\[strong wipe\][\s\S]*completeOneTimeCodeRequestWithSelectedCredential:/)
+  assert.doesNotMatch(branch,/approvedPassword|UIPasteboard|NSLog/)
+})

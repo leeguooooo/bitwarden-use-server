@@ -76,14 +76,10 @@ ${properties}
           NSExtensionPointIdentifier: ${point}
           NSExtensionPrincipalClass: ${passkeys ? 'KTPasskeyProvider' : 'KTCredentialProvider'}
           NSExtensionAttributes:
-            ASCredentialProviderExtensionShowsConfigurationUI: true${
-              passkeys
-                ? `
+            ASCredentialProviderExtensionShowsConfigurationUI: true
             ASCredentialProviderExtensionCapabilities:
               ProvidesPasswords: true
-              ProvidesPasskeys: true`
-                : ''
-            }
+              ProvidesOneTimeCodes: true${passkeys ? '\n              ProvidesPasskeys: true' : ''}
 `
   )
 }
@@ -122,6 +118,8 @@ function verify(app) {
     plist(info, 'NSExtension:NSExtensionPointIdentifier') !== point ||
     plist(info, 'NSExtension:NSExtensionPrincipalClass') !==
       (devicePasskeys ? 'KTPasskeyProvider' : 'KTCredentialProvider') ||
+    plist(info,'NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesOneTimeCodes') !== 'true' ||
+    plist(info,'NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesPasswords') !== 'true' ||
     (devicePasskeys &&
       (plist(
         info,
