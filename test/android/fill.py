@@ -74,8 +74,8 @@ def find(predicate,stage,tries=4,scroll=False):
     print(stage,'unavailable',[(n.get('resource-id'),n.get('class')) for n in nodes if n.get('package')==picker][:32])
     raise AssertionError(stage)
 def tap(n):
-    x,y,u,v=map(int,re.findall(r'\d+',n.get('bounds')))
-    assert u>x and v>y
+    x,y,u,v=map(int,re.findall(r'-?\d+',n.get('bounds')))
+    assert u>x>=0 and v>y>=0
     adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
     time.sleep(.55)
 def owned(n):return n.get('package')==picker
@@ -94,8 +94,10 @@ if one_time:
         raise AssertionError('Missing isolated code field')
     if not any(n.get('text') == 'KeyTomo · '+target for n in form):
         tap(fields[0])
-        print('Focused the isolated authenticator field')
-tap(find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8))
+        print('Tapped the isolated authenticator field')
+offer = find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8)
+opened = time.monotonic()
+tap(offer)
 find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6)
 for key in ('server','email','pass'):
     tap(find(by_id(key),key,scroll=True))
@@ -134,6 +136,7 @@ assert sum(n.get('text') == question for n in dialog) == 1, 'Unexpected confirma
 assert sum(n.get('text') == target + '\n\nfixture' for n in dialog) == 1, 'Unexpected recipient'
 approve = [n for n in dialog if n.get('resource-id') == 'android:id/button1']
 assert len(approve) == 1, 'Ambiguous confirmation control'
+print('Seconds between offer and approval',round(time.monotonic()-opened,1))
 tap(approve[0])
 if one_time:
     find(lambda n:n.get('package')==target and n.get('text')=='Test code matched','fill result',6)

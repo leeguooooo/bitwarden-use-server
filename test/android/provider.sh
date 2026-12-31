@@ -70,7 +70,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
   # the workflow, but cannot suppress diagnostics for the other field type.
   failed=0
   modes=(password)
-  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes+=(code); fi
+  if [[ "${TEST_AUTHENTICATOR_CODE:-}" == 1 ]]; then modes=(code password); fi
   for mode in "${modes[@]}"; do
     intent=()
     args=()
@@ -90,7 +90,7 @@ if [[ "${TARGET:-}" == fill || "${TARGET:-}" == provider ]]; then
     if ! KEYTOMO_ANDROID_FIXTURE="$fixture_account" python3 -Bu "$here/fill.py" "$hash" "${args[@]}"; then
       failed=1
       echo "::error::Android $mode fill failed"
-      adb logcat -d -s KeyTomoTest | grep -Eo 'code field focused|test form created|test form resumed|single fallback request|autofill event [0-9]+|username matches=(true|false) password matches=(true|false)' | tail -20 || true
+      adb logcat -d -s KeyTomoTest | grep -Eo 'code field clicked|code state [a-z= ]+|code field focused|test form created|test form resumed|single fallback request|autofill event [0-9]+|username matches=(true|false) password matches=(true|false)' | tail -20 || true
       adb logcat -d -s AutofillManager Session AutofillManagerServiceImpl | grep -Eo 'Ignoring|[a-zA-Z]+Exception|failed|invalid|cancelled|timeout|no response|not found|not available' | sort | uniq -c || true
       adb shell dumpsys autofill | grep -oE 'TYPE=[A-Z_]+|AUTHENTICATION_STATUS=[0-9]+|num_datasets=[0-9]+' | tail -20 || true
       adb logcat -d -s chromium | grep -oE 'net::ERR_[A-Z_]+|CORS policy|Mixed Content|Content Security Policy' | sort -u || true
