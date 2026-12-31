@@ -89,7 +89,7 @@ chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一
 
 - 出现动态码输入框后再单独请求 `"fields":["totp"]`，返回当前码和 expiresAt，不返回种子。
 - site 和 frame 必须与本人确认过的来源完全一致，含协议、主机名和端口。不匹配子域名和相似域名。登录框嵌在另一个域名里时，确认窗口会把两个来源都列出来。
-- 填完后 chrome-use 发 `{"op":"outcome","requestId":"…","result":"signed_in|rejected|unknown"}`，写入记录。rejected 会把授权标为 stale，不自动重试。
+- 填完后 chrome-use 发 `{"op":"outcome","requestId":"…","result":"signed_in|accepted|rejected|unknown"}`，写入记录。accepted 表示网站收下了密码，还要短信码这类只能由人完成的步骤：照样停一小时，但不计入连续三次。rejected 会把授权标为 stale，不自动重试。
 - 通行密钥首版不支持。后续可以加一个只返回签名结果的操作，不导出私钥。
 
 ## 错误码

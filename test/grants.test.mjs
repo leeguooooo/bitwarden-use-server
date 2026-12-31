@@ -189,6 +189,13 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
     late(11300)
     const last = await issue({ site: held })
     await fill(on)
+    // The password was right and the site wants a text message each time:
+    // held for the hour, but the permission does not wear out.
+    for (const at of [15000, 18700, 22400, 26100]) {
+      late(at)
+      await fill(on, 'accepted')
+      await assert.rejects(fill(on), code('rate_limited'))
+    }
     await anyone('revoke', { grant: last })
     rmSync(join(home, 'shift'))
   })

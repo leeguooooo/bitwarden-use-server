@@ -495,7 +495,7 @@ final class Core {
       if let last, last.result != "signed_in", last.at > now() - holdSeconds, last.at > g.createdAt {
         try refuse("rate_limited", "The last sign-in on this site was not confirmed. Try again after \(iso(last.at + holdSeconds)), or let the owner confirm again.", g)
       }
-      if g.fills.count >= 3, g.fills.suffix(3).allSatisfy({ $0.result != "signed_in" }) {
+      if g.fills.count >= 3, g.fills.suffix(3).allSatisfy({ $0.result != "signed_in" && $0.result != "accepted" }) {
         g.state = "stale"; g.secrets = nil
         try store.save(g)
         try refuse("stale", "Three sign-ins in a row were not confirmed. The owner has to confirm again.", g)
@@ -520,14 +520,15 @@ final class Core {
 
   private func outcome(_ m: [String: Any]) throws -> [String: Any] {
     let request = try uuid(m, "requestId"), result = try text(m, "result")
-    guard ["signed_in", "rejected", "unknown"].contains(result) else { throw Fail("bad_request", "Unknown result.") }
+    // accepted: the site took the password and wants a step only a person can do.
+    guard ["signed_in", "accepted", "rejected", "unknown"].contains(result) else { throw Fail("bad_request", "Unknown result.") }
     lock.lock(); defer { lock.unlock() }
     guard var g = grants.values.first(where: { $0.fills.contains { $0.request == request } }),
       let i = g.fills.firstIndex(where: { $0.request == request }) else { throw Fail("no_grant", "No such sign-in.") }
     if !g.fills[i].done {
       g.fills[i].done = true
       g.fills[i].result = result
-      if g.once == true { g.secrets = nil; g.expiresAt = min(g.expiresAt, now()) }
+      if g.once == true, result != "accepted" { g.secrets = nil; g.expiresAt = min(g.expiresAt, now()) }
       if result == "rejected" && g.state == "active" { g.state = "stale"; g.secrets = nil }
       grants[g.id] = g
       try store.save(g)
