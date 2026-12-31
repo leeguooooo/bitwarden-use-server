@@ -1,49 +1,53 @@
-<p align="center"><img src="ui/mark.svg" width="80" alt=""></p>
+<p align="center"><img src="ui/mark.svg" width="96" alt=""></p>
+<h1 align="center">キートモ · KeyTomo</h1>
+<p align="center"><strong>パスワードを、自分の Cloudflare アカウントに。</strong></p>
+<p align="center">1 人で使うセルフホスト型のパスワードマネージャーです。サーバーの管理は不要で、Bitwarden のクライアントからも使えます。</p>
 
-# キートモ · KeyTomo
+<p align="center">
+  <a href="https://github.com/leeguooooo/keytomo/releases/latest"><img src="https://img.shields.io/github/v/release/leeguooooo/keytomo?include_prereleases&label=release&color=6C5CE7" alt="最新リリース"></a>
+  <a href="https://github.com/leeguooooo/keytomo-server/actions/workflows/verify.yml"><img src="https://github.com/leeguooooo/keytomo-server/actions/workflows/verify.yml/badge.svg?branch=rewrite" alt="テスト"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict-6C5CE7" alt="ライセンス: PolyForm Strict 1.0.0"></a>
+</p>
 
-[公式サイト](https://keytomo.leeguoo.com/ja/) · [简体中文](README.md) · [English](README.en.md) · [動作確認の記録](docs/verification.md)
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · 日本語</p>
+<p align="center"><a href="https://keytomo.leeguoo.com/ja/">公式サイト</a> · <a href="#はじめる">はじめる</a> · <a href="#乗り換える理由">乗り換える理由</a> · <a href="https://keytomo.leeguoo.com/ja/migrate/">移行</a> · <a href="https://keytomo.leeguoo.com/ja/self-host/">セルフホスト</a> · <a href="docs/guide.ja.md">利用ガイド</a></p>
 
-自分の Cloudflare アカウントで運用できる、個人用のパスワードマネージャーです。Web、ブラウザー拡張機能、コマンドラインから同じ保管庫を使えます。Bitwarden の公式 CLI と Chrome 拡張機能からも、個人のログイン項目を読み書きできます。
+<p align="center">
+  <img src="docs/vault.ja.png" width="73%" alt="架空のアカウントを表示した KeyTomo の Web 画面">
+  <img src="docs/mobile.ja.png" width="22%" alt="スマートフォンで開いた同じ保管庫">
+</p>
 
 > [!WARNING]
-> 開発者向けのプレビューです。第三者によるセキュリティ監査は受けていません。架空のデータだけで試し、元の保管庫とバックアップは残してください。1 つのサーバーで使えるアカウントは 1 つです。
+> **開発者向けプレビューです。テストデータだけを使ってください。** 第三者によるセキュリティ監査は受けていません。今のパスワードマネージャーと並べて試し、本物のパスワードはまだ移さないでください。
 
-![架空のアカウントを表示した保管庫](docs/vault.png)
+## 特長
 
-[ロック解除](docs/auth.png) · [スマートフォンの一覧](docs/mobile.png) · [項目の詳細](docs/detail.png)
+- **自分の Cloudflare アカウントで動きます。** Worker と D1 データベースが 1 つずつ。VPS も Docker も独自ドメインも要りません。
+- **端末を出る前に暗号化します。** サーバーに保存されるのは暗号文です。ただし、メールアドレス、項目数、日時などのメタデータはサーバーから見えます。
+- **Bitwarden のクライアントに対応。** 公式 CLI と Chrome 拡張機能で、個人のログイン項目を検証済みです。
+- **ログイン以外も保存できます。** メモ、カード、個人情報、SSH 鍵、ワンタイムコード、フォルダー、タグ、1 件 1 MiB までの添付ファイルに対応します。
+- **ターミナルでも使えます。** `keytomo` で検索、表示、パスワード生成、バックアップ、復元ができます。
+- **いつでもやめられます。** 暗号化バックアップは別の KeyTomo サーバーに復元でき、Bitwarden のクライアントからも保管庫を読めます。
+- **3 つの言語。** アプリと CLI は英語、簡体字中国語、日本語に対応しています。
 
-**iPhone 内部テスト**　招待されたアカウントで TestFlight を開き、KeyTomo の招待を承認して、利用可能な最新のビルドをインストールしてください。自分の KeyTomo HTTPS サーバーとテストデータのみを使用してください。GitHub の未署名 IPA は開発者向けです。
+## 乗り換える理由
 
-## 開発ブランチの新機能
+今のパスワードマネージャーで困っていなければ、移る必要はありません。KeyTomo は、保管庫を自分で持ちたいけれどサーバーの管理はしたくない人に向いています。
 
-- ブラウザー拡張機能で新しいログインを作成する際、現在の HTTPS オリジンを設定できます。複数ページのログインでは、各ページで送信先を確認し、ユーザー名、ログイン情報、認証コードの入力を選択してください。
-- **チームアクセス**。設定からメンバーを追加し、変数を作成して閲覧者を選択します。初期状態は所有者専用です。ゲストには保証人と有効期限が必要です。リンクを持つ人は割り当てられた値を閲覧できます。個人用保管庫へのアクセス権はありません。テストデータのみ使用してください。[CLI](docs/team-cli.md)・[API](docs/teams-api.md)。
-- **[一度限りのタスク](docs/team-tasks.md)**。メンバーは変数の値を受け取らずに操作を申請できます。所有者が端末上で承認すると、指定したプログラムに標準入力で平文が渡ります。信頼できるプログラムだけを使用してください。
-- **[定期タスク](docs/team-machines.md#日本語)**。信頼できる Mac または Linux 端末で指定のプログラムに変数、回数、期限を限定して許可します。スケジューラーには許可 ID だけを渡します。認証情報の保持者は選択した平文を取得できます。テストデータ専用です。
-- **閲覧グループ**。チームアクセスから閲覧グループを作り、メンバーと変数を選択します。保存前に各変数の閲覧者を確認してください。グループを削除しても直接の許可と他のグループの許可は残ります。リンクからのアクセスをすべて止めるにはメンバーリンクを無効化します。
-- [メール確認](docs/shares.md)を有効にすると、リンクと確認コードの両方が必要です。事前に送信設定が必要です。Workers Free では認証済みの宛先のみ利用できます。
-- ログイン項目とセキュアノートで[共有リンク](docs/shares.md)を作成できます。通常リンクは転送可能です。「指定ブラウザー」では同じサーバーの `/share` で相手に受取コードを取得してもらい、別の手段で指紋を照合してください。検証対象はブラウザー鍵のみです。取得済みのコピーは回収できません。
-- 開発版の拡張機能では[項目ごとに確認して入力](EXTENSION.md)できます。空の単一選択欄では市区町村、都道府県、国、カードの有効月（数字）と有効年（4桁）に対応します。サイトのアドレスと配送先・請求先の区別を確認してください。送信前でもサイトは値を読み取れます。架空のデータのみでお試しください。
-- 「フォルダーと添付ファイル」から項目の履歴を開けます。初期状態では無効です。有効にすると最大 50 件の旧版を保持します。現在の添付は保持されます。初期設定では現在の場所を維持します。「内容と元の場所を復元」を選ぶと、元のフォルダーが残っていればその ID を使って戻します。元が未分類なら未分類に戻ります。端末では `keytomo versions restore ITEM_ID VERSION_ID --with-folder` を使います。
-- 同じフォルダーにある添付なしの重複候補、ユーザー名と同じパスワード、文字や短い文字列の繰り返し、英字・数字・キーボードの並びを表示します。解除した個人項目に保存された過去のパスワードと完全に一致する場合も通知します。サーバーの履歴や漏えいデータベースには問い合わせません。自動で統合や削除はしません。
-- 詳細画面からゴミ箱へ移動し、30 日以内に設定から復元できます。「フォルダーと添付ファイル」からアーカイブできます。どちらも通常のバックアップには含まれません。旧版や CLI の `remove` は完全削除です。
-- `keytomo generate --words` は英単語をランダムに 6 個選び、ドットで区切ります。`--length` で 6～10 語を指定できます。[EFF の単語リスト](https://www.eff.org/dice)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）から番号を除いて同梱しています。
-- [read と inject](docs/cli-references.md) は個人用保管庫への参照を確認します。平文出力には `--reveal` とその都度の承認が必要です。リダイレクト先はご自身で確認してください。
-- 未保存のパスワードを復元する場合、生成前に端末の履歴を有効にしてください。編集画面を開くたびにオフになります。同じアプリまたはブラウザで同じ保管庫をオンラインで解除し、「生成履歴を開く」を選択します。24 時間以内の 10 件まで復元できます。期限切れの暗号文は次回の履歴アクセス時に削除されます。手動でも消去できます。CLI は履歴を保存しません。
-- ログイン項目の「パスワード・パスフレーズ・PIN の設定」または `keytomo generate --help` から生成条件を確認できます。CLI は平文で出力するため、記録される端末では使用しないでください。
-- カスタムフィールドにテキスト、非表示テキスト、チェックボックス、タグを追加できます。タグはロック解除後に表示されます。1Password からのテキストタグも検索できます。
-- カスタムフィールドに見出しや関連項目を追加できます。リンク先では参照元も確認できます。見出しは解除後に表示されるため、秘密情報は入力しないでください。リンクは同じ保管庫内の移動専用で、アクセス権は付与しません。
-- `tag:"仕事/プロジェクト A" type:login is:favorite` で絞り込めます。親タグは子タグを含みます。`title:`、`user:`、`has:file` と種類 `note`、`card`、`identity`、`ssh` も使えます。
-- 検索欄の「絞り込みと並べ替え」で、ホスト名、種類、タグ、ユーザー名、添付ファイル名、認証コードの有無や更新日を指定し、件数を確認できます。リセットしても現在のフォルダーとサイドバーの選択は残ります。ロック時に検索を消去します。
-- `keytomo search 'site:example.org has:otp -tag:旧案件 sort:recent'` はホスト名の完全一致で検索します。ファイル名は `file:"案件 A"`、タグなしは `is:untagged` で検索できます。更新日は UTC 基準で、`after:2026-01-01 before:2026-02-01` は 1 月全体を含み、2 月 1 日を含みません。
-- 通常の検索対象は項目名、ログインのユーザー名、ウェブアドレス、アプリ ID です。URL の認証情報・クエリ・フラグメント、ファイル内容、パスワード、認証コードの秘密鍵、メモの本文は対象外です。シェル履歴に秘密情報を残さないでください。
-- 開発版では設定の「ログインの安全設定」または `keytomo review --options` で、保存済みサイトに対応する[公式ガイド](docs/sign-in-options.md)を端末内で検索できます。別の端末で設定済みかどうかは判定できません。
-- 「注意」と `keytomo review` は HTTP URL とカードの有効期限を端末内で確認します。[チームのデモ](docs/team-audit.md)は架空データ専用です。既存のストア版には含まれていません。
+| 今使っているもの | KeyTomo で変わること | そのまま使うほうがよい場合 |
+| --- | --- | --- |
+| **1Password** | KeyTomo に購読料はかかりません。保管庫は提供元のクラウドではなく、自分の Cloudflare アカウントに置かれます。 | 家族やチームで共有する、パスキーを同期する、サポートのある成熟した製品がほしい。 |
+| **Bitwarden** | マシンを管理せずにセルフホストできます。KeyTomo のアプリでは、Premium なしでワンタイムコードと添付ファイルを使えます。検証済みの Bitwarden クライアントは引き続き使えます。 | 組織機能や監査済みの製品が必要、または公式の無料プランで足りている。 |
+| **Apple のパスワード（キーチェーン）** | Apple 以外でも、Android アプリ、Linux の CLI、Web から使えます。カード、メモ、SSH 鍵、ファイルも保存できます。 | 端末がすべて Apple 製で、主にログイン情報とパスキーを保存している。 |
+| **Vaultwarden** | コンテナー、リバースプロキシ、TLS 証明書の管理が要りません。 | 使い慣れたサーバーがある、または複数人で使う。 |
 
-## 手元で試す
+パスキーはインポートでは移せません。元の場所に残してください。
 
-Node.js 24.2 以上があれば、Cloudflare や Bitwarden のアカウントがなくても試せます。
+## はじめる
+
+### 手元で試す
+
+Node.js 24.2 以上が必要です。アカウント登録も npm パッケージも要りません。
 
 ```sh
 git clone --branch rewrite --single-branch https://github.com/leeguooooo/keytomo-server.git
@@ -51,79 +55,83 @@ cd keytomo-server
 npm run dev
 ```
 
-1. 端末に表示された URL を開き、言語を日本語に切り替えます。
-2. テスト用のメールアドレス、14 文字以上のマスターパスワード、端末に表示された初期設定用ワンタイムコードを入力します。
-3. 同じサイトのログイン項目を 2 件作り、⌘ K または Ctrl K でユーザー名を検索してみてください。Esc でロックできます。
+表示されたアドレスを開き、初期設定コードを入力します。データはメモリー上にだけあり、プロセスを終了すると消えます。
 
-このサーバーはローカル接続専用です。**プロセスを終了すると全データが消えます。** 残したい場合は停止する前に暗号化バックアップを作成してください。
+### CLI を入れて自分のサーバーを作る
 
-## CLI をインストールする
-
-macOS と Linux で使えます。Homebrew の場合：
+macOS と Linux で Homebrew を使う場合：
 
 ```sh
 brew install leeguooooo/tap/keytomo
 keytomo --lang ja setup
 ```
 
-Homebrew を使わない場合は、次を実行します。同じリリースのチェックサムと照合しますが、独立した署名検証は含みません。
+Homebrew を使わない場合：
 
 ```sh
 curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh
 "$HOME/.local/bin/keytomo" --lang ja setup
 ```
 
-Homebrew を使わない場合の実行ファイルは `~/.local/bin/keytomo` です。既存の `bwu` は上書きしません。ソースから使う場合は別の端末でリポジトリを開き、`./bin/keytomo --lang ja setup` を実行します。`./bin/bwu` と `./bin/keytuft` も使えます。
+**2** を選ぶと Cloudflare にデプロイします。[Cloudflare アカウント](https://dash.cloudflare.com/sign-up)と Wrangler 4.151.3 以上が必要です。KeyTomo が料金プランを変更することはなく、使用量はアカウントの上限に含まれます。手順は[セルフホストの説明](https://keytomo.leeguoo.com/ja/self-host/)をご覧ください。
 
-## 接続先を選ぶ
+> [!IMPORTANT]
+> `~/.local/share/keytomo/.local/cloud` を暗号化してバックアップしてください。デプロイ用の鍵を失うと、ログインできなくなるおそれがあります。
 
-| 選択 | 目的 | 手順 |
+## パスワードを移す
+
+| 移行元 | 書き出し形式 | 取り込まないもの |
 | --- | --- | --- |
-| 1 | ローカルで試す、または既存の KeyTomo に接続する | サーバーのルート URL を入力してログインします。新規の場合は初期設定を行います。 |
-| 2 | Cloudflare に新しく設置する | アカウントがなければ[登録](https://dash.cloudflare.com/sign-up)し、Workers & Pages で workers.dev のサブドメインを設定します。Wrangler 4.151.3 以上を用意し、確認後に `deploy` と入力します。認証後、複数のアカウントがある場合は対象を選びます。 |
-| 3 | 既存の Bitwarden や Vaultwarden を使い続ける | 別途インストールした [bitwarden-use](https://github.com/leeguooooo/bitwarden-use) に専用プロファイルを作成します。データは元のサービスに残ります。 |
-
-選択肢 2 は公開 URL の Worker、D1、通知用の Durable Object を使います。無料枠はアカウント内で共有されます。プランは変更しません。既存の有料プランでは料金が発生する場合があります。導入後は `keytomo server doctor` で状態を確認し、[デプロイ設定](CLOUD.md)と[保管庫](BACKUP.md)を別々にバックアップしてください。
-
-## パスワードの移行
-
-Web の「インポート」または設定後の `keytomo import ./sample.csv --preview` で件数とスキップ理由を確認できます。Apple パスワード、Chrome、Edge、Firefox の CSV、1Password の CSV と未暗号化の 1PUX v3、Bitwarden の個人用 JSON に対応しています。開発版では 1PUX 文書とセクションから参照される添付ファイルを各 1 MiB まで取り込めます。パスキーや検証できない添付ファイルがある場合は項目全体をスキップします。書き込むには `--preview` を外し、内容を確認して `import` と入力します。元の保管庫は残し、確認後は平文ファイルを安全に削除してください。
-
-## Bitwarden との接続と移行
-
-- **直接接続**。先に KeyTomo で所有者のアカウントを作成します。Bitwarden 側でセルフホストを選び、末尾に `/api` を付けずに HTTPS のルート URL を指定します。組織の共有機能には対応していません。
-- **インポート**。`keytomo import ./sample.json` で、暗号化されていない個人用エクスポートの取り込み内容を確認します。フォルダーのパスを暗号化されたカスタムフィールドに残すには `--map-folders` を追加します。平文ファイルを Git やクラウドストレージに置かないでください。パスキーを含む項目はスキップされます。
-- `keytomo activity --failures` で過去7日分のログイン失敗を確認できます。アカウント・パスワードの不一致と2段階認証の失敗を15分単位で集計し、各項目の上限は64件以上です。
-- 「ログインとセキュリティ履歴」または `keytomo activity` で最大500件の成功した操作を確認できます。`--after 120 --json` で差分を取得する際は履歴の欠落を確認してください。[対象と制限](docs/devices.md)
-- **開発版での添付ファイル復元**。サーバーとデータベースを先に更新してください。復元と複製では、項目と添付ファイルを一緒に保存します。中断後は同期して[再度プレビュー](BACKUP.md)してください。
-- **オフラインでの確認**。開発版のログイン画面から「バックアップを確認」を選ぶか、`keytomo verify-backup ./backup.json` を実行します。専用パスワードで作成日時と項目・添付の件数を確認できます。取り込みは行いません。元の保管庫からの漏れは検出できません。
-- **復元**。`keytomo backup ./backup.json` で専用のパスワードを使ってバックアップを作成します。復元先の保管庫を初期化し、`keytomo restore ./backup.json` で件数を確認してから実行します。マスターパスワードを忘れた場合、元の保管庫を開くことはできません。
-
-## 添付ファイル
-
-開発版のローカルテストでは、添付ファイルが2件ある復元済みのログイン項目を Bitwarden CLI 2026.11.2 と bitwarden-use 0.12.9 で編集できました。旧 CLI ではファイルの送受信も確認しました。公式 CLI でのダウンロードには Premium が必要でした。[検証範囲](docs/verification.md)
-
-CLI 0.2.2 プレビュー版またはこのブランチを使います。`keytomo list` で項目 ID を調べ、下の一覧コマンドで添付ファイル ID を確認してください。ダウンロード先には非公開の新しいパスを指定してください。ファイルは平文で保存されます。`remove` と入力して削除すると元に戻せません。Bitwarden 公式 CLI でのダウンロードには Premium が必要です。
-
-開発版の macOS と Linux では `keytomo document add ./sample.bin` で[書類を単独で保存](STORAGE.md)できます。名前を入力して確認すると、保存した内容を読み戻し、項目と添付の ID を表示します。
+| 1Password | 1PUX（推奨）または CSV | パスキーを含む項目、1 MiB を超えるファイル |
+| Bitwarden | 個人用保管庫の暗号化されていない JSON | パスキーや添付ファイルを含む項目、組織の項目 |
+| Apple のパスワード | CSV | パスキー、証明書 |
+| Chrome、Edge、Firefox | CSV | パスキー |
 
 ```sh
-keytomo attachment upload ITEM_ID ./sample.bin
-keytomo attachment list ITEM_ID
-keytomo attachment download ITEM_ID FILE_ID ./saved.bin
-keytomo attachment remove ITEM_ID FILE_ID
+keytomo import ./export.1pux --preview   # 新規、重複、スキップの件数だけを表示し、書き込まない
+keytomo import ./export.1pux             # 確認してから書き込む
 ```
 
-[使い切りの復旧ファイル](docs/account-recovery-design.md)は、開発版のローカルテスト専用です。公開サーバーでは使えません。[暗号化バックアップ](BACKUP.md)を別途保管してください。復旧ファイルをサポートや AI に送信しないでください。
+書き出したファイルには平文のパスワードが入っています。結果を確認したら削除し、元の保管庫は残しておいてください。詳しくは[移行の説明](https://keytomo.leeguoo.com/ja/migrate/)へ。
 
-### オフラインでの編集
+## 対応プラットフォーム
 
-信頼できる端末で[オフライン表示](OFFLINE.md)を有効にしてください。更新後に一度オンラインで同期してください。開発版では新規項目と既存項目の変更を暗号化し、読み取り専用のスナップショットとは別に下書きとして保持できます。オンラインでログインし直して設定から確認し、競合ごとに残す内容を選択します。自動送信はありません。作成中に通信が途切れた場合は同じ下書きで再試行してください。
+| プラットフォーム | 状態 |
+| --- | --- |
+| Web | プレビュー。自分のサーバーから配信 |
+| macOS と Linux の CLI | プレビュー。[インストール](https://keytomo.leeguoo.com/ja/install/) |
+| Chrome、Edge、Brave | プレビュー。デベロッパーモードで手動読み込み |
+| Firefox | 一時インストール用の開発版 |
+| Android | プレビュー APK。[ダウンロード](https://keytomo.leeguoo.com/ja/android/) |
+| macOS アプリ | Apple シリコン向けプレビュー。署名・公証済み |
+| iPhone | TestFlight の内部テストのみ |
+| Safari | 実験段階。実機では未検証 |
 
-## 各端末で試す
+## セキュリティ
 
-[プレビュー版](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.3.1-preview.1)には署名・公証済みの Apple Silicon 版 macOS アプリ、Android ARM64 版、ブラウザー拡張機能が含まれます。拡張機能は keytomo-extension.zip を展開し、Chrome、Edge、Brave の開発者モードで読み込みます。Firefox の一時インストール用には `npm run firefox` を実行します。[Safari 版](EXTENSION.md) は開発中で、実機での確認が必要です。入力するアカウントは自分で選択し、フォームの送信も自分で行います。
+- 鍵は端末上で PBKDF2-SHA256（600,000 回）により導出します。形式は Bitwarden 互換です。
+- マスターパスワードを忘れるとリセットできません。別に保存した暗号化バックアップからのみ項目を復元できます。
+- Web 版は自分のサーバーが配信するコードを実行します。Cloudflare アカウントを操作できる人は、そのコードを書き換えられます。
 
-[iPhone 開発用 IPA](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.2.0-ios.1) は未署名です。実機にインストールするには、アプリ本体と自動入力拡張の両方に開発用の署名とプロビジョニングプロファイルが必要です。
+脆弱性は公開の Issue に書かず、leeguooooo@gmail.com までお知らせください。本物のパスワードや書き出したファイルは添付しないでください。
 
-Android ARM64 には[修正版 APK](https://github.com/leeguooooo/keytomo-server/releases/tag/v0.3.1-preview.1)を使ってください。旧版 0.2.1 では Android 15 エミュレーターで自動入力のキャンセルと確認後の入力を再試行時に検証しました。Android 16 の Xiaomi 実機では初回の要求がタイムアウトしました。再試行でアプリの署名確認、キャンセル、候補の絞り込み、確認後のユーザー名とパスワードの入力を検証しました。生体認証とパスキーは実機で未検証です。端末内のパスキーは同期やバックアップの対象外です。別のログイン手段を残してください。
+## ドキュメント
+
+- [インストール](https://keytomo.leeguoo.com/ja/install/) · [セルフホスト](https://keytomo.leeguoo.com/ja/self-host/) · [移行](https://keytomo.leeguoo.com/ja/migrate/) · [Android](https://keytomo.leeguoo.com/ja/android/)
+- [利用ガイド](docs/guide.ja.md)。開発ブランチだけの機能も含みます
+- 現在は中国語のみ：[セキュリティ](SECURITY.md)、[デプロイ](CLOUD.md)、[バックアップ](BACKUP.md)、[ブラウザー拡張機能](EXTENSION.md)、[検証記録](docs/verification.md)
+
+## 開発
+
+```sh
+npm test             # 単体テスト
+npm run extension    # ブラウザー拡張機能をビルド
+```
+
+Web、拡張機能、ネイティブアプリは `ui/` を共有しています。サーバーは `worker/`、CLI は `cli/`、Tauri アプリは `src-tauri/` にあります。質問や不具合の報告は [Issues](https://github.com/leeguooooo/keytomo-server/issues) へどうぞ。
+
+## ライセンス
+
+ソースは公開していますが、KeyTomo はオープンソースではありません。個人利用などの非商用目的では [PolyForm Strict 1.0.0](LICENSE) のもと無料で使えます。商用利用、改変版の作成、再配布には許可が必要です。第三者の著作物は [NOTICE](NOTICE) をご覧ください。
+
+KeyTomo は独立したプロジェクトです。Bitwarden、1Password、Apple、Cloudflare との提携や承認関係はありません。
