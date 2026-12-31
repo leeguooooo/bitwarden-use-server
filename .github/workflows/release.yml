@@ -138,7 +138,7 @@ jobs:
           node -p 'process.platform + " " + process.arch'
           for name in bwu keytuft keytomo; do
             "$root/bin/$name" --lang ja help | grep -F 'attachment upload'
-            "$root/bin/$name" generate --words | grep -Eq '^[a-z-]+([.][a-z-]+){5}$'
+            "$root/bin/$name" generate --words | grep -E '^[a-z-]+([.][a-z-]+){5}$' >/dev/null
           done
           "$HOME/.local/bin/keytomo" help >/dev/null
           TEST_KEYTOMO="$root/bin/keytomo" python3 test/terminal.py --account
