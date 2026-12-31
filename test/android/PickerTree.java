@@ -47,7 +47,10 @@ final class PickerTree {
     }
 
     private void attr(String key, CharSequence value) {
+        // XML parsers normalize literal attribute newlines to spaces. Preserve
+        // the native dialog's exact package, blank separator and account name.
         xml.append(" ").append(key).append("=").append('"')
-            .append(android.text.TextUtils.htmlEncode(value == null ? "" : value.toString())).append('"');
+            .append(android.text.TextUtils.htmlEncode(value == null ? "" : value.toString())
+                .replace("\n", "&#10;").replace("\r", "&#13;").replace("\t", "&#9;")).append('"');
     }
 }

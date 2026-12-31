@@ -108,7 +108,7 @@ if one_time:
 # Recheck action, target, identity and button in the same frame after waiting.
 dialog = [node for node in ui() if owned(node)]
 assert sum(n.get('text') == question for n in dialog) == 1, 'Unexpected confirmation action'
-assert sum(n.get('text','').splitlines() == [target, '', 'fixture'] for n in dialog) == 1, 'Unexpected recipient'
+assert sum(n.get('text') == target + '\n\nfixture' for n in dialog) == 1, 'Unexpected recipient'
 approve = [n for n in dialog if n.get('resource-id') == 'android:id/button1']
 assert len(approve) == 1, 'Ambiguous confirmation control'
 tap(approve[0])
