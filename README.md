@@ -12,7 +12,7 @@
 
 [解锁页](docs/auth.png) · [手机列表](docs/mobile.png) · [手机详情](docs/detail.png)
 
-[下载新版 macOS、Android、扩展和 CLI](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)。安装已发布的预览版本请看[命令行安装和校验](docs/PACKAGING.md)。仓库为私有，需要 GitHub 读取权限。源码试用可直接从下面开始。
+[下载新版 macOS、Android、扩展和 CLI](https://github.com/leeguooooo/bitwarden-use-server/releases/tag/v0.3.1-preview.1)。以上链接和源码在私有仓库，需要 GitHub 读取权限。命令行已公开，`brew install leeguooooo/tap/keytomo` 即可安装，不用 Homebrew 的看[命令行安装和校验](docs/PACKAGING.md)。
 
 ## 开发分支的新功能
 

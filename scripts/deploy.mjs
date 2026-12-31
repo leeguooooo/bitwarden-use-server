@@ -1,10 +1,10 @@
 import { shareAddress } from '../worker/share-mail.js'
 import { language, translator } from '../cli/language.mjs'
+import { dataDir, root } from '../cli/data-dir.mjs'
 import { spawnSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
 import { createInterface } from 'node:readline/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -12,7 +12,6 @@ import template from './cloud-config.json' with { type: 'json' }
 
 const t = translator(language(process.env))
 class DeployError extends Error {}
-const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 function save(file, value) {
   const tmp = file + '.' + randomBytes(8).toString('hex')
@@ -99,7 +98,7 @@ export async function probe(origin, deployment, { request = fetch, wait = sleep,
 
 export async function deploy(
   { account, device = false, upgradeOrigin, database, shareFrom, disableShareMail=false },
-  { run = wrangler, dir = root, select = choose, check = probe } = {},
+  { run = wrangler, dir = root, base = dir === root ? dataDir() : dir, select = choose, check = probe } = {},
 ) {
   if (account && !accountPattern.test(account)) throw new DeployError(t('cfInvalid'))
   const upgrading = upgradeOrigin !== undefined || database !== undefined
@@ -121,7 +120,7 @@ export async function deploy(
   account ||= me.accounts.length === 1 ? me.accounts[0].id : await select(me.accounts)
   if (!accountPattern.test(account) || !me.accounts.some((a) => a.id === account))
     throw new DeployError(t('cfDenied'))
-  const folder = join(dir, '.local', 'cloud', account)
+  const folder = join(base, '.local', 'cloud', account)
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const stateFile = join(folder, 'state.json'),
     secretFile = join(folder, 'secrets.json'),
@@ -185,6 +184,9 @@ export async function deploy(
   const deployment = randomBytes(16).toString('hex')
   save(config, {
     ...template,
+    // The program can be in a versioned folder, so these are written anew on every deployment.
+    main: join(dir, 'worker/index.js'),
+    assets: { ...template.assets, directory: join(dir, 'ui') },
     ...(alias ? { routes: [{ pattern: new URL(alias).hostname, custom_domain: true }] } : {}),
     ...(candidateFrom ? {send_email:[{name:'SHARE_MAIL'}]}:{}),
     vars: { ...template.vars, KEYTOMO_DEPLOY_ID: deployment,

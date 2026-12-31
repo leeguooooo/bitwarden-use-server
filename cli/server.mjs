@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { CliError } from './language.mjs'
 import { endpoint } from '../ui/client.js'
+import { dataDir } from './data-dir.mjs'
 
-const root = fileURLToPath(new URL('../', import.meta.url))
 const tr = {
   en: [
     'Service unavailable or incompatible',
@@ -46,7 +45,7 @@ const tr = {
     'no-store がない応答があります。更新前にプロキシとキャッシュ設定を確認してください。',
   ],
 }
-export function deployment(origin, base = root) {
+export function deployment(origin, base = dataDir()) {
   const dir = join(base, '.local', 'cloud')
   const worker = /^https:\/\/bwu-[a-f0-9]{16}\.[a-z0-9-]+\.workers\.dev$/
   const matches = []
@@ -75,7 +74,7 @@ export function deployment(origin, base = root) {
 export async function serverCommand(
   mode,
   origin,
-  { lang, ask, deploy, base = root, request = fetch, print = console.log },
+  { lang, ask, deploy, base = dataDir(), request = fetch, print = console.log },
 ) {
   const labels = tr[lang] || tr.en
   origin = endpoint(origin)

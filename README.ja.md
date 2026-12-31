@@ -59,25 +59,21 @@ npm run dev
 
 ## CLI をインストールする
 
-macOS または Linux の空のディレクトリで、リポジトリにアクセスできる GitHub CLI を使います。下の手順は配布ファイルのチェックサムを照合します。独立した署名検証は含みません。
+macOS と Linux で使えます。Homebrew の場合：
 
 ```sh
-(
-set -e
-repo=leeguooooo/bitwarden-use-server
-version=v0.3.1-preview.1
-gh release download "$version" --repo "$repo" --pattern 'install.sh*'
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum -c install.sh.sha256
-else
-  shasum -a 256 -c install.sh.sha256
-fi
-sh install.sh "$version"
-"$HOME/.local/bin/keytomo" --lang ja setup
-)
+brew install leeguooooo/tap/keytomo
+keytomo --lang ja setup
 ```
 
-実行ファイルは `~/.local/bin/keytomo` です。既存の `bwu` は上書きしません。ソースから使う場合は別の端末でリポジトリを開き、`./bin/keytomo --lang ja setup` を実行します。`./bin/bwu` と `./bin/keytuft` も使えます。
+Homebrew を使わない場合は、次を実行します。同じリリースのチェックサムと照合しますが、独立した署名検証は含みません。
+
+```sh
+curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh
+"$HOME/.local/bin/keytomo" --lang ja setup
+```
+
+Homebrew を使わない場合の実行ファイルは `~/.local/bin/keytomo` です。既存の `bwu` は上書きしません。ソースから使う場合は別の端末でリポジトリを開き、`./bin/keytomo --lang ja setup` を実行します。`./bin/bwu` と `./bin/keytuft` も使えます。
 
 ## 接続先を選ぶ
 

@@ -45,22 +45,18 @@ A self-hosted password manager for one person. Use the web vault, a browser exte
 
 ## Install the preview CLI
 
-Use an empty directory on macOS or Linux. Sign in to GitHub CLI with read access to this private repository. The checksum comes from the same release as the installer. It does not independently authenticate the publisher.
+On macOS or Linux, with Homebrew:
 
 ```sh
-(
-set -e
-repo=leeguooooo/bitwarden-use-server
-version=v0.3.1-preview.1
-gh release download "$version" --repo "$repo" --pattern 'install.sh*'
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum -c install.sh.sha256
-else
-  shasum -a 256 -c install.sh.sha256
-fi
-sh install.sh "$version"
+brew install leeguooooo/tap/keytomo
+keytomo --lang en setup
+```
+
+Without Homebrew. The installer checks the download against the checksum of the same release, which does not independently authenticate the publisher:
+
+```sh
+curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh
 "$HOME/.local/bin/keytomo" --lang en setup
-)
 ```
 
 The installer preserves your existing `bwu`. Choose 1 for an existing server, 2 for a new Cloudflare deployment or 3 to use your original Bitwarden service. For option 2, [create a Cloudflare account](https://dash.cloudflare.com/sign-up) if needed, configure a workers.dev subdomain and install Wrangler 4.151.3 or later. Confirm with `deploy`, authorize Wrangler and select your account if prompted. The public Worker, D1 database and notifications share your account quotas. Your current plan stays in effect, including any applicable charges.

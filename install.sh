@@ -3,7 +3,7 @@
 set -eu
 umask 077
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-repo=leeguooooo/bitwarden-use-server
+repo=leeguooooo/keytomo
 tag=${1:-latest}
 case "$tag" in
   latest) ;;
@@ -35,17 +35,11 @@ trap 'exit 1' INT HUP TERM
 download() {
   if [ -n "${KEYTOMO_ASSET_DIR:-}" ]; then
     cp "$KEYTOMO_ASSET_DIR/$1" "$tmp/$1"
-  elif command -v gh >/dev/null 2>&1; then
-    if [ "$tag" = latest ]; then
-      gh release download --repo "$repo" --pattern "$1" --dir "$tmp"
-    else
-      gh release download "$tag" --repo "$repo" --pattern "$1" --dir "$tmp"
-    fi
   else
     route="download/$tag"
     if [ "$tag" = latest ]; then route=latest/download; fi
     curl -q -fsSL --proto '=https' "https://github.com/$repo/releases/$route/$1" -o "$tmp/$1" ||
-      fail 'For a private release, authenticate with gh first'
+      fail "Could not download $1 from https://github.com/$repo/releases"
   fi
 }
 download "$asset"

@@ -24,12 +24,10 @@ DIGESTS = {
     'linux-arm64': 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8',
     'linux-x64': 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937',
 }
+# Everything here is published. Guides, designs and test records stay in the source repository.
 FIXED = [
-    'package.json', 'README.md', 'README.en.md', 'README.ja.md',
-    'docs/auth.png', 'docs/detail.png', 'docs/mobile.png', 'docs/vault.png', 'SECURITY.md', 'CLOUD.md',
-    'BACKUP.md', 'STORAGE.md', 'ANDROID.md', 'IOS.md', 'docs/cli-references.md', 'docs/AGENT.md', 'docs/PACKAGING.md', 'docs/verification.md', 'EXTENSION.md', 'MIGRATION.md', 'NATIVE.md', 'OFFLINE.md',
+    'package.json', 'LICENSE', 'NOTICE',
     'scripts/deploy.mjs', 'scripts/cloud-config.json', 'scripts/extension.mjs', 'scripts/safari-preview.py', 'scripts/recovery-inbox.mjs',
-    'docs/feature-coverage.md', 'docs/sign-in-options.md', 'docs/account-recovery-design.md', 'docs/devices.md', 'docs/versions.md', 'docs/shares.md', 'docs/teams-api.md', 'docs/document-write.md', 'docs/team-cli.md', 'docs/team-tasks.md', 'docs/team-machines.md', 'docs/shelf.md', 'docs/team-audit.md', 'docs/team-policy.md',
     'worker/index.js', 'worker/schema.sql', 'ui/_headers', 'ui/index.html', 'ui/share.html', 'ui/team.html',
     'ui/style.css', 'cli/bwu.mjs', 'test/local.mjs', 'install.sh',
 ]

@@ -65,22 +65,25 @@ class PackagingTests(unittest.TestCase):
 
     def test_localized_guides(self):
         packaging.copy_source(self.work, '0' * 40, ROOT)
+        self.assertEqual([p.name for p in self.work.rglob('*.md')], [])
+        self.assertIn('PolyForm Strict License 1.0.0', (self.work / 'LICENSE').read_text())
         guides = ['README.md', 'README.en.md', 'README.ja.md']
         for guide in guides:
-            text = (self.work / guide).read_text()
+            text = (ROOT / guide).read_text()
             links = re.findall(r'(?:\]\(|(?:href|src)=")([^")#]+)', text)
             for path in links:
                 if not path.startswith('https://'):
-                    self.assertTrue((self.work / path).is_file(), f'{guide} links to missing {path}')
+                    self.assertTrue((ROOT / path).is_file(), f'{guide} links to missing {path}')
             for other in guides:
                 if other != guide:
                     self.assertIn(other, links)
         for path, lang in [('docs/PACKAGING.md', 'zh-CN'), ('README.en.md', 'en'), ('README.ja.md', 'ja')]:
-            guide = (self.work / path).read_text()
+            guide = (ROOT / path).read_text()
             command, = [block for block in re.findall(r'```sh\n(.*?)```', guide, re.S)
-                        if 'gh release download' in block]
+                        if 'install.sh' in block]
             self.assertIn(f'--lang {lang} setup', command)
-            self.assertLess(command.index('-c install.sh.sha256'), command.index('sh install.sh "$version"'))
+            self.assertIn('https://github.com/leeguooooo/keytomo/releases/', command)
+            self.assertIn('brew install leeguooooo/tap/keytomo\n', guide)
             subprocess.run(['sh', '-n'], input=command, text=True, check=True)
 
     def test_windows_launchers(self):

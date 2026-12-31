@@ -4,33 +4,25 @@
 
 ## 安装命令行
 
-私有仓库需要 GitHub CLI 已登录且对仓库有读取权限。请在空目录执行，校验失败时会退出子进程。
+macOS 和 Linux 用 Homebrew：
 
 ```sh
-(
-set -e
-repo=leeguooooo/bitwarden-use-server
-version=v0.3.1-preview.1
-gh release download "$version" --repo "$repo" --pattern 'install.sh*'
-if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum -c install.sh.sha256
-else
-  shasum -a 256 -c install.sh.sha256
-fi
-sh install.sh "$version"
+brew install leeguooooo/tap/keytomo
+keytomo --lang zh-CN setup
+```
+
+不用 Homebrew：
+
+```sh
+curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh
 "$HOME/.local/bin/keytomo" --lang zh-CN setup
-)
 ```
 
-公开仓库可以从固定版本下载安装脚本。预览版必须指定标签。
-
-```sh
-curl -fsSL https://github.com/leeguooooo/bitwarden-use-server/releases/download/v0.3.1-preview.1/install.sh | sh -s -- v0.3.1-preview.1
-```
+安装包公开在 [leeguooooo/keytomo](https://github.com/leeguooooo/keytomo/releases)，源码仍在私有仓库。要装指定版本，把标签传给脚本：`sh -s -- v0.6.0-preview.1`。
 
 - 支持 macOS 和 Linux glibc 的 arm64、x64。包内含 Node 运行时，无需 npm。Cloudflare 部署另需 Wrangler 及其运行依赖。使用既有 Bitwarden 服务的配置入口另需安装 bitwarden-use。
 - 仅安装 `~/.local/bin/keytomo`，保留其他工具的 bwu 命令。每次安装创建独立版本目录，切换 `~/.local/share/keytomo/current`，旧版本仍在 releases 目录。不要在部署过程中升级。
-- 安装版的部署状态和密钥存放在 `~/.local/share/keytomo/.local/cloud`。从源码切换到安装版前，应单独备份并恢复既有部署状态。不可删除该目录后再尝试更新服务。
+- 安装版的部署状态和密钥存放在 `~/.local/share/keytomo/.local/cloud`，Homebrew 和安装脚本共用，升级或卸载 Homebrew 包不会删除它。从源码切换到安装版前，应单独备份并恢复既有部署状态。不可删除该目录后再尝试更新服务。
 - 仅当已验证本地安装包来源时，才可设置 `KEYTOMO_ASSET_DIR` 指定本地资产目录。安装器校验下载包对应的 .sha256，校验失败保留当前版本。同一发布账户下的校验文件不能代替独立签名。
 
 ## 生成发布候选
@@ -55,6 +47,15 @@ python3 -B test/release-assets.py --version "$version" --revision "$revision"
 - GitHub Actions 从 Package KeyTomo 手动选择分支和标签字符串，使用 contents:write 将文件上传到该提交对应的既有私有草稿。若目标不是草稿或提交不匹配会停止。工作流不会创建标签、发布版本、部署或上传应用商店。
 
 选择 verify_draft 时，工作流从当前提交对应的私有预发布草稿下载候选包，在四种系统和架构上检查安装、兼容命令和临时库读写。Linux x64 另测从 0.2.3 升级后是否保留原有命令、配置和部署目录。此模式不会上传或替换草稿资产。
+
+## 公开发布
+
+公开仓库 `leeguooooo/keytomo` 只放安装包、install.sh、LICENSE 和说明。安装包里的命令行、服务端和网页是可读的 JS，发布后收不回来，内部文档不进包。许可是 PolyForm Strict 1.0.0：个人和非商业用途免费，商用、改作和再分发需要另外授权。
+
+1. 从 `rewrite` 上准备发布的提交构建四个目标：darwin-arm64、darwin-x64、linux-arm64、linux-x64。Windows 包尚未验收，不公开。
+2. 解包检查，确认没有本机配置和凭据，再装一遍并跑 `keytomo help`。
+3. 把四个包、install.sh、各自的 .sha256 和 SHA256SUMS 传到公开仓库的同名标签。要设为 Latest，安装脚本默认取它。
+4. `leeguooooo/homebrew-tap` 定时核对校验值并更新配方。
 
 ## Windows CLI 候选包
 

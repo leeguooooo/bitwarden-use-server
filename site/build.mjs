@@ -341,12 +341,12 @@ put("llms.txt", `# KeyTomo (一串, キートモ)
 
 > ${e.description}
 
-KeyTomo is a developer preview. It has not had an independent security audit, the only public download is the Android preview APK, and it is meant for synthetic data only. One server has one owner. It is an independent project and is not affiliated with or endorsed by Bitwarden.
+KeyTomo is a developer preview. It has not had an independent security audit, and it is meant for synthetic data only. The CLI and the Android preview APK are public downloads, free for personal and noncommercial use; commercial use needs permission. One server has one owner. It is an independent project and is not affiliated with or endorsed by Bitwarden.
 
 ## Facts
 
 - Hosting: your own Cloudflare account, with Workers, D1 and a SQLite Durable Object. No R2 or custom domain needed.
-- Start: people with access to the preview CLI run \`keytomo setup\`. An existing \`bwu\` command is not overwritten.
+- Install: \`brew install leeguooooo/tap/keytomo\` on macOS or Linux, or the install script from https://github.com/leeguooooo/keytomo/releases. Then run \`keytomo setup\`. An existing \`bwu\` command is not overwritten.
 - Setup choices: ${e.ways.map(([a], i) => `(${i + 1}) ${a}`).join("; ")}.
 - Migration center (preview feature): recognizes files locally. \`keytomo import ./sample.csv --preview\` shows counts without saving any items. Without \`--preview\` it writes after manual confirmation.
 - Import formats: ${e.sources.map(([a, b, , limit]) => `${a} ${b} (${limit})`).join("; ")}. Unsupported content is skipped.

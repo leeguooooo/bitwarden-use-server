@@ -9,12 +9,16 @@ const c = (s) => `<code>${s}</code>`, a = (href, text) => `<a href="${href}">${t
 
 export const zh = {
   install: {
-    title: "安装 KeyTomo 命令行预览版", description: "KeyTomo 命令行预览版的开始方式：运行 keytomo setup，连接已有服务、在自己的 Cloudflare 上新建，或继续使用原来的 Bitwarden。命令行暂无公开下载。",
-    h1: "安装", lead: "命令行预览版只给拿到授权的人用。装好以后，从一条命令开始。",
+    title: "安装 KeyTomo 命令行预览版", description: "KeyTomo 命令行预览版的开始方式：运行 keytomo setup，连接已有服务、在自己的 Cloudflare 上新建，或继续使用原来的 Bitwarden。支持 Homebrew。",
+    h1: "安装", lead: "macOS 和 Linux 都能装。装好以后，从一条命令开始。",
     blocks: [
-      ["note", "命令行没有公开下载，KeyTomo 也没有上架任何应用商店。公开的只有本站的 <a href=\"../android/\">Android 安装包</a>，你在别处看到的「KeyTomo 下载」都不是我们发布的。"],
+      ["note", "这是开发预览版，没有经过独立安全审计，请只放测试数据。个人和非商业用途免费，商用需要另外授权。我们只在本站和 GitHub 的 <a href=\"https://github.com/leeguooooo/keytomo\">leeguooooo/keytomo</a> 发布，别处的「KeyTomo 下载」都不是我们的。"],
       ["h", "开始"],
-      ["p", "拿到授权的，按收到的安装说明装好命令行，支持 macOS 和 Linux。然后运行："],
+      ["p", "用 Homebrew 安装："],
+      ["cmd", "brew install leeguooooo/tap/keytomo"],
+      ["p", "没有 Homebrew，用安装脚本。它装到 ~/.local/bin，运行前先确认这个目录在 PATH 里："],
+      ["cmd", "curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh"],
+      ["p", "然后运行："],
       ["cmd", "keytomo setup"],
       ["p", `想换语言，把 ${c("--lang")} 写在前面，可选 zh、en、ja：`],
       ["cmd", "keytomo --lang zh setup"],
@@ -52,7 +56,7 @@ export const zh = {
     h1: "Android", lead: "不用应用商店，下载安装包直接装。",
     blocks: [
       ["get","下载 APK","1.0.0 预览版 · 12.7 MB · Android 9 或更高 · 64 位 ARM"],
-      ["note","先确认你已经有 KeyTomo 服务。应用要连到自己的服务才能登录，而创建服务用的命令行预览版，目前只给拿到授权的人。还没有服务的，现在装了也用不了。"],
+      ["note","先确认你已经有 KeyTomo 服务。应用要连到自己的服务才能登录，还没有服务的，先<a href=\"../install/\">装命令行</a>，在自己的 Cloudflare 上建一个。"],
       ["p","这是开发预览版，没有经过独立安全审计。请只放测试数据，原来的密码库和备份都留着。"],
       ["h","安装"],
       ["ol",["用手机浏览器打开本页，点上面的下载。在微信里打开的，先点右上角，选「在浏览器打开」。","下载完点开安装包。系统提示不允许安装未知应用时，进设置给这个浏览器打开权限，再返回继续。","有的手机会多一步风险提示或安全扫描。只安装从本页下载的文件。","装好以后，把浏览器的安装权限关掉。","打开应用，填你的 HTTPS 服务地址，末尾不加 <code>/api</code>，再用邮箱和主密码登录。"]],
@@ -173,12 +177,16 @@ export const zh = {
 
 export const en = {
   install: {
-    title: "Install the KeyTomo CLI preview", description: "How to start with the KeyTomo CLI preview: run keytomo setup to connect to a server, create one on your own Cloudflare account, or keep your existing Bitwarden. The CLI has no public download yet.",
-    h1: "Install", lead: "The CLI preview is for people who have been given access. Once it is installed, one command gets you going.",
+    title: "Install the KeyTomo CLI preview", description: "How to start with the KeyTomo CLI preview: run keytomo setup to connect to a server, create one on your own Cloudflare account, or keep your existing Bitwarden. Homebrew is supported.",
+    h1: "Install", lead: "It runs on macOS and Linux. Once it is installed, one command gets you going.",
     blocks: [
-      ["note", "The CLI has no public download, and KeyTomo is not in any app store. The only public file is the <a href=\"../android/\">Android package</a> on this site. A “KeyTomo download” found elsewhere does not come from us."],
+      ["note", "This is a developer preview without an independent security audit. Use test data only. It is free for personal and noncommercial use, and commercial use needs permission. We publish only on this site and on GitHub at <a href=\"https://github.com/leeguooooo/keytomo\">leeguooooo/keytomo</a>. A “KeyTomo download” found elsewhere does not come from us."],
       ["h", "Start"],
-      ["p", "If you have access, install the CLI with the instructions you received. It runs on macOS and Linux. Then run:"],
+      ["p", "Install it with Homebrew:"],
+      ["cmd", "brew install leeguooooo/tap/keytomo"],
+      ["p", "Without Homebrew, use the install script. It installs to ~/.local/bin, so check that this folder is on your PATH:"],
+      ["cmd", "curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh"],
+      ["p", "Then run:"],
       ["cmd", "keytomo setup"],
       ["p", `To change the language, put ${c("--lang")} first, with zh, en or ja:`],
       ["cmd", "keytomo --lang en setup"],
@@ -216,7 +224,7 @@ export const en = {
     h1: "Android", lead: "No app store needed. Download the package and install it.",
     blocks: [
       ["get","Download APK","1.0.0 preview · 12.7 MB · Android 9 or later · 64-bit ARM"],
-      ["note","Check that you have a KeyTomo server first. The app signs in to your own server, and the CLI preview that creates one is only for people who have been given access. Without a server, the app is of no use yet."],
+      ["note","Check that you have a KeyTomo server first. The app signs in to your own server. If you do not have one, <a href=\"../install/\">install the CLI</a> and create it on your own Cloudflare account."],
       ["p","This is a developer preview without an independent security audit. Use test data only, and keep your original vault and backups."],
       ["h","Install"],
       ["ol",["Open this page in your phone’s browser and tap the download above. If you opened it inside a chat app, choose to open it in the browser first.","Open the downloaded file. If Android blocks unknown apps, allow them for this browser in settings, then go back.","Some phones add a warning or a security scan. Only install the file you downloaded from this page.","When the app is installed, turn that browser permission off again.","Open the app and enter the HTTPS address of your server, without <code>/api</code>. Sign in with your email and master password."]],
@@ -337,12 +345,16 @@ export const en = {
 
 export const ja = {
   install: {
-    title: "KeyTomo コマンドライン プレビュー版のインストール", description: "KeyTomo コマンドライン プレビュー版の始め方。keytomo setup で、既存サーバーへの接続、自分の Cloudflare への新規作成、今の Bitwarden の継続利用から選びます。コマンドラインの一般向けダウンロードはまだありません。",
-    h1: "インストール", lead: "コマンドラインのプレビュー版は、利用を許可された方だけが使えます。入れたあとは、コマンドひとつで始まります。",
+    title: "KeyTomo コマンドライン プレビュー版のインストール", description: "KeyTomo コマンドライン プレビュー版の始め方。keytomo setup で、既存サーバーへの接続、自分の Cloudflare への新規作成、今の Bitwarden の継続利用から選びます。Homebrew に対応しています。",
+    h1: "インストール", lead: "macOS と Linux で使えます。入れたあとは、コマンドひとつで始まります。",
     blocks: [
-      ["note", "コマンドラインの一般向けダウンロードはなく、KeyTomo はアプリストアにもありません。公開しているのは、このサイトの <a href=\"../android/\">Android 版ファイル</a>だけです。ほかの場所にある「KeyTomo のダウンロード」は、私たちが公開したものではありません。"],
+      ["note", "開発者向けプレビューで、第三者によるセキュリティ監査は受けていません。テスト用のデータだけを使ってください。個人と非商用の利用は無料で、商用利用には別途許可が必要です。配布場所はこのサイトと GitHub の <a href=\"https://github.com/leeguooooo/keytomo\">leeguooooo/keytomo</a> だけです。ほかの場所にある「KeyTomo のダウンロード」は、私たちが公開したものではありません。"],
       ["h", "はじめる"],
-      ["p", "許可された方は、受け取った手順でコマンドラインを入れてください。macOS と Linux で動きます。そのあと、次を実行します。"],
+      ["p", "Homebrew で入れます。"],
+      ["cmd", "brew install leeguooooo/tap/keytomo"],
+      ["p", "Homebrew がない場合は、インストール用スクリプトを使います。~/.local/bin に入るので、PATH に含まれているか確認してください。"],
+      ["cmd", "curl -fsSL https://github.com/leeguooooo/keytomo/releases/latest/download/install.sh | sh"],
+      ["p", "そのあと、次を実行します。"],
       ["cmd", "keytomo setup"],
       ["p", `言語を変えるには、${c("--lang")} を先に書き、zh、en、ja のどれかを指定します。`],
       ["cmd", "keytomo --lang ja setup"],
@@ -380,7 +392,7 @@ export const ja = {
     h1: "Android", lead: "アプリストアを使わず、ファイルをダウンロードして入れます。",
     blocks: [
       ["get","APK をダウンロード","1.0.0 プレビュー版 · 12.7 MB · Android 9 以降 · 64 ビット ARM"],
-      ["note","先に、自分の KeyTomo サーバーがあるか確認してください。アプリは自分のサーバーに接続してログインします。サーバーを作るコマンドラインのプレビュー版は、利用を許可された方だけが使えます。サーバーがない場合、今はアプリを入れても使えません。"],
+      ["note","先に、自分の KeyTomo サーバーがあるか確認してください。アプリは自分のサーバーに接続してログインします。サーバーがない場合は、先に<a href=\"../install/\">コマンドラインを入れて</a>、自分の Cloudflare に作ってください。"],
       ["p","開発者向けプレビューで、第三者によるセキュリティ監査は受けていません。テスト用のデータだけを使い、元の保管庫とバックアップは残してください。"],
       ["h","インストール"],
       ["ol",["スマートフォンのブラウザーでこのページを開き、上のボタンからダウンロードします。チャットアプリの中で開いた場合は、先にブラウザーで開き直してください。","ダウンロードしたファイルを開きます。不明なアプリのインストールが止められたら、設定でこのブラウザーに許可を出し、元の画面に戻ります。","機種によっては、警告やセキュリティ検査が表示されます。このページからダウンロードしたファイルだけを入れてください。","インストールが終わったら、ブラウザーの許可を元に戻します。","アプリを開き、サーバーの HTTPS アドレスを <code>/api</code> なしで入力します。メールアドレスとマスターパスワードでログインします。"]],

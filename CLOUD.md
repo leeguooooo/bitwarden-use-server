@@ -24,7 +24,7 @@ npm run deploy -- --apply
 
 ## 重试与维护
 
-部署前脚本把随机实例名和密钥写入 `.local/cloud/<账户ID>/`，该目录被 Git 忽略。请加密备份整个目录并保持私有。PEPPER 参与登录验证，丢失或替换后可能无法登录。部署通过 Wrangler 的 [--secrets-file](https://developers.cloudflare.com/workers/wrangler/commands/workers/) 参数提交运行时密钥。主密码独立于部署密钥，不能通过此备份找回。
+部署前脚本把随机实例名和密钥写入 `.local/cloud/<账户ID>/`，该目录被 Git 忽略。用安装版时在 `~/.local/share/keytomo/.local/cloud/<账户ID>/`。请加密备份整个目录并保持私有。PEPPER 参与登录验证，丢失或替换后可能无法登录。部署通过 Wrangler 的 [--secrets-file](https://developers.cloudflare.com/workers/wrangler/commands/workers/) 参数提交运行时密钥。主密码独立于部署密钥，不能通过此备份找回。
 
 在同一份本地目录、相同账户下重跑安装命令，可继续中断的创建或更新现有部署。不要同时运行两个安装进程。脚本按持久化名称查找 D1，记录 UUID 后如发现数据库缺失或 ID 不符就停止。重复运行只执行幂等初始化 SQL，不提供旧版本数据迁移。全新目录需要先恢复部署状态，否则将创建另一套独立资源。若远端手工轮换了密钥，应先同步本地备份，避免重新部署时覆盖。
 
