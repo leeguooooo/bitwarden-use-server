@@ -17,7 +17,8 @@
 
 - 发放时只取出这一个条目的用户名、密码、动态码种子和网址，单独加密保存。不保存主密码和密码库密钥，别的条目不受影响。
 - 加密密钥放在 macOS 数据保护钥匙串，绑定 KeyTomo 的签名访问组，仅限本机，不同步。重启后登录过一次 Mac 就能用，之后锁屏也能用。
-- 默认 30 天，最长 90 天。每份授权每天最多取用 20 次，防止反复试登录。
+- 默认 30 天，最长 90 天。每份授权每天最多取用 20 次。同一网站在一次任务里最多登录一次，由调用方带任务编号，代理按编号拒绝第二次，避免账号被锁。
+- 2027-01-01 用合成数据在 macOS 27.0.1 验证：未签名程序、同团队签名但没有访问组的程序、`security` 命令都读不到，伪造权限的程序被系统终止，调试器无法附加。
 - 收回时删除对应密钥，下一次取用立即被拒绝。已经交给浏览器的值收不回来。
 - 在别的设备改了密码，本机授权不会自动更新。旧密码登录失败后，这份授权标为 `stale`，需要重新确认。首版不能从其他设备收回，只能在这台 Mac 上收回。
 
@@ -36,6 +37,7 @@
 - **会话能操作浏览器。** 密码填进网页后，能执行页面脚本的会话就可能读到它，也可能在正确的网站上改页面。需要 chrome-use 在填写后禁止读取密码框、截图和请求正文，直到离开登录页。会话若绕开 chrome-use 直接连浏览器调试端口，仍然可能读到。
 - 会话在授权有效期内可以登录这个网站，登录后能做的事不受 KeyTomo 限制。
 - 知道 Mac 登录密码的人，以及取得管理员权限的程序。
+- **存有本团队开发者签名证书的 Mac。** 能使用这张证书的会话可以签出一个同权限的程序，读到授权密钥，也能冒充 chrome-use。只影响维护者自己的开发机，普通用户的电脑没有这张证书。
 - Linux 和 Windows 没有同等的按程序签名隔离方式，首版不提供无人值守授权。
 
 所以能承诺的是“正常流程里密码不经过 AI”，不能承诺“恶意会话一定拿不到”。
@@ -75,7 +77,7 @@ grant list 每行含 id、item、title、site、createdAt、expiresAt、state（
 chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一个 JSON。双方互相核对签名。
 
 ```json
-{"v":1,"op":"fill","requestId":"<UUID>","site":"https://github.com","frame":"https://github.com","item":"<UUID>","fields":["username","password"],"caller":"会话名"}
+{"v":1,"op":"fill","requestId":"<UUID>","site":"https://github.com","frame":"https://github.com","item":"<UUID>","fields":["username","password"],"task":"<UUID>","caller":"会话名"}
 ```
 
 ```json
@@ -102,7 +104,7 @@ chrome-use 连接 `~/Library/Application Support/KeyTomo/agent.sock`，每行一
 | 23 | stale | 密码可能已改，需要重新确认 |
 | 24 | site_mismatch | 网站与授权不一致 |
 | 25 | caller_denied | 调用方签名不符 |
-| 26 | rate_limited | 超过当天次数 |
+| 26 | rate_limited | 超过当天次数，或这次任务已在该网站登录过 |
 | 30 | canceled | 本人取消或确认超时 |
 | 40 | unsupported | 当前系统或条目不支持 |
 | 1 | internal | 其他错误 |
