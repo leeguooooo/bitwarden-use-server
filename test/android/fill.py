@@ -51,11 +51,11 @@ def ui(*, windows=False):
         for n,key in zip(fields,('server','email','pass','code')):
             if not n.get('resource-id'):n.set('resource-id',key)
     return elements
-def find(predicate,stage,tries=4,scroll=False):
+def find(predicate,stage,tries=4,scroll=False,frame=False):
     for _ in range(tries):
         nodes=ui(windows=stage in ('offer','fill result'))
         match=next((n for n in nodes if predicate(n)),None)
-        if match is not None:return match
+        if match is not None:return nodes if frame else match
         if scroll and any(n.get('package')==picker for n in nodes):
             # A partial first frame must not scroll the first control away.
             if stage == 'server':
@@ -77,7 +77,7 @@ def tap(n):
     x,y,u,v=map(int,re.findall(r'-?\d+',n.get('bounds')))
     assert u>x>=0 and v>y>=0
     adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
-    time.sleep(.55)
+    time.sleep(.25)
 def owned(n):return n.get('package')==picker
 def by_id(key):return lambda n: owned(n) and n.get('resource-id','').split('/')[-1]==key
 if one_time:
@@ -98,12 +98,12 @@ if one_time:
 offer = find(lambda n:n.get('text')=='KeyTomo · '+target,'offer',8)
 opened = time.monotonic()
 tap(offer)
-find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6)
+initial = find(lambda n:owned(n) and n.get('text')=='keytomo-app://'+target+'/sha256/'+sys.argv[1],'binding',6,frame=True)
 def focus_field(key):
     # Traverse the WebView's focus order. Never type based on position:
     # require a single visible edit with the expected verified form label.
     for attempt in range(6):
-        nodes = ui()
+        nodes = initial if key == 'server' and attempt == 0 else ui()
         fields = [n for n in nodes if owned(n) and n.get('class') == 'android.widget.EditText']
         focused = [n for n in fields if n.get('focused')=='true']
         if len(focused) == 1 and by_id(key)(focused[0]):
@@ -122,33 +122,39 @@ for key in ('server','email','pass'):
     focus_field(key)
     assert re.fullmatch('[a-z0-9@:/.-]+',fixture[key])
     subprocess.run(['adb','shell','-T'],input="input text '"+fixture[key]+"'\n",text=True,check=True)
-    time.sleep(.3)
-    if 'mInputShown=true' in adb('shell','dumpsys','input_method'):
+    time.sleep(.2)
+    if key != 'pass':
+        adb('shell','input','keyevent','TAB')
+        time.sleep(.2)
+    elif 'mInputShown=true' in adb('shell','dumpsys','input_method'):
         adb('shell','input','keyevent','BACK')
         time.sleep(.4)
-for node in ui():
+buttons = find(lambda n:by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts'),'unlock',scroll=True,frame=True)
+for node in buttons:
     for key in ('server','email'):
         if by_id(key)(node):
             assert node.get('text','').strip()==fixture[key],key+' text mismatch'
             print(key,'input verified')
-tap(find(lambda n:by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts'),'unlock',scroll=True))
+[unlock] = [n for n in buttons if by_id('unlock')(n) or (owned(n) and n.get('text')=='Find matching accounts')]
+tap(unlock)
 def selected_account(n):
     return owned(n) and n.get('text') == 'Test account · fixture'
 
-find(selected_account, 'matching account', 6)
-accounts = ui()
+accounts = find(selected_account, 'matching account', 6, frame=True)
 assert not any('decoy' in n.get('text','') for n in accounts)
 choices = [n for n in accounts if selected_account(n)]
 assert len(choices) == 1
 tap(choices[0])
 question = 'Fill only the authenticator code?' if one_time else 'Fill username and password?'
-find(lambda n: owned(n) and n.get('text') == question, 'native confirmation')
+confirmation = find(lambda n: owned(n) and n.get('text') == question, 'native confirmation', frame=True)
 if one_time:
     # Avoid confirming on a boundary. The target checks only the current window.
     remaining=30-(int(adb('shell','date','+%s').strip())%30)
-    if remaining<6: time.sleep(remaining+0.3)
+    if remaining<6:
+        time.sleep(remaining+0.3)
+        confirmation = ui()
 # Recheck action, target, identity and button in the same frame after waiting.
-dialog = [node for node in ui() if owned(node)]
+dialog = [node for node in confirmation if owned(node)]
 assert sum(n.get('text') == question for n in dialog) == 1, 'Unexpected confirmation action'
 assert sum(n.get('text') == target + '\n\nfixture' for n in dialog) == 1, 'Unexpected recipient'
 approve = [n for n in dialog if n.get('resource-id') == 'android:id/button1']
