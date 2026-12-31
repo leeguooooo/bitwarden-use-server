@@ -8,13 +8,15 @@
 
 构建前在 `src-tauri/tauri.android.conf.json` 设置 `version` 和 `bundle.android.versionCode`。项目采用主版本乘 1000000、次版本乘 1000、再加修订号的规则，每次首发或升级都应高于已用版本码。准备下一轮构建时，把已分发或已在商店占用的最大版本码写入 `scripts/android-version.py` 的 `PREVIOUS_CODE`。参考 [Android 版本管理](https://developer.android.com/studio/publish/versioning) 和 [Tauri 配置](https://v2.tauri.app/reference/config/)。
 
-用 JDK 17 和 Android SDK 构建。APK 需要 apkanalyzer。构建 AAB 时，将 `KEYTOMO_BUNDLETOOL_JAR` 设为官方 [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) 的 bundletool-all-1.18.3.jar 路径，脚本会核对 SHA-256。构建脚本会检查配置，再从实际 APK 或 AAB 读取包名、版本号和版本码。三者有一项不符就不会复制到产物目录。签名后对实际交付件再执行一次以下命令。
+用 JDK 17 和 Android SDK 构建。APK 需要 apkanalyzer。构建 AAB 时，将 `KEYTOMO_BUNDLETOOL_JAR` 设为官方 [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) 的 bundletool-all-1.18.3.jar 路径，脚本会核对 SHA-256。构建脚本会检查配置，再从实际 APK 或 AAB 读取包名、版本号和版本码。自动填充选择器的独立目录还要核对 11 个文件，逐字节比对选择器、权限检查、验证码和依赖模块。缺少、重复、意外新增或内容不匹配时停止。签名后对实际交付件再执行一次以下命令。
 
 ```sh
 python3 -B test/android/version_test.py
 python3 -B scripts/android-version.py /path/to/signed.apk
 python3 -B scripts/android-version.py /path/to/signed.aab
 ```
+
+默认用当前目录的源码核对安装包。验证另一个提交时，在命令末尾加 `--source-root /path/to/candidate` 指向对应的干净检出目录。同一个版本号可能对应多次预览构建，不能仅凭版本号判定内容相同。
 
 正式替换下载文件前，在独立测试设备上使用同一签名从旧版原地升级，核对合成账号、快照和草稿。不要先卸载。下面 1.0.0 的示例仍用于检查旧预览包。
 

@@ -116,6 +116,7 @@ jobs:
           grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
       - name: Pin the public Android baseline and target draft version
+        id: android_target
         if: inputs.platform == 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,14 +129,25 @@ jobs:
           digest=$(jq -er '[.assets[] | select(.name=="SHA256SUMS" and .state=="uploaded")] | select(length == 1) | .[0].digest' <<<"$release")
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "${digest#sha256:}  SHA256SUMS" | sha256sum -c -
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/src-tauri/tauri.android.conf.json?ref=$rev" > target-android.json
+          echo "sha=$rev" >> "$GITHUB_OUTPUT"
           gh release download v0.4.1-preview.1 --repo "$GITHUB_REPOSITORY" --pattern KeyTomo-1.0.0-android-arm64-preview.apk --output baseline.apk
           echo 'b2d9f1909a2d261651e034cc36c0a47906309e981d47b6656e33fbca107f49c9  baseline.apk' | sha256sum -c -
+      - name: Read the exact candidate's picker assets without running its build scripts
+        if: inputs.platform == 'upgrade'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.android_target.outputs.sha }}
+          path: target-android
+          sparse-checkout: |
+            ui
+            src-tauri
+          persist-credentials: false
       - name: Check the upgrade pair before starting the emulator
         if: inputs.platform == 'upgrade'
         run: |
           python3 -B test/android/upgrade_test.py
-          python3 -B scripts/android-version.py --config target-android.json KeyTomo-*.apk
+          test "$(git -C target-android rev-parse HEAD)" = "${{ steps.android_target.outputs.sha }}"
+          python3 -B scripts/android-version.py --source-root target-android KeyTomo-*.apk
       - name: Verify merged Android permissions and credential entry points
         if: inputs.platform != 'provider'
         run: |
