@@ -647,19 +647,24 @@ export class Vault {
       const source = await transform(key, row, true)
       if (generation !== this.#generation) throw Error('已锁定')
       const { name, favorite, type, notes, login, card, identity, sshKey, secureNote, fields, passwordHistory } = source
-      return { name, favorite, type, notes, login, card, identity, sshKey, secureNote, fields, passwordHistory }
+      return { name, favorite, type, notes, login, card, identity, sshKey, secureNote, fields, passwordHistory, folderId: source.folderId ?? null }
     } finally {
       if (row.key) key.fill(0)
     }
   }
-  async restoreVersion(item, id) {
+  async restoreVersion(item, id, expectedFolderId = undefined) {
     const generation = this.#generation
     const snapshot = await this.readVersion(item, id)
     if (generation !== this.#generation) throw Error('已锁定')
     if (snapshot.login?.fido2Credentials?.length || item.login?.fido2Credentials?.length ||
         (!item.key && item.attachments?.length)) throw Error('不支持的条目')
-    // Keep the current folder, attachment key and optimistic concurrency guard.
-    return this.save({ ...snapshot, id: item.id, key: item.key, folderId: item.folderId, revisionDate: item.revisionDate })
+    // undefined keeps today's folder. Explicit null restores an unfiled item.
+    // Bind approval to the previewed ID. The server checks folder existence
+    // and the current item revision together at write time.
+    if (expectedFolderId !== undefined && expectedFolderId !== snapshot.folderId)
+      throw Error('数据已变更，请刷新')
+    const folderId = expectedFolderId === undefined ? item.folderId : expectedFolderId
+    return this.save({ ...snapshot, id: item.id, key: item.key, folderId, revisionDate: item.revisionDate })
   }
   #shelfPath(bucket, item, action) {
     if (!this.#token || this.offline || !this.#key) throw Error('请先在线登录')

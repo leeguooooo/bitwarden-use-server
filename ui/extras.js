@@ -759,9 +759,9 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
     const state = await v.versions(item)
     if (!live()) return
     const notice = text(
-      '仅在开启后记录字段修改，最多保存 50 个旧版本，可能含密码和验证码密钥。附件、文件夹和版本列表不在版本快照内。常规备份不含版本列表。',
-      'Record field edits from now on. Up to 50 old versions may include passwords and verification secrets. Files and folders stay separate. Regular backups exclude this version list.',
-      '有効化後の変更を最大 50 件保存します。パスワードや認証用シークレットを含みます。添付、フォルダーと履歴一覧は対象外です。通常のバックアップに履歴一覧は含まれません。')
+      '仅在开启后记录字段修改，最多保存 50 个旧版本，可能含密码和验证码密钥。可选择恢复原文件夹位置。附件保持现状。常规备份不含版本列表。',
+      'Record field edits from now on. Up to 50 old versions may include passwords and verification secrets. You can restore the original folder location. Attachments stay unchanged. Regular backups exclude this version list.',
+      '有効化後の変更を最大 50 件保存します。パスワードや認証用シークレットを含みます。元のフォルダーに戻せます。添付は変わりません。通常のバックアップに履歴一覧は含まれません。')
     main.append(element('p', item.name), element('p', notice))
     const action = state.enabled ? labels.clearVersions : labels.enableVersions
     main.append(button(action, () => {
@@ -791,6 +791,30 @@ export function setupExtras({ getVault, refresh, lock, say, guard, ask, afterDel
         ]
         const changes = properties.filter(([,now,then]) => JSON.stringify(now ?? null) !== JSON.stringify(then ?? null))
         preview.append(element('p', text('有变化的字段', 'Changed fields', '変更した項目') + ' · ' + (changes.map(([k]) => t(k)).join(' / ') || '—')))
+        if (old.folderId !== (item.folderId ?? null)) {
+          const unfiled = text('未分类', 'Unfiled', '未分類')
+          const folder = old.folderId === null ? {name: unfiled} :
+            (await v.storage().folders().catch(() => [])).find(row => row.id === old.folderId)
+          if (!valid()) return
+          if (!folder) preview.append(element('p',text(
+            '无法确认原文件夹，只能恢复内容。', 'Original folder unavailable. You can restore fields only.',
+            '元のフォルダーを確認できません。内容のみ復元できます。')))
+          else {
+            const destination = old.folderId === null ? unfiled : '「' + folder.name + '」 · ' + folder.id
+            const move = text('恢复内容和原位置','Restore fields and original location','内容と元の場所を復元')
+            const detail = text('替换当前内容，保留现有附件。恢复到 ', 'Replace current fields and keep attachments. Restore to ',
+              '現在の内容を置き換え、添付は保持します。復元先 ') + destination
+            preview.append(element('p',text('原位置','Original location','元の場所') + ' · ' + destination), button(move, () => {
+              if (!valid()) return
+              clear()
+              ask(move, detail, async () => {
+                if (getVault() !== v) return
+                await v.restoreVersion(item, version.id, old.folderId)
+                if (getVault() === v) await refresh()
+              })
+            }))
+          }
+        }
         preview.append(button(labels.restoreVersion, () => {
           if (!valid()) return
           clear()

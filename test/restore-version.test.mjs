@@ -44,3 +44,52 @@ test('restoring content keeps the current item key, attachment, and folder, and 
   await vault.lock()
   await assert.rejects(vault.versions(back))
 })
+
+import {versionArgs,versionCommand} from '../cli/versions.mjs'
+import {translator} from '../cli/language.mjs'
+
+test('folder restore binds approval to a historical ID, even across renames and deletions', async t => {
+  const {db,env,server}=fixture()
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  const v=new Vault('http://127.0.0.1:'+server.address().port)
+  t.after(async()=>{await v.lock();server.close();db.close()})
+  const email='folders@example.invalid',pass=crypto.randomUUID()
+  await v.setup(email,pass,env.SETUP)
+  await v.unlock(email,pass)
+  const storage=v.storage()
+  const folder=await storage.createFolder('Reports')
+  const other=await storage.createFolder('Reports')
+  const current=async()=>(await v.list())[0]
+  await v.save({name:'original',type:1,login:{username:'example'},folderId:folder.id})
+  await v.versionTracking(await current(),true)
+  await v.save({...await current(),folderId:null,name:'new'})
+  const row=await current()
+  const old=(await v.versions(row)).data[0].id
+  await assert.rejects(v.restoreVersion(row,old,other.id))
+  const args=['restore',row.id,old,'--with-folder']
+  assert.equal(versionArgs(args),true)
+  assert.equal(versionArgs([...args,'extra']),false)
+  assert.equal(versionArgs(['list',row.id,'--with-folder']),false)
+  assert.equal(versionArgs([...args.slice(0,3),'--force']),false)
+  const run=ask=>versionCommand(args,v,{ask,safe:String,t:translator('en')})
+  await assert.rejects(run(async()=>'no'))
+  assert.equal((await current()).revisionDate,row.revisionDate)
+  const renamed=await storage.renameFolder(folder,'Renamed')
+  await run(async label=>{assert.match(label,/original location/);return 'restore'})
+  const moved=await current()
+  assert.equal(moved.folderId,folder.id)
+  assert.equal(moved.name,'original')
+  const unfiled=(await v.versions(moved)).data[0].id
+  await v.restoreVersion(moved,unfiled,null)
+  const back=await current()
+  assert.equal(back.folderId,null)
+  assert.equal(back.name,'new')
+  await assert.rejects(run(async()=>{await storage.removeFolder(renamed);return 'restore'}))
+  let asked=false
+  await assert.rejects(run(async()=>{asked=true;return 'restore'}))
+  assert.equal(asked,false)
+  assert.equal((await current()).revisionDate,back.revisionDate)
+  await v.restoreVersion(back,old)
+  assert.equal((await current()).name,'original')
+  assert.equal((await current()).folderId,null)
+})

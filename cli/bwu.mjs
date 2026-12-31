@@ -159,7 +159,7 @@ function help() {
   console.log('  sessions | revoke-session <ID>')
   console.log('  activity [--from YYYY-MM-DD] [--until YYYY-MM-DD] [--after N | --failures] [--json]')
   console.log('  links list <ID> | links add|remove <ID> <TARGET_ID>')
-  console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID>')
+  console.log('  versions list|enable|disable <ID> | versions restore <ID> <VERSION_ID> [--with-folder]')
   console.log(teamHelp(lang))
   console.log('  task inbox | task request <TASK_ID>')
   console.log('  task list | task grant <RESOURCE_ID> <MEMBER_ID> <ACTION> <MINUTES>')

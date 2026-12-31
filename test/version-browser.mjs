@@ -1,0 +1,45 @@
+import { fixture } from './local.mjs'
+import { Vault } from '../ui/client.js'
+import assert from 'node:assert/strict'
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core')
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN})
+const {server,env,db}=fixture()
+await new Promise(r=>server.listen(0,'127.0.0.1',r))
+const host='http://127.0.0.1:'+server.address().port
+const email='version-browser@example.org', pass=crypto.randomUUID()
+const v=new Vault(host)
+try {
+  await v.setup(email,pass,env.SETUP)
+  await v.unlock(email,pass)
+  const folder=await v.storage().createFolder('Synthetic <b>folder</b>')
+  await v.save({type:1,name:'Original',folderId:folder.id,login:{username:'sample'}})
+  await v.versionTracking((await v.list())[0],true)
+  await v.save({...(await v.list())[0],name:'Current',folderId:null})
+  const owner=await browser.newPage({locale:'en-US'})
+  owner.setDefaultTimeout(10000)
+  await owner.goto(host)
+  await owner.fill('#email',email)
+  await owner.fill('#pass',pass)
+  await owner.click('#submit')
+  await owner.click('.storageAction')
+  const click=name=>owner.getByRole('button',{name,exact:true}).click()
+  await click('Item versions')
+  await click('Review changes')
+  await click('Restore fields and original location')
+  const detail=await owner.textContent('#explain')
+  assert.ok(detail.includes(folder.name) && detail.includes(folder.id))
+  assert.equal(await owner.locator('#explain b').count(),0)
+  const saved=owner.waitForResponse(r=>r.request().method()==='PUT' && r.url().includes('/v1/items/'))
+  await owner.click('#yes')
+  assert.equal((await saved).ok(),true)
+  const [actual]=await v.list()
+  assert.equal(actual.name,'Original')
+  assert.equal(actual.folderId,folder.id)
+  console.log('Folder preview and confirmed version restore OK')
+} finally {
+  await browser.close()
+  await v.lock()
+  server.close()
+  db.close()
+}
