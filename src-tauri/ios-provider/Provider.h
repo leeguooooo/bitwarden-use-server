@@ -3,6 +3,7 @@
 
 @interface KTCredentialProvider : ASCredentialProviderViewController
 - (void)start;
+- (BOOL)requestLive;
 - (void)wipe;
 - (void)cancel;
 - (UILabel *)label:(NSString *)text;
