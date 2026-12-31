@@ -113,8 +113,9 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+[.][0-9]+-[a-z0-9.]+$ ]]
           gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'KeyTomo-*-android-arm64-preview.apk'
-          grep 'android-arm64-preview.apk$' SHA256SUMS | sha256sum -c -
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs KeyTomo-*.apk | grep -F 'e97c3c4fef027fcb4753e2e011266ac7af4a154bafdfc05fdd59fac38bb733c3'
+          python3 -B test/android/check_download_test.py
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,assets |
+            python3 -B test/android/check_download.py "$VERSION"
       - name: Pin the public Android baseline and target draft version
         id: android_target
         if: inputs.platform == 'upgrade'
