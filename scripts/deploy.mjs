@@ -267,7 +267,7 @@ async function main() {
     shareFrom:values['share-from'],disableShareMail:values['disable-share-mail'] })
   console.log(t('cfReady'), origin)
   if (process.send) process.send({ origin, setup })
-  else if (setup) console.log(t('cfSetup'), secretFile)
+  else if (setup) console.log(t('cfSetup'), secretFile, '\n' + origin + '/#setup')
 }
 if (import.meta.main)
   main().catch((e) => {

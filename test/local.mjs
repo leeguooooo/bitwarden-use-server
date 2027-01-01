@@ -95,6 +95,6 @@ if (import.meta.main) {
     }
   }
   server.listen(0, '127.0.0.1', () =>
-    console.log('Temporary test vault: http://127.0.0.1:' + server.address().port, 'setup:', env.SETUP),
+    console.log('Temporary test vault: http://127.0.0.1:' + server.address().port + '/#setup', 'setup:', env.SETUP),
   )
 }

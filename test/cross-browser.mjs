@@ -228,7 +228,8 @@ try {
   await checkLocked(cold)
   await checkStorage(cold, false)
   await cold.reload()
-  await cold.locator('#mode').filter({ hasText: 'Create' }).waitFor()
+  await cold.locator('#submit').filter({ hasText: 'Unlock' }).waitFor()
+  assert.ok(await cold.isHidden('#mode'))
   assert.ok(await cold.isHidden('#offline'))
   await checkLocked(cold)
   stage = 'check uncaught errors, plaintext markers and offline API attempts'

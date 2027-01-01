@@ -16,7 +16,13 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(6000)
   page.on('pageerror', (e) => console.error(e.message))
+  // A visitor is not offered a vault on somebody else's server.
+  const info = page.waitForResponse(host + '/v1/info')
   await page.goto(host)
+  await (await info).finished()
+  assert.ok(await page.isVisible('#submit'))
+  assert.ok(await page.isHidden('#mode') && await page.isHidden('#setupFields'))
+  await page.goto(host + '/#setup')
   await page.waitForSelector('#setupFields')
   const backupKey=crypto.randomUUID(), privateName=crypto.randomUUID()
   const localFile=await createBackup([{name:privateName,type:2,secureNote:{type:0}}],backupKey)
