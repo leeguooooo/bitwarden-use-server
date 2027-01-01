@@ -182,6 +182,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && vault) lock(true)
 })
 $('lock').onclick = lock
+// A server takes one owner, who comes with the link that setup printed. Anyone
+// else who opens the page only gets to sign in. The code is needed either way.
+const setupLink = web && location.hash === '#setup'
+$('mode').hidden = web && !setupLink
+if (web) addEventListener('hashchange', () => { if (location.hash === '#setup' && !vault) location.reload() })
 $('mode').onclick = () => {
   creating = !creating
   renderMode()
@@ -218,6 +223,7 @@ if (web) {
     .request('/v1/info')
     .then((info) => {
       if (
+        setupLink &&
         info.registration === true &&
         !creating &&
         !touched &&
