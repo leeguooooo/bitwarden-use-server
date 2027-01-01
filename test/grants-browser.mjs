@@ -69,6 +69,15 @@ try {
   // Asked for by a session, allowed on the Mac.
   const first = await anyone({ op: 'request', site, item, project: 'shop', reason: 'read <b>the invoice</b>' })
   await page.waitForSelector('#confirm[open]')
+  // The vault locks by itself meanwhile: no answer, so it is asked again.
+  await page.evaluate(() => dispatchEvent(new Event('keytomo:suspend')))
+  await page.waitForSelector('#confirm[open]', { state: 'detached' })
+  await until(async () => (await anyone({ op: 'status' })).state === 'locked')
+  await new Promise(ok => setTimeout(ok, 500))
+  await assert.rejects(anyone({ op: 'wait', requestId: first.requestId, timeout: 0 }), e => e.code === 'waiting')
+  await page.fill('#pass', pass)
+  await page.click('#submit')
+  await page.waitForSelector('#confirm[open]')
   const words = await page.textContent('#explain')
   for (const part of [site, 'tester@example.org', 'shop', '<b>the invoice</b>']) assert.ok(words.includes(part), part)
   assert.equal(await page.locator('#explain b').count(), 0)

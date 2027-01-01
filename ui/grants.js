@@ -105,7 +105,8 @@ export function setupGrants({ $, getVault, getItems, getAccount, el, button, say
     if (problem) $('yes').hidden = true
     $('grantTerm').replaceChildren(...request.choices.filter(term => term !== 'retry').map(term => new Option(t('grantTerm_' + term), term)))
     $('grantTermLabel').hidden = !!problem || retry
-    $('confirm').addEventListener('close', () => setTimeout(() => { shown = null; if (!answered) void refuse() }), { once: true })
+    // Locking closes the question too. That is not a no: it is asked again after the unlock.
+    $('confirm').addEventListener('close', () => setTimeout(() => { shown = null; if (!answered && getVault() === active) void refuse() }), { once: true })
   }
   async function poll() {
     clearTimeout(timer)

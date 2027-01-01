@@ -344,8 +344,11 @@ final class Core {
   private func status() -> [String: Any] {
     lock.lock(); defer { lock.unlock() }
     let active = grants.values.filter { state($0) == "active" }.count
-    var out: [String: Any] = ["state": appState, "grants": active]
-    if appState == "locked" { out["reason"] = "vault_locked" }
+    // Started before the app was opened: what is stored shows there is a vault.
+    let known = appState == "not_setup" && (active > 0 || (try? store.offers())?.items.isEmpty == false)
+    let shown = known ? "locked" : appState
+    var out: [String: Any] = ["state": shown, "grants": active]
+    if shown == "locked" { out["reason"] = "vault_locked" }
     return out
   }
 

@@ -373,7 +373,9 @@ test('the agent keeps its rules', { skip: !mac && 'needs macOS with Swift' }, as
   await t.test('survives a restart and a locked vault, but not revocation', async () => {
     hold.destroy()
     await stop(); await start()
-    assert.ok((await anyone('status')).grants >= 1)
+    const status = await anyone('status')
+    assert.ok(status.grants >= 1)
+    assert.equal(status.state, 'locked')
     assert.equal((await anyone('accounts', { site })).scope, 'granted')
     await fill()
     assert.equal((await anyone('revoke', { grant })).state, 'revoked')
