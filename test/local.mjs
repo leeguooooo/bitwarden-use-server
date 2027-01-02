@@ -94,7 +94,10 @@ if (import.meta.main) {
       server.on('close',()=>clearInterval(timer))
     }
   }
-  server.listen(0, '127.0.0.1', () =>
-    console.log('Temporary test vault: http://127.0.0.1:' + server.address().port + '/#setup', 'setup:', env.SETUP),
-  )
+  server.listen(0, '127.0.0.1', () => {
+    const origin = 'http://127.0.0.1:' + server.address().port
+    // The CLI and extension fixtures parse the first line as a server origin.
+    console.log('Temporary test vault:', origin, 'setup:', env.SETUP)
+    console.log('Browser setup:', origin + '/#setup')
+  })
 }
